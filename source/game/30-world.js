@@ -156,9 +156,9 @@ function genWorld(id) {
 
 function addTree(W, type, x, z, s) {
   { const ps = PUG_SITES[W.id]; if (ps && Math.hypot(x - ps[0], z - ps[1]) < 6) return; }   // keep the secret pug in the open
-  W.trees.push({ type, x, z, s: s || 1, r: W.rng() * TAU });
+  const t = { type, x, z, s: s || 1, r: W.rng() * TAU }; W.trees.push(t);
   const r = type === 'oak' ? 0.4 : 0.32;
-  W.addBox(x - r, z - r, x + r, z + r, type === 'cactus' ? 3 : 6, 'tree');
+  W.addBox(x - r, z - r, x + r, z + r, type === 'cactus' ? 3 : 6, 'tree').tree = t;   // 61t-breakables.js knocks it over
 }
 function cityBlock(W, b, rng) {
   const ix0 = b.x0 + 3.4, ix1 = b.x1 - 3.4, iz0 = b.z0 + 3.4, iz1 = b.z1 - 3.4;
@@ -743,7 +743,7 @@ function buildWorldMeshes(W) {
         const m = new THREE.InstancedMesh(w, WMAT.tree, cl.length); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = true; return m;   // InstancedMesh turns culling off by default; these bounds are right
       };
       const hi = mk(hiG, true), lo = mk(loG, false); lo.visible = false;
-      cl.forEach((t, i) => { _v1.set(t.x, t.y, t.z); _q.setFromAxisAngle(UP, t.r); _s.setScalar(t.s); _m.compose(_v1, _q, _s); hi.setMatrixAt(i, _m); lo.setMatrixAt(i, _m); _c1.setScalar(t.tint); hi.setColorAt(i, _c1); lo.setColorAt(i, _c1); });
+      cl.forEach((t, i) => { _v1.set(t.x, t.y, t.z); _q.setFromAxisAngle(UP, t.r); _s.setScalar(t.s); _m.compose(_v1, _q, _s); hi.setMatrixAt(i, _m); lo.setMatrixAt(i, _m); _c1.setScalar(t.tint); hi.setColorAt(i, _c1); lo.setColorAt(i, _c1); t.im = [hi, lo]; t.ii = i; });
       _s.set(1, 1, 1); root.add(hi, lo); W.inst.treeTiles.push({ hi, lo, x: cx, y: cy, z: cz, r });
     }
     W.inst.trees[type] = list.length;

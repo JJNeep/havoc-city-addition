@@ -456,7 +456,8 @@ function updateHUD(dt) {
   if (HUD.exitHintT > 0) HUD.exitHintT -= dt;
   if (SHOP.prompt && !G.down && (G.onFoot || SHOP.carPrompt)) pr = SHOP.prompt;
   if (G.onFoot && !G.down && HERO.carrots > 0 && !SHOP.inside) { const cv = carrotTarget(); if (cv) pr = APP.touch ? 'Tap CAR to shove a carrot up the exhaust' : `${key('G')}Shove a carrot up the exhaust <small>${HERO.carrots} left</small>`; }
-  if (G.onFoot && !G.down && !SHOP.inside && HERO.p && !HERO.p.rag) { if (PUG.held) pr = APP.touch ? 'Tap HORN to throw the pug bomb · CAR to put it down' : `${key('Q')}or click: throw the pug bomb · ${key('F')}put it down`; else if (!HERO.enter && pugNear()) pr = APP.touch ? 'Tap CAR to pick up the pug' : `${key('F')}Pick up the pug`; }
+  if (G.onFoot && !G.down && !SHOP.inside && HERO.p && !HERO.p.rag) { if (PUG.held) { const inCar = !HERO.enter && !nearPlane() && findEnterable(); pr = APP.touch ? `Tap HORN to throw the pug bomb · CAR to ${inCar ? 'get in with it' : 'put it down'}` : `${key('Q')}or click: throw the pug bomb · ${key('F')}${inCar ? 'get in with it' : 'put it down'}`; } else if (!HERO.enter && pugNear()) pr = APP.touch ? 'Tap CAR to pick up the pug' : `${key('F')}Pick up the pug`; }
+  if (!G.onFoot && !G.plane && !G.down && PUG.held && G.player) pr = APP.touch ? 'Tap HORN to throw the pug bomb off the roof' : `${key('Q')}or click: throw the pug bomb off the roof`;
   if (G.onFoot && !G.down && canDeploy() && (!HERO.fly || HERO.vy < -6)) { const low = chuteAlt() < 60 && (!HERO.p.rag || HERO.p.rag.pos[25] < HERO.p.rag.prev[25]); pr = (low ? '⚠ ' : '') + (APP.touch ? 'Tap CAR to open your parachute' : `${key('Space')}${key('F')}Open your parachute`); }
   if (G.plane && !G.down) {
     const PL = G.plane;
@@ -618,7 +619,10 @@ function readInput(P) {
     if (hornOn) { hornOn = false; SFX.hornSet(false); }
     return;
   }
-  ARMS.trigger = !G.down && !!P && ARMS.cur > 0 && gunsOn() && !!KEYS.KeyQ;
+  if (PUG.held && P && !G.plane) {   // a pug bomb on the roof: Q, a click (or HORN on touch) throws it instead of shooting
+    const t = !!(KEYS.KeyQ || pugClick || (APP.touch && TOUCH.horn)); if (APP.touch) horn = false;
+    ARMS.trigger = false; if (!G.down && t && !HERO.punchHeld) throwPugCar(pugClick); HERO.punchHeld = t;
+  } else ARMS.trigger = !G.down && !!P && ARMS.cur > 0 && gunsOn() && !!KEYS.KeyQ;
   const park = G.down || !P ? 1 : 0;
   let jet = !!(KEYS.KeyJ || TOUCH.jet);
   if (park) { thr = 0; brk = 0; steer = 0; hand = false; nitro = false; horn = false; jet = false; }
@@ -635,7 +639,7 @@ function loadWorld(id) {
   PROPS.active.length = 0; PROPS.emitters.length = 0; clearBoom();
   W = genWorld(id);
   DECALS.clear();
-  W.group = buildWorldMeshes(W); scene.add(W.group); buildShops(); initStructs(); initPlanes(); initPug(); initConstruct(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
+  W.group = buildWorldMeshes(W); scene.add(W.group); buildShops(); initStructs(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
   for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } VEH.list.push(v); }
   spawnForSale(); clearThieves();
   APP.worldId = id;
@@ -763,7 +767,7 @@ function gameUpdate(rdt) {
   for (let s = 0; s < sub; s++) { for (const v of VEH.list) { stepVehicle(v, h); collideStatic(v); } collideVehicles(); }
   netUpdate(dt); updatePlanes(dt);
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt);
-  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateVox(); updateWeapons(dt);
+  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt);
@@ -987,7 +991,7 @@ function boot() {
   cv.addEventListener('pointerdown', e => {
     if (APP.mode !== 'game' || APP.paused || APP.touch || e.button !== 0) return;
     ARMS.mouse.x = e.clientX; ARMS.mouse.y = e.clientY;
-    if (ARMS.cur && gunsOn()) ARMS.mouse.down = true; else if (G.onFoot) HERO.click = true;
+    if (ARMS.cur && gunsOn() && !(PUG.held && !G.onFoot)) ARMS.mouse.down = true; else if (G.onFoot || PUG.held) HERO.click = true;
   });
   window.addEventListener('pointermove', e => { ARMS.mouse.x = e.clientX; ARMS.mouse.y = e.clientY; });
   window.addEventListener('pointerup', e => { if (e.button === 0) { ARMS.mouse.down = false; ARMS.mouse.btn = false; } });

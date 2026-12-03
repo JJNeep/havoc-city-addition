@@ -35,7 +35,7 @@ const MISSIONS = {
       steps: [{ t: 'cps', pts: [[160, -30], [230, -30], [300, -90], [300, -30], [300, 160], [300, 370], [180, 450], [-20, 450], [-120, 370], [-120, 160], [-120, 30], [-330, 30], [-330, -60], [-200, -60], [-120, -60], [-50, -90]], text: 'Checkpoint' }] },
     { id: 'p2', name: 'Quay Run', blurb: 'A crate of champagne for a launch at Elizabeth Quay. Every bump costs you.', giver: [55, -241.5], reward: 1200, time: 70,
       steps: [{ t: 'goto', car: true, at: [55, 30], r: 7, maxLoss: 0.3, text: 'Deliver the crate to Elizabeth Quay' }] },
-    { id: 'p3', name: 'Stadium Heist', blurb: 'A yellow Comet R is parked outside the stadium on Burswood. A buyer in West Perth wants it in one piece.', giver: [291.5, -120], reward: 2000, time: 190,
+    { id: 'p3', name: 'Stadium Heist', blurb: 'A yellow Comet R is parked outside the stadium on Burswood. A buyer in West Perth wants it in one piece.', giver: [293.2, -120], reward: 2000, time: 190,
       steps: [{ t: 'steal', at: [470, 19.5, Math.PI / 2], car: { body: 'comet', paint: '#f5c400', finish: 'metallic', spoiler: 'wing', rim: 'mesh', rimColor: '#1b1d21', tint: 2, stripes: true, stripe: '#121316' }, text: 'Steal the yellow Comet R at the stadium' },
         { t: 'deliver', at: [-130, -225], r: 8, minHealth: 0.5, text: 'Deliver it to the buyer by the freeway in West Perth' }] },
     { id: 'p4', name: 'Cottesloe Getaway', blurb: 'Grab some heat in Kings Park, shake the police, then lie low at Cottesloe Beach.', giver: [-321.5, -100], reward: 2400,
@@ -92,9 +92,8 @@ const FLIP_BLURB = 'A freestyle team is scouting riders. Take their dirt bike, h
 function flipDef(id) {
   let giver, at, ramp = null;
   if (id === 'sand') { giver = [-127.5, 66]; at = [-118, 66, Math.PI / 2]; ramp = [-45, 28]; }
-  else { const S = CONSTRUCT_SITES[id]; if (!S) return null; const [x0, z0, x1, z1] = S.b, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    giver = S.face === 'z1' ? [cx + 9, z1 - 1.6] : S.face === 'z0' ? [cx + 9, z0 + 1.6] : S.face === 'x0' ? [x0 + 1.6, cz + 9] : [x1 - 1.6, cz + 9];
-    at = S.face === 'z1' ? [cx, z1 - 4, Math.PI] : S.face === 'z0' ? [cx, z0 + 4, 0] : S.face === 'x0' ? [x0 + 4, cz, Math.PI / 2] : [x1 - 4, cz, -Math.PI / 2]; }
+  else { const S = CONSTRUCT_SITES[id]; if (!S) return null; const L = conLayout(S);   // at the gate, lined up on the stunt run
+    giver = gsPt(L.F, L.gate1 + 11, 1.0); at = [...gsPt(L.F, L.uS + 1, L.lane), gsYaw(L.F, 1, 0)]; ramp = gsPt(L.F, L.uS, L.lane); }
   return { id: 'flip', name: 'Flip It', blurb: FLIP_BLURB, reward: 2500, unlock: 'flip', giver,
     steps: [{ t: 'steal', at, car: { body: 'mudslinger', paint: '#1f4fd1', stripe: '#f5b700', plate: 'FLIP' }, text: 'Hop on the dirt bike' },
       { t: 'flip', ramp, text: 'Hit a ramp fast, hold S in the air to backflip, and land on your wheels' }] };

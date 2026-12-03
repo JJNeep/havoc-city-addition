@@ -3,41 +3,61 @@
 //  reaction: ram the pipe stack -> pipes roll into the fuel tanks ->
 //  boom -> the crane topples onto the half-built tower -> it comes down
 // =====================================================================
+// each site is two (or three) city blocks with the street between them closed off: room for a proper
+// stunt run along the front (a long run-up, a big kicker, a dirt landing strip and space to stop)
 const CONSTRUCT_SITES = {
-  neon: { b: [78, 150, 138, 210], face: 'z1' },
-  perth: { b: [166, -144, 224, -96], face: 'z0' },
-  nyc: { b: [121, 162, 194, 202], face: 'x0' }
+  neon: { b: [78, 150, 210, 210], face: 'z1' },
+  perth: { b: [166, -144, 294, -96], face: 'z0' },
+  nyc: { b: [121, 110, 194, 254], face: 'x0' }
 };
 const CON = { site: null, state: 'ready', t: 0, runs: 0, crane: null, pipes: [], tanks: null, resetT: 0 };
+// the site's layout in its own frame: u along the front, v in from the front
+function conLayout(S) {
+  const [x0, z0, x1, z1] = S.b, F = gsFrame({ x0, z0, x1, z1 }, S.face), hw = F.W / 2;
+  const lane = 9.5, uS = -hw + 6, KL = 13, KH = 4.8, run = 30, uK = uS + run + KL / 2;   // 30 m of run-up: about 100 km/h on the dirt bike, flat out
+  return { F, hw, Dp: F.D, lane, uS, KL, KH, uK, gate0: -hw + 4, gate1: -hw + 16 };
+}
 function constructGiver(id) {
-  const S = CONSTRUCT_SITES[id]; if (!S) return null; const [x0, z0, x1, z1] = S.b, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  return S.face === 'z1' ? [cx - 9, z1 - 1.6] : S.face === 'z0' ? [cx - 9, z0 + 1.6] : S.face === 'x0' ? [x0 + 1.6, cz - 9] : [x1 - 1.6, cz - 9];
+  const S = CONSTRUCT_SITES[id]; if (!S) return null; const L = conLayout(S);
+  return gsPt(L.F, L.gate1 + 5, 1.0);
 }
 function markConstructBlock(W, id) {
   const S = CONSTRUCT_SITES[id]; if (!S) return;
-  const cx = (S.b[0] + S.b[2]) / 2, cz = (S.b[1] + S.b[3]) / 2;
-  const b = W.blocks.find(q => cx > q.x0 && cx < q.x1 && cz > q.z0 && cz < q.z1);
-  if (b && b.type === 'city') { b.type = 'construct'; b.face = S.face; }
+  const [x0, z0, x1, z1] = S.b, inS = (x, z) => x > x0 && x < x1 && z > z0 && z < z1;
+  const parts = W.blocks.filter(q => inS((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2));
+  if (!parts.length || parts.some(q => q.type !== 'city')) return;
+  W.blocks = W.blocks.filter(q => !parts.includes(q));
+  W.blocks.push({ x0, z0, x1, z1, h: parts[0].h, type: 'construct', face: S.face, sides: { n: 1, s: 1, e: 1, w: 1 } });
+  // the streets that ran between the blocks are part of the site now
+  const gone = new Set(W.edges.filter(e => { const A = W.nodes[e.a], B = W.nodes[e.b]; return inS((A.x + B.x) / 2, (A.z + B.z) / 2); }));
+  if (!gone.size) return;
+  W.edges = W.edges.filter(e => !gone.has(e)); W.edges.forEach((e, i) => { e.id = i; });
+  for (const nd of W.nodes) nd.edges = [];
+  for (const e of W.edges) { W.nodes[e.a].edges.push(e.id); W.nodes[e.b].edges.push(e.id); }
 }
 function constructBlock(W, b, rng) {
   b.top = 'dirt';
-  const F = gsFrame(b, b.face || 'z0'), h = b.h, Wd = F.W, Dp = F.D, hw = Wd / 2;
+  const S = CONSTRUCT_SITES[W.id], L = S ? conLayout(S) : null, F = L ? L.F : gsFrame(b, b.face || 'z0'), h = b.h, Wd = F.W, Dp = F.D, hw = Wd / 2;
   const D = (u0, v0, u1, v1, y0, y1, col) => W.details.push(gsBox(F, u0, v0, u1, v1, h + y0, h + y1, col));
   const Bx = (u0, v0, u1, v1, top, kind) => { const r = gsRect(F, u0, v0, u1, v1); return W.addBox(r.x0, r.z0, r.x1, r.z1, h + top, kind); };
   const P = (u, v) => gsPt(F, u, v);
-  // chain-link fence with a gate in the front
+  const lane = L ? L.lane : 9.5, uS = L ? L.uS : -hw + 6, KL = L ? L.KL : 13, KH = L ? L.KH : 4.8, uK = L ? L.uK : uS + 36.5, g0 = L ? L.gate0 : -hw + 4, g1 = L ? L.gate1 : -hw + 16;
+  // chain-link fence, with the gate at the start of the stunt run
   const FEN = '#9aa0a6', fi = 1.6;
   const fence = (u0, v0, u1, v1) => { D(u0, v0, u1, v1, 0, 2.1, FEN); Bx(u0, v0, u1, v1, 2.1, 'c'); };
-  fence(-hw + fi, 2, -5, 2.1); fence(5, 2, hw - fi, 2.1); fence(-hw + fi, Dp - fi - 0.1, hw - fi, Dp - fi); fence(-hw + fi, 2, -hw + fi + 0.1, Dp - fi); fence(hw - fi - 0.1, 2, hw - fi, Dp - fi);
-  for (const u of [-5, 5]) D(u - 0.15, 1.9, u + 0.15, 2.2, 0, 2.6, '#f5b700');
-  // stunt ramps: a jump over a dirt pit, and a couple of kickers
+  fence(-hw + fi, 2, g0, 2.1); fence(g1, 2, hw - fi, 2.1); fence(-hw + fi, Dp - fi - 0.1, hw - fi, Dp - fi); fence(-hw + fi, 2, -hw + fi + 0.1, Dp - fi); fence(hw - fi - 0.1, 2, hw - fi, Dp - fi);
+  for (const u of [g0, g1]) D(u - 0.15, 1.9, u + 0.15, 2.2, 0, 2.6, '#f5b700');
   const R = (u, v, du, dv, len, w, ht) => { const [x, z] = P(u, v), dx = du * F.ux + dv * F.vx, dz = du * F.uz + dv * F.vz; const r = { x, z, dx, dz, len, w, h: ht, base: h, sx: x - dx * len / 2, sz: z - dz * len / 2 }; const ex = Math.abs(dx) * len / 2 + Math.abs(dz) * w / 2, ez = Math.abs(dz) * len / 2 + Math.abs(dx) * w / 2; r.bx0 = x - ex; r.bx1 = x + ex; r.bz0 = z - ez; r.bz1 = z + ez; W.ramps.push(r); };
-  const lane = -hw + 8.5;
-  R(lane, 11, 0, 1, 10, 6, 2.6);
-  const rampAt = P(lane, 3.5);
-  D(lane - 3.5, 19, lane + 3.5, 25, -0.05, 0.02, '#5a4632');            // the pit
-  R(lane, Dp - 14, 0, -1, 9, 6, 2.2);
-  R(0, Dp * 0.68, 1, 0, 7, 4.5, 1.3);
+  // the stunt run along the front: run-up from the gate, a big kicker, a landing strip and room to stop
+  const kEnd = uK + KL / 2, landEnd = Math.min(hw - 14, kEnd + 34);
+  for (let u = uS; u < uK - KL / 2 - 1; u += 4) D(u, lane - 4.2, u + 2, lane - 4.0, -0.04, 0.03, '#f5b700');   // painted run-up edges
+  for (let u = uS; u < uK - KL / 2 - 1; u += 4) D(u, lane + 4.0, u + 2, lane + 4.2, -0.04, 0.03, '#f5b700');
+  R(uK, lane, 1, 0, KL, 7, KH);
+  D(kEnd + 2, lane - 4.5, landEnd, lane + 4.5, -0.05, 0.02, '#6b5238');            // the landing strip: churned-up dirt
+  for (const v of [lane - 5.2, lane + 5.2]) for (let u = kEnd + 2; u < landEnd; u += 3.2) D(u, v - 0.35, u + 1.6, v + 0.35, 0, 0.7, '#d8c9a0');   // straw bales along it
+  // a tyre wall at the far end, in case the brakes are late (it gives way if you hit it hard)
+  for (let k = -1; k <= 1; k++) { const v0 = lane + k * 2.6 - 1.2, u0 = hw - 6; D(u0, v0, u0 + 1.4, v0 + 2.4, 0, 1.6, '#1b1c1f'); Bx(u0, v0, u0 + 1.4, v0 + 2.4, 1.6, 'tyres'); }
+  const rampAt = P(uS, lane);
   // the half-built tower: concrete core, slabs and steel sticking out of the top
   const tu0 = hw - 17, tu1 = hw - 4.5, tv0 = Dp - 17, tv1 = Dp - 4.5, th = Math.min(28, 18 + Dp * 0.15);
   const tr = gsRect(F, tu0, tv0, tu1, tv1);
@@ -45,19 +65,20 @@ function constructBlock(W, b, rng) {
   const towerBox = W.addBox(tr.x0, tr.z0, tr.x1, tr.z1, h + th, 'b');
   for (let k = 0; k < 6; k++) { const u = lerp(tu0 + 0.3, tu1 - 0.3, k / 5); for (const v of [tv0 + 0.3, tv1 - 0.3]) D(u - 0.18, v - 0.18, u + 0.18, v + 0.18, th, th + 3 + (k % 2) * 2, '#7b3f2a'); }
   for (let k = 1; k < 5; k++) D(tu0 - 0.3, tv0 - 0.3, tu1 + 0.3, tv1 + 0.3, k * th / 5 - 0.25, k * th / 5, '#c7c9cc');
-  // crane base, fuel tanks, the pipe stack (runtime meshes sit on these colliders)
-  const cU = tu0 - 7, cV = tv0 - 6, [cx, cz] = P(cU, cV), [tx, tz] = P((tu0 + tu1) / 2, (tv0 + tv1) / 2);
+  // crane base, fuel tanks, the pipe stack (runtime meshes sit on these colliders), all behind the stunt run
+  const kU = hw - 9, kV = Math.max(22, Dp * 0.42), [kx, kz] = P(kU, kV), tankBox = Bx(kU - 2.6, kV - 1.4, kU + 2.6, kV + 1.4, 2.8, 'c');
+  const cU = tu0 - 7, cV = Math.max(tv0 - 6, kV + 6), [cx, cz] = P(cU, cV), [tx, tz] = P((tu0 + tu1) / 2, (tv0 + tv1) / 2);
   const mastBox = Bx(cU - 1, cV - 1, cU + 1, cV + 1, 34, 'c');
-  const kU = hw - 9, kV = Dp * 0.42, [kx, kz] = P(kU, kV), tankBox = Bx(kU - 2.6, kV - 1.4, kU + 2.6, kV + 1.4, 2.8, 'c');
-  const pU = -2, pV = Dp * 0.42, [px, pz] = P(pU, pV), pipeBox = Bx(pU - 1.6, pV - 3.2, pU + 1.6, pV + 3.2, 1.6, 'c');
+  const pU = kU - 23, pV = kV, [px, pz] = P(pU, pV), pipeBox = Bx(pU - 1.6, pV - 3.2, pU + 1.6, pV + 3.2, 1.6, 'c');
   D(kU - 3.2, kV - 2, kU + 3.2, kV + 2, 0, 0.12, '#6b6f75');
-  // site office, portable toilets, cement mixer, rebar
+  // site office, portable toilets, cement mixer, rebar, a couple of small kickers to play on
   D(-hw + 3, Dp - 8, -hw + 9, Dp - 4.5, 0, 2.7, '#2f6fd9'); Bx(-hw + 3, Dp - 8, -hw + 9, Dp - 4.5, 2.7, 'b');
   for (let k = 0; k < 2; k++) { D(-hw + 10 + k * 1.6, Dp - 5.5, -hw + 11.3 + k * 1.6, Dp - 4.2, 0, 2.3, '#1f8a4c'); Bx(-hw + 10 + k * 1.6, Dp - 5.5, -hw + 11.3 + k * 1.6, Dp - 4.2, 2.3, 'c'); }
-  D(6, 6, 8.4, 8.4, 0, 1.6, '#e4572e'); D(6.4, 6.4, 8, 8, 1.6, 2.6, '#c9ccd2'); Bx(6, 6, 8.4, 8.4, 2.6, 'c');
-  for (let k = 0; k < 6; k++) D(9.5, 10 + k * 0.25, 15.5, 10.1 + k * 0.25, 0.1, 0.2, '#7b3f2a');
-  for (let k = 0; k < 8; k++) { const [x, z] = P(-4 + k * 1.2, 4.2); W.props.push({ type: 'cone', x, z, ry: 0 }); }
-  W.construct = { ramp: rampAt, cx, cz, tx, tz, kx, kz, px, pz, towerBox, mastBox, tankBox, pipeBox, roll: { x: kx - px, z: kz - pz }, axis: gsYaw(F, 0, 1), th };
+  D(-hw + 16, Dp - 9, -hw + 18.4, Dp - 6.6, 0, 1.6, '#e4572e'); D(-hw + 16.4, Dp - 8.6, -hw + 18, Dp - 7, 1.6, 2.6, '#c9ccd2'); Bx(-hw + 16, Dp - 9, -hw + 18.4, Dp - 6.6, 2.6, 'c');
+  for (let k = 0; k < 6; k++) D(-hw + 21, Dp - 7 + k * 0.25, -hw + 27, Dp - 6.9 + k * 0.25, 0.1, 0.2, '#7b3f2a');
+  if (pU - 3 > -hw + 14) R(lerp(-hw + 8, pU - 3, 0.5), Math.min(Dp - 14, kV + 2), 1, 0, 7, 4.5, 1.3);
+  for (let k = 0; k < 6; k++) { const [x, z] = P(g0 + 1 + k * 2, 3.6); W.props.push({ type: 'cone', x, z, ry: 0 }); }
+  W.construct = { ramp: rampAt, cx, cz, tx, tz, kx, kz, px, pz, towerBox, mastBox, tankBox, pipeBox, roll: { x: kx - px, z: kz - pz }, axis: gsYaw(F, 0, 1), th, lane: gsYaw(F, 1, 0) };
 }
 
 // ---------- runtime ----------

@@ -18,7 +18,7 @@ function genAirport(W, id) {
   const rect = (u0, v0, u1, v1) => { const a = pt(u0, v0), b = pt(u1, v1); return { x0: Math.min(a[0], b[0]), z0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), z1: Math.max(a[1], b[1]) }; };
   const yaw = (du, dv) => Math.atan2(du * A.ux + dv * A.vx, du * A.uz + dv * A.vz);
   const D = (u0, v0, u1, v1, y0, y1, col) => { const r = rect(u0, v0, u1, v1); W.details.push([r.x1 - r.x0, y1 - y0, r.z1 - r.z0, (r.x0 + r.x1) / 2, (y0 + y1) / 2, (r.z0 + r.z1) / 2, col]); };
-  const BOX = (u0, v0, u1, v1, top, kind) => { const r = rect(u0, v0, u1, v1); W.addBox(r.x0, r.z0, r.x1, r.z1, top, kind); };
+  const BOX = (u0, v0, u1, v1, top, kind) => { const r = rect(u0, v0, u1, v1); return W.addBox(r.x0, r.z0, r.x1, r.z1, top, kind); };
   const BLD = (u0, v0, u1, v1, h, col, tex) => { const r = rect(u0, v0, u1, v1); W.bldgs.push({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, y: 0, h, col, tex }); W.addBox(r.x0, r.z0, r.x1, r.z1, h, 'b'); };
   const neon = (u, v, y, w, h, col) => { const [x, z] = pt(u, v); return A.vx !== 0 ? { axis: 'x', dir: Math.sign(-A.vx), x, z, y, w, h, col } : { axis: 'z', dir: Math.sign(-A.vz), x, z, y, w, h, col }; };
   const ap = { site: A, pave: [], runway: rect(-340, 286, 340, 316), spots: [], roads: [], hangar: null };
@@ -60,7 +60,7 @@ function genAirport(W, id) {
   for (const [a, b] of [[-262, -250], [-246, -234]]) { for (const y of [0.25, 1.1, 1.95, 2.8]) D(a, 62.95, b, 63.05, y, y + 0.07, '#3a3d42'); for (let u = a; u <= b; u += 1.5) D(u - 0.04, 62.96, u + 0.04, 63.04, 0, 3.0, '#3a3d42'); BOX(a, 62.9, b, 63.1, 3.0, 'c'); }
   for (const u of [-262, -234]) { for (const y of [0.25, 1.1, 1.95, 2.8]) D(u - 0.05, 52.6, u + 0.05, 63, y, y + 0.07, '#3a3d42'); BOX(u - 0.1, 52.6, u + 0.1, 63, 3.0, 'c'); }
   D(-250.2, 62.9, -249.8, 63.1, 0, 3.2, '#c8352b'); D(-246.2, 62.9, -245.8, 63.1, 0, 3.2, '#c8352b');
-  for (let k = 0; k < 6; k++) { const u = -260 + k * 4.2; D(u, 54, u + 2.6, 56.6, 0, 0.9, '#7a5236'); D(u + 0.1, 54.1, u + 2.5, 56.5, 0.9, 1.25, '#e8c45a'); D(u + 0.4, 54.4, u + 2.2, 56.2, 1.25, 1.5, '#d4af37'); BOX(u, 54, u + 2.6, 56.6, 1.5, 'c'); }
+  for (let k = 0; k < 6; k++) { const u = -260 + k * 4.2; D(u, 54, u + 2.6, 56.6, 0, 0.9, '#7a5236'); D(u + 0.1, 54.1, u + 2.5, 56.5, 0.9, 1.25, '#e8c45a'); D(u + 0.4, 54.4, u + 2.2, 56.2, 1.25, 1.5, '#d4af37'); BOX(u, 54, u + 2.6, 56.6, 1.5, 'c').keep = true; }
   // shipping containers, a forklift and a security hut
   for (const [v0, c1, c2] of [[66, '#c8352b', '#1e8a4c'], [80, '#1f6fd6', null]]) { D(-280.8, v0, -278.2, v0 + 12, 0, 2.6, c1); if (c2) D(-280.8, v0, -278.2, v0 + 12, 2.6, 5.2, c2); BOX(-280.8, v0, -278.2, v0 + 12, c2 ? 5.2 : 2.6, 'b'); }
   D(-258, 78, -256.2, 81, 0, 1.4, '#f5b700'); D(-258, 81, -256.2, 81.3, 0, 2.6, '#3a3d42'); D(-257.8, 81.3, -256.4, 82.6, 0.1, 0.18, '#3a3d42'); BOX(-258, 78, -256.2, 82.6, 1.4, 'c');
@@ -359,7 +359,8 @@ function stepPlane(pl, dt) {
     const h = planeHit(pl);
     if (h) {
       if (pl.ground && s < 16) { pl.x -= V.x * dt * 2; pl.z -= V.z * dt * 2; pl.gs = 0; V.set(0, 0, 0); damagePlane(pl, s * 2); SFX.thud(s, pl.x, pl.z); }
-      else { if (h.b.struct) hitStruct(h.b.struct, 250 + s * 7, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); crashPlane(pl, null, false); return; }
+      else if (h.b.brk && !h.b.struct && !pl.ground && s > 18) { const o = h.b.brk; brkBreak(h.b, V.x / s, V.z / s, s * 0.6, pl === G.plane || pl.byPlayer); damagePlane(pl, o.tough * (o.tree ? 1.2 : 2.5)); V.multiplyScalar(o.tree ? 0.97 : 0.9); }
+      else { if (h.b.struct) { if (h.b.struct.kind === 'bldg' && s > 20) voxPlaneStrike(h.b.struct, pl, h.x, h.y, h.z, s); else hitStruct(h.b.struct, 250 + s * 7, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); } crashPlane(pl, null, false); return; }
     }
   }
 }

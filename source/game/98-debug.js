@@ -13,9 +13,12 @@ Object.assign(window.__havoc, { renderer, scene, renderScene, POST, gameUpdate }
 Object.assign(window.__havoc, { DYN, dynRes, updateTreeTiles });
 Object.assign(window.__havoc, { STY, TZ, addStyle, loopPoint, shapeLocal });
 Object.assign(window.__havoc, { stepVehicle, collideStatic });
-Object.assign(window.__havoc, { pugRain, pugToggle, throwPug, pugNear, pugBlast, PUG_SITES });
+Object.assign(window.__havoc, { pugRain, pugToggle, throwPug, throwPugCar, pugCarOK, pugNear, pugBlast, PUG_SITES });
 Object.assign(window.__havoc, { ENV, envCompute, lightningStrike, lightningHitCar, TNOW, timeKey, clockU, wxPick, WX });
 Object.assign(window.__havoc, { RUB, rubbleChunk, rubbleBlast, structChunks, collapseStruct, hitStruct, damageStructsAt });
 Object.assign(window.__havoc, { VOX, voxelize, voxCarve, voxBlast, clearAllDebris, wrapAround });
-Object.assign(window.__havoc, { resizeRubble });
+Object.assign(window.__havoc, { resizeRubble, voxIsSmall, voxPlaneStrike, voxSettle, voxLoads, voxCrashShock, updateVox });
 Object.assign(window.__havoc, { PROPS, TZ });
+Object.assign(window.__havoc, { BRK, brkHit, brkBreak, brkBlast, initBreakables, updateBreakables });
+Object.assign(window.__havoc, { genWorld });
+Object.assign(window.__havoc, { indoorPopulate, indoorAlarm, indoorCount, INDOOR, PED });

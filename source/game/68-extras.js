@@ -106,10 +106,11 @@ function updatePug(dt) {
     else feed('Squeak!', 'blue');
     pugRain(first ? 26 : 4, F);
   }
-  if (PUG.held && !pugHeroOK()) pugDrop();   // knocked over, got in a car, died: it falls out of your hands
+  if (PUG.held && !pugHeroOK() && !pugCarOK()) pugDrop();   // knocked over, died, got in a plane: it falls out of your hands (a car or bike takes it along)
   for (let i = PUG.rain.length - 1; i >= 0; i--) {
     const r = PUG.rain[i]; r.t += dt;
-    if (r.held) { const p = HERO.p; r.x = p.x + Math.sin(p.h) * 0.42; r.z = p.z + Math.cos(p.h) * 0.42; r.y = p.y + 0.78; r.m.position.set(r.x, r.y, r.z); r.m.rotation.set(0, p.h, 0); continue; }
+    if (r.held && pugCarOK()) { pugSeat(r, G.player); continue; }   // riding on the roof (or the bike's tank)
+    if (r.held) { pugUnseat(r); const p = HERO.p; r.x = p.x + Math.sin(p.h) * 0.42; r.z = p.z + Math.cos(p.h) * 0.42; r.y = p.y + 0.78; r.m.position.set(r.x, r.y, r.z); r.m.rotation.set(0, p.h, 0); continue; }
     if (r.thrown) {   // a pug bomb in flight: small steps so it can't skip through a car or a wall
       const n = Math.max(1, Math.ceil(Math.hypot(r.vx, r.vy, r.vz) * dt / 0.4)), h = dt / n; let hit = r.t > 8;
       for (let k = 0; k < n && !hit; k++) { r.vy -= 18 * h; r.x += r.vx * h; r.y += r.vy * h; r.z += r.vz * h; hit = pugHit(r); }
@@ -124,6 +125,14 @@ function updatePug(dt) {
 }
 // ---------- pug bombs: pick up a fallen mini pug (F), throw it (click or Q); it goes off on contact and levels the block ----------
 const PUG_BLAST_R = 50;
+function pugCarOK() { const v = G.player; return !G.onFoot && !G.plane && !G.down && !!v && !v.wrecked && !v.sunk; }
+// in a car the pug sits on the roof, in its frame, so it leans and bumps with the car
+function pugSeat(r, v) {
+  const M = v.model, host = M.inner || M.pivot || M.root, d = M.dims || {};
+  if (r.m.parent !== host) { host.add(r.m); r.seat = v; if (v.bike || M.bike) r.m.position.set(0, 0.78, 0.42); else r.m.position.set(0, d.roofY != null ? d.roofY : (d.H || 1.4), d.roofZ != null ? d.roofZ : 0); r.m.rotation.set(0, 0, 0); }
+  r.m.getWorldPosition(_pugV); r.x = _pugV.x; r.y = _pugV.y; r.z = _pugV.z;
+}
+function pugUnseat(r) { if (!r.seat) return; r.m.getWorldPosition(_pugV); scene.add(r.m); r.m.position.copy(_pugV); r.x = _pugV.x; r.y = _pugV.y; r.z = _pugV.z; r.seat = null; }
 function pugHeroOK() { const p = HERO.p; return G.onFoot && !G.down && !!p && p.active && !p.rag && !HERO.swim && !HERO.chute && !HERO.web && !HERO.fly; }
 function pugNear() {
   const p = HERO.p; if (!p || PUG.held) return null;
@@ -134,13 +143,13 @@ function pugNear() {
 // F on foot: pick up the pug next to you, or put down the one you're holding (or drop it and carry on into the car)
 function pugToggle() {
   if (!pugHeroOK()) return false;
-  if (PUG.held) { pugDrop(); return !(nearPlane() || findEnterable()); }
+  if (PUG.held) { const pl = nearPlane(); if (!pl && findEnterable()) return false; pugDrop(); return !pl; }   // next to a car: get in and take it along
   const r = pugNear(); if (!r) return false;
   PUG.held = r; r.held = true; r.vx = r.vy = r.vz = 0; r.t = 0; SFX.squeak(0.8);
   if (!PUG.tip) { PUG.tip = true; feed(APP.touch ? 'Pug bomb! Tap HORN to throw it. It goes off on contact' : 'Pug bomb! Click or press Q to throw it. It goes off on contact', 'red'); }
   return true;
 }
-function pugDrop() { const r = PUG.held; if (!r) return; PUG.held = null; r.held = false; r.t = 0; r.vx = r.vy = r.vz = 0; }
+function pugDrop() { const r = PUG.held; if (!r) return; pugUnseat(r); PUG.held = null; r.held = false; r.t = 0; r.vx = r.vy = r.vz = 0; }
 function throwPug(mouse) {
   const r = PUG.held, p = HERO.p; if (!r || !p) return;
   if (weaponsBanned()) { feed('Not on school grounds', 'red'); return; }
@@ -158,6 +167,24 @@ function throwPug(mouse) {
   p.h = Math.atan2(dx, dz); HERO.punchT = 0.45; ARMS.cool = Math.max(ARMS.cool, 0.5);
   SFX.squeak(1); SFX.whoosh();
 }
+// from a car or bike: it leaves with the car's speed plus the throw (or lands where you click)
+function throwPugCar(mouse) {
+  const r = PUG.held, v = G.player; if (!r || !v) return;
+  if (weaponsBanned()) { feed('Not on school grounds', 'red'); return; }
+  pugUnseat(r);
+  const ox = r.x, oy = r.y + 0.4, oz = r.z;
+  let dx = 0, dy = 0, dz = 0, hd = 0, rel = true;
+  if (mouse && !document.pointerLockElement && !APP.touch) { const T = mouseRayPoint(v); dx = T.x - ox; dy = T.y - oy; dz = T.z - oz; hd = Math.hypot(dx, dz); if (hd > 6) rel = false; }
+  if (rel) {   // where the camera looks, 32 m out from the moving car
+    camera.getWorldDirection(_pugV); const a = Math.hypot(_pugV.x, _pugV.z) > 0.2 ? Math.atan2(_pugV.x, _pugV.z) : v.h;
+    dx = Math.sin(a) * 32; dz = Math.cos(a) * 32; dy = heightAt(ox + dx, oz + dz) - oy; hd = 32;
+  }
+  if (hd > 70) { const k = 70 / hd; dx *= k; dy *= k; dz *= k; hd = 70; }
+  const t = clamp(hd / 26, 0.35, 1.8);
+  r.vx = dx / t + (rel ? v.vx : 0); r.vz = dz / t + (rel ? v.vz : 0); r.vy = Math.min(30, dy / t + 9 * t) + (rel ? Math.max(0, v.vy || 0) : 0);
+  r.held = false; r.thrown = true; r.t = 0; r.spin = rand(-12, 12); r.from = v; r.clear = false; PUG.held = null;
+  SFX.squeak(1); SFX.whoosh();
+}
 const _pugB = [], _pugV = new THREE.Vector3();
 function pugHit(r) {
   const x = r.x, y = r.y, z = r.z;
@@ -168,7 +195,9 @@ function pugHit(r) {
   for (const v of VEH.list) {
     const ex = x - v.x, ez = z - v.z; if (ex * ex + ez * ez > 16 || v.sunk) continue;
     const fx = Math.sin(v.h), fz = Math.cos(v.h), lf = ex * fx + ez * fz, lr = ex * fz - ez * fx;
-    if (lf > v.rear - 0.25 && lf < v.front + 0.25 && Math.abs(lr) < (v.halfW || 1) + 0.25 && y > v.y - 0.3 && y < v.y + 1.8) return true;
+    const inside = lf > v.rear - 0.25 && lf < v.front + 0.25 && Math.abs(lr) < (v.halfW || 1) + 0.25 && y > v.y - 0.3 && y < v.y + 1.8;
+    if (v === r.from && !r.clear) { if (!inside && (ex * ex + ez * ez > 9 || r.t > 0.3)) r.clear = true; continue; }   // thrown from this car: not until it has left it
+    if (inside) return true;
   }
   if (r.t > 0.1) for (const q of PED.list) {
     if (!q.active || q.isHero || q.dead) continue;

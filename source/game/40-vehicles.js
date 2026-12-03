@@ -47,19 +47,43 @@ class Vehicle {
   }
   syncModel(dt) {
     const upright = this.onGround && !this.tumble && !this.flipped && !this.loop;
-    this.ry = upright && dt ? lerp(this.ry, this.y, damp(16, dt)) : this.y; // soft suspension over curbs
-    const o = this.obj; o.position.set(this.x, this.ry + this.bump * 0.5, this.z); o.rotation.y = this.h;
+    this.ry = upright && dt ? clamp(lerp(this.ry, this.y, damp(16, dt)), this.y - 0.1, this.y + 0.1) : this.y; // soft suspension over kerbs (never more than a hand's width, so a fast climb up a ramp doesn't sink the car into it)
+    const o = this.obj; o.rotation.y = this.h;
     const fx = Math.sin(this.h), fz = Math.cos(this.h), hb = this.st.wb / 2;
-    let pt;
-    if (upright) { const hf = heightAt(this.x + fx * hb, this.z + fz * hb), hr = heightAt(this.x - fx * hb, this.z - fz * hb); pt = -Math.atan2(hf - hr, this.st.wb); }
+    // the nose must clear the ground ahead and the tail the ground behind (tan of the nose-up angle between lo and hi):
+    // over a crest the car keeps the pitch it had, in a dip the body rides up, and it never sinks into a ramp
+    const hf = heightAt(this.x + fx * hb, this.z + fz * hb), hr = heightAt(this.x - fx * hb, this.z - fz * hb), lo = (hf - this.y) / hb, hi = (this.y - hr) / hb;
+    let pt, lift = 0;
+    if (upright) pt = -Math.atan(clamp(lo <= hi ? clamp(Math.tan(-this.pitch), lo, hi) : (lo + hi) / 2, -4, 4));
     else if (this.tumble || this.flipped) pt = 0;
     else if (this.jetOn) pt = clamp((this.input.brake - this.input.throttle) * 0.14, -0.2, 0.2);
     else pt = clamp(-Math.atan2(this.vy, Math.max(4, Math.abs(this.vf))) * 0.7, -0.6, 0.6);
-    this.pitch = this.loop ? 0 : lerp(this.pitch, pt, dt ? damp(upright ? 14 : 3, dt) : 1);
+    this.pitch = this.loop ? 0 : lerp(this.pitch, pt, dt ? damp(upright ? 30 : 3, dt) : 1);
+    if (!this.tumble && !this.flipped && !this.loop && (upright || this.y - Math.max(hf, hr) < 3) && !(this.bike && Math.abs(wrapA(this.pit)) > 0.5)) {   // ...whatever the smoothing did, and on the way down to a landing too
+      const t = Math.tan(-clamp(this.pitch + this.pit, -1.3, 1.3));
+      if (lo > hi) { this.pitch = -Math.atan(clamp((lo + hi) / 2, -4, 4)) - this.pit; lift = (lo - hi) / 2 * hb; }
+      else if (t < lo) this.pitch = -Math.atan(clamp(lo, -4, 4)) - this.pit;
+      else if (t > hi) this.pitch = -Math.atan(clamp(hi, -4, 4)) - this.pit;
+    }
     // lean with the ground side to side too (banked turns, ramp edges, kerbs)
     let bk = 0;
-    if (upright && !this.bike) { const tr = this.trk || (this.trk = ((BODIES[this.cfg.body] || {}).track || 1.6) / 2), rx = -fz, rz = fx; bk = Math.atan2(heightAt(this.x - rx * tr, this.z - rz * tr) - heightAt(this.x + rx * tr, this.z + rz * tr), tr * 2); }
-    this.bank = lerp(this.bank || 0, bk, dt ? damp(14, dt) : 1);
+    let blo = -1e9, bhi = 1e9;
+    if (upright && !this.bike) {   // same rule side to side
+      const tr = this.trk || (this.trk = ((BODIES[this.cfg.body] || {}).track || 1.6) / 2), rx = -fz, rz = fx, hl = heightAt(this.x - rx * tr, this.z - rz * tr), hR = heightAt(this.x + rx * tr, this.z + rz * tr);
+      blo = (hl - this.y) / tr; bhi = (this.y - hR) / tr;
+      let t; if (blo <= bhi) t = clamp(Math.tan(this.bank || 0), blo, bhi); else { t = (blo + bhi) / 2; lift = Math.max(lift, (blo - bhi) / 2 * tr); }
+      bk = Math.atan(clamp(t, -4, 4));
+    }
+    this.bank = lerp(this.bank || 0, bk, dt ? damp(30, dt) : 1);
+    if (blo <= bhi && bhi < 1e8) this.bank = Math.atan(clamp(Math.tan(this.bank), Math.max(blo, -4), Math.min(bhi, 4)));
+    if (W.liftOff && !this.tumble && !this.flipped && !this.loop && (upright || this.y - Math.max(hf, hr) < 3)) {   // the four corners too (diagonally across a bowl or a half-pipe)
+      const tp = Math.tan(-clamp(this.pitch + this.pit, -1.3, 1.3)), tb = Math.tan(this.bank || 0), tr = this.bike ? 0.05 : (this.trk || 0.8), rx = -fz, rz = fx;
+      for (const a of [1, -1]) for (const b of [1, -1]) { const need = heightAt(this.x + fx * hb * a - rx * tr * b, this.z + fz * hb * a - rz * tr * b) - (this.y + hb * a * tp + tr * b * tb); if (need > lift) lift = Math.min(need, 1.5); }
+    }
+    this.lift = dt ? Math.max(lift, lerp(this.lift || 0, lift, damp(12, dt))) : lift;
+    // the body turns about a point hc above the ground, which would drop it into a slope by hc (1 / cos - 1): put that back
+    const tilt = (this.tumble || this.flipped || this.loop || !(upright || this.y - Math.max(hf, hr) < 3)) ? 1 : Math.cos(clamp(this.pitch + this.pit, -1.3, 1.3)) * (this.bike ? 1 : Math.cos(this.bank || 0));
+    o.position.set(this.x, this.ry + this.lift + (this.model.hc || 0.6) * (1 / Math.max(0.35, tilt) - 1) + this.bump * 0.5, this.z);
     const ln = upright ? clamp(this.av * this.vf * 0.0055, -0.07, 0.07) : 0;
     this.lean = lerp(this.lean, ln, dt ? damp(6, dt) : 1);
     let sagR = 0, sagP = 0; const L = this.wlost;
@@ -211,19 +235,29 @@ function stepVehicle(v, dt) {
     v.y += v.vy * dt; v.airT += dt;
     // on a motorbike you control the spin in the air: S pulls a backflip, W pushes a frontflip
     // (the Volt RR only flips on S: you're usually holding W to accelerate or thrust, and that shouldn't tip you over)
-    const flipper = v.bike && v.kind === 'player' && !v.wrecked && Math.abs(v.rollV) < 0.4 && !v.jetOn;
-    if (v.jetOn && v.bike) { v.pitV *= Math.exp(-6 * dt); v.pit = wrapA(v.pit) * Math.exp(-4 * dt); v.flipAcc = 0; }   // thrusters hold a bike level
+    // the Volt RR (flipS) is the easy flipper: S spins it fast, a flip you've started finishes itself, it works on the thrusters too
+    const FB = BODIES[v.cfg.body] || {}, easy = !!FB.flipS;
+    const flipper = v.bike && v.kind === 'player' && !v.wrecked && Math.abs(v.rollV) < 0.4 && (!v.jetOn || easy);
+    if (v.jetOn && v.bike && !easy) { v.pitV *= Math.exp(-6 * dt); v.pit = wrapA(v.pit) * Math.exp(-4 * dt); v.flipAcc = 0; }   // thrusters hold a bike level
     if (flipper) {
-      const B = BODIES[v.cfg.body] || {}, k = B.air || 1, ready = GT - (v.jetEndT || -9) > 0.5;   // just off the thrusters: a moment before the keys spin the bike
+      const B = FB, k = B.air || 1, ready = easy || GT - (v.jetEndT || -9) > 0.5;   // just off the thrusters: a moment before the keys spin the bike
       const ip = !ready ? 0 : B.flipS ? -(inp.brake > 0 ? 1 : 0) : (inp.throttle > 0 ? 1 : 0) - (inp.brake > 0 ? 1 : 0);
-      v.pitV = clamp(v.pitV + ip * 9 * k * dt, -6.5 * k, 6.5 * k);
-      if (!ip) { v.pitV *= Math.exp(-3.5 * dt); const lv = wrapA(v.pit); if (Math.abs(lv) < 1.0) v.pitV -= lv * 7 * dt; }   // let go and it settles back level
+      v.pitV = clamp(v.pitV + ip * (easy ? 26 : 9) * k * dt, -(easy ? 11 : 6.5) * k, (easy ? 11 : 6.5) * k);
+      if (ip) v.flipGoal = Math.max(v.flipGoal || 0, Math.floor(Math.abs(v.flipAcc || 0) / TAU) + 1);   // pressing S commits to finishing this flip
+      if (!ip) {
+        const lv = wrapA(v.pit), frac = Math.abs(v.flipAcc || 0) % TAU;
+        if (easy && v.flipGoal && Math.abs(v.flipAcc || 0) < v.flipGoal * TAU - 0.3) v.pitV = Math.sign(v.flipAcc || v.pitV || -1) * Math.max(Math.abs(v.pitV), 9);   // a flip you've started carries on round to level
+        else { v.pitV *= Math.exp(-(easy ? 6 : 3.5) * dt); if (Math.abs(lv) < 1.0) v.pitV -= lv * (easy ? 16 : 7) * dt; }   // ...or settles back level for the landing
+      }
       v.pit += v.pitV * dt; v.flipAcc = (v.flipAcc || 0) + v.pitV * dt;
     }
+    // the bumper reaching a ramp's cliff face before the middle of the car gets there (a face is far steeper than any slope you can land on)
+    let airFace = false;
+    if (W.liftOff) { const sp = Math.hypot(v.vx, v.vz); if (sp > 1) { const ux = v.vx / sp, uz = v.vz / sp, reach = Math.max(v.front, -v.rear) + 0.1, gb = heightAt(v.x + ux * reach, v.z + uz * reach); airFace = gb > v.y + 0.45 && gb - gh > reach * 2.2; } }
     if (!flipper && (Math.abs(v.rollV) > 0.4 || Math.abs(v.pitV) > 0.6)) v.tumble = true;
-    else if (W.liftOff && v.y <= gh && gh - v.y > Math.max(0.9, (Math.abs(v.vy) + Math.hypot(v.vx, v.vz) * 0.7) * dt * 2 + 0.4)) {
+    else if (W.liftOff && (airFace || (v.y <= gh && gh - v.y > Math.max(0.9, (Math.abs(v.vy) + Math.hypot(v.vx, v.vz) * 0.7) * dt * 2 + 0.4)))) {
       // flew into the side of a ramp rather than onto its top: bounce off the face
-      const sp = Math.hypot(v.vx, v.vz); v.x -= v.vx * dt; v.z -= v.vz * dt; v.y = Math.min(v.y, gh - 0.01); v.vx *= -0.25; v.vz *= -0.25; v.av *= 0.5;
+      const sp = Math.hypot(v.vx, v.vz); v.x -= v.vx * dt; v.z -= v.vz * dt; if (!airFace) v.y = Math.min(v.y, gh - 0.01); else if (sp > 0.1) { v.x -= v.vx / sp * 0.3; v.z -= v.vz / sp * 0.3; } v.vx *= -0.25; v.vz *= -0.25; v.av *= 0.5;
       if (sp > 4) vehicleImpact(v, sp * 0.7, v.x + Math.sin(v.h) * v.front, v.y + 0.5, v.z + Math.cos(v.h) * v.front);
     }
     else if (v.y <= gh) {
@@ -233,9 +267,9 @@ function stepVehicle(v, dt) {
       let crashed = false;
       if (flipper) {
         const a = wrapA(v.pit), n = Math.round(Math.abs(v.flipAcc || 0) / TAU);
-        if (Math.abs(a) > 0.78) { crashed = true; bikeThrow(v, 22); }
+        if (Math.abs(a) > (FB.flipS ? 1.2 : 0.78)) { crashed = true; bikeThrow(v, 22); }   // the Volt RR rides out a much sloppier landing
         else { v.pit = a; if (n >= 1) bikeFlipLanded(v, v.flipAcc < 0 ? 'back' : 'front', n); }
-        v.flipAcc = 0;
+        v.flipAcc = 0; v.flipGoal = 0;
       }
       v.pitV = 0;
       const dT = W.liftOff ? 20 : 9;   // the Testing Zone's landings are built for big air
@@ -254,7 +288,7 @@ function reqOffset(v) {
   return cr * cp * v.hc + sr * v.halfW + sp * (v.front - v.rear) * 0.4 - v.hc;
 }
 function bikeFlipLanded(v, type, n) {
-  if (v.jetUsed) return;   // no flip credit for thruster-assisted flights
+  if (v.jetUsed && !(BODIES[v.cfg.body] || {}).flipS) return;   // no flip credit for thruster-assisted flights (except the Volt RR, built for it)
   const word = (n === 2 ? 'Double ' : n >= 3 ? 'Triple ' : '') + (type === 'back' ? 'backflip' : 'frontflip');
   if (v === G.player) { feed(word.charAt(0).toUpperCase() + word.slice(1) + '!  +$' + 75 * n, 'green'); addCash(75 * n); SFX.ding(); G.stats.flips = (G.stats.flips || 0) + n; }
   MIS.lastFlip = { type, n, t: GT };
@@ -545,7 +579,7 @@ function collideStatic(v) {
       if (S && S.kind === 'bldg' && !S.state) {
         const vin = -(v.vx * nx + v.vz * nz);
         if (vin > 9) {
-          const n = voxCarve(S, px, v.y + 0.95, pz, clamp((vin - 5) * 0.11 * Math.sqrt(v.mass / 1400), 1.0, 3.6), vin * 0.3, v === G.player);
+          const n = voxCarve(S, px, v.y + 0.95, pz, clamp((vin - 5) * 0.11 * Math.sqrt(v.mass / 1400), 1.0, 3.6), vin * 0.3, v === G.player, voxCrashShock(v.mass, vin) * (voxIsSmall(S) ? 1 : 0.15));   // fast enough, and a house comes down round you
           if (n > 0) {
             const SV = S.vox, bv = SV ? SV.sx * SV.sy * SV.sz / 1.95 : 1, k = clamp(1 - n * bv * 0.012 * 1400 / v.mass, 0.3, 0.93), lost = vin * (1 - k); v.vx *= k; v.vz *= k;   // every block soaks up some speed (by its size)
             if (v.hitCd <= 0) { vehicleImpact(v, Math.min(lost * 1.2, 16), px, v.y + 0.6, pz); if (v === G.player && lost > 8) crashCam(lost, px, pz); }
@@ -553,6 +587,7 @@ function collideStatic(v) {
         }
         if (b.gone) break;   // this stretch of wall is gone: drive on through
       }
+      if (b.brk && brkHit(v, b, nx, nz, px, pz)) break;   // a tree, crate, container or tank: fast enough and it goes over
       v.x += nx * pen; v.z += nz * pen;
       const ox = px - v.x, oz = pz - v.z;
       const vcx = v.vx + v.av * oz, vcz = v.vz - v.av * ox;
@@ -679,6 +714,7 @@ function explode(x, y, z, power, src, self, big, remote) {
   }
   if (!remote && !BOOM.pug) damageStructsAt(x, y, z, power * (big ? 1.6 : 1), src);
   rubbleBlast(x, y, z, big ? 40 : 10 * power, power);
+  brkBlast(x, y, z, power, big);
   if (!BOOM.pug) voxBlast(x, y, z, big ? 7 : clamp(1.6 + power * 1.5, 2, 6), power);   // and a crater in any building it touches (remote blasts too: every player carves the same hole)   // a pug bomb levels everything in reach on its own (pugLevel)
   damagePlanesAt(x, y, z, big ? 30 : 7 * power, power, src);
   if (HELI.active && !HELI.down) { const d = Math.hypot(HELI.x - x, HELI.y - y, HELI.z - z), R2 = (big ? 30 : 9 * power); if (d < R2) heliDamage((1 - d / R2) * 260 * power, isPlayerSrc(src)); }

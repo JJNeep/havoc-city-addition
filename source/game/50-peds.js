@@ -83,7 +83,7 @@ function pedColors(p, look) {
 }
 const LOOKS = { accountant: { hair: '#8c8c8c', shirt: '#4a4f5a', pants: '#2a2d33' }, clerk: { shirt: '#2f7d5b', pants: '#25272d' }, cop: { hair: '#0d0e12', shirt: '#1d2c4d', pants: '#141a2a' }, partner: { hair: '#1b1410', shirt: '#151518', pants: '#151518' } };
 function initPed(p, x, z, kind) {
-  Object.assign(p, { active: true, isHero: false, cop: kind === 'cop', clerk: null, remote: null, customer: null, prone: false, thief: null, mission: false, running: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h: 0, sp: 0, walk: rand(1.1, 1.6), run: kind === 'cop' ? 5.6 : rand(4.2, 5.4), phase: Math.random() * TAU, scale: rand(0.9, 1.08), loop: 0, dir: Math.random() < 0.5 ? 1 : -1, corner: 0, waitT: 0, fleeT: 0, deadT: 0, pend: null, justCrossed: false, panicCd: 0, fat: rand(0.9, 1.25), hits: 0, copT: 0, hp: kind === 'cop' ? 75 : 40, armed: kind === 'cop', aimT: 0, aimYaw: 0, shootT: rand(0.4, 1.2), losT: 0, los: false });
+  Object.assign(p, { active: true, isHero: false, indoor: null, cop: kind === 'cop', clerk: null, remote: null, customer: null, prone: false, thief: null, mission: false, running: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h: 0, sp: 0, walk: rand(1.1, 1.6), run: kind === 'cop' ? 5.6 : rand(4.2, 5.4), phase: Math.random() * TAU, scale: rand(0.9, 1.08), loop: 0, dir: Math.random() < 0.5 ? 1 : -1, corner: 0, waitT: 0, fleeT: 0, deadT: 0, pend: null, justCrossed: false, panicCd: 0, fat: rand(0.9, 1.25), hits: 0, copT: 0, hp: kind === 'cop' ? 75 : 40, armed: kind === 'cop', aimT: 0, aimYaw: 0, shootT: rand(0.4, 1.2), losT: 0, los: false });
   const lk = LOOKS[kind] || {};
   pedColors(p, { skin: pick(SKIN), hair: lk.hair || pick(HAIR), shirt: lk.shirt || pick(SHIRT), pants: lk.pants || pick(PANTS) });
 }
@@ -196,6 +196,7 @@ function pedMove(p, desH, sp, dt, run) {
 }
 function pedAI(p, dt) {
   if (p.remote) return;
+  if (p.indoor) { indoorAI(p, dt); return; }   // someone inside a broken-open building (61p-indoor.js)
   if (p.clerk) { clerkAI(p, dt); return; }
   if (p.customer) { customerAI(p, dt); return; }
   if (p.cop && copAI(p, dt)) return;
@@ -241,6 +242,7 @@ function pedArrive(p, L) {
 // ----- ragdoll -----
 function toRagdoll(p, vx, vz, speed, src) {
   if (p.isHero && HERO.chute) { const c = HERO.chute; if (!c.free && c.t > 0.3) HERO.chuteDrop = { x: p.x, y: p.y, z: p.z, h: p.h, bank: c.bank || 0, t: 0, air: true }; HERO.chute = null; }   // knocked out of the harness: you can pull a fresh one
+  p.indoor = null;   // knocked off your feet: no longer walking a floor inside (61p-indoor.js)
   if (!p.rag) poseWalk(p);
   const R = { pos: new Float32Array(60), prev: new Float32Array(60), n: 15, cons: [], acc: 0, still: 0, asleep: false, ends: Object.assign({}, ENDS_DEF), det: {}, spurt: [], pooled: false, slideD: 0, lx: 0, lz: 0, hx: null };
   R.pos.set(p.pts);
@@ -299,8 +301,13 @@ function ragTick(p, R) {
       const k = i * 3, r = PT_RAD[i] * p.scale, gh = heightAt(P[k], P[k + 2]) + r;
       if (P[k + 1] < gh) { P[k + 1] = gh; Q[k + 1] = P[k + 1]; Q[k] = P[k] - (P[k] - Q[k]) * 0.7; Q[k + 2] = P[k + 2] - (P[k + 2] - Q[k + 2]) * 0.7; }
       for (const b of _pb) {
-        if (P[k + 1] > b.h) continue;
+        const y = P[k + 1]; if (y > b.h + r || (b.y0 != null && y < b.y0 - r)) continue;
         const x = P[k], z = P[k + 2];
+        if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && (y > b.h - 0.35 || Q[k + 1] >= b.h + r - 0.02)) {   // on top: a floor, a roof, a crate
+          P[k + 1] = b.h + r; Q[k + 1] = P[k + 1]; Q[k] = P[k] - (P[k] - Q[k]) * 0.7; Q[k + 2] = P[k + 2] - (P[k + 2] - Q[k + 2]) * 0.7; continue;
+        }
+        if (b.y0 != null && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && (y < b.y0 + 0.3 || Q[k + 1] <= b.y0 - r + 0.02)) { P[k + 1] = Math.min(y, b.y0 - r); if (Q[k + 1] < P[k + 1]) Q[k + 1] = P[k + 1]; continue; }   // under it: a ceiling
+        if (y > b.h) continue;
         if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) {
           const l = x - (b.x0 - r), rr = (b.x1 + r) - x, t = z - (b.z0 - r), bt = (b.z1 + r) - z, m = Math.min(l, rr, t, bt);
           if (m === l) P[k] = b.x0 - r; else if (m === rr) P[k] = b.x1 + r; else if (m === t) P[k + 2] = b.z0 - r; else P[k + 2] = b.z1 + r;
@@ -339,7 +346,7 @@ function ragTick(p, R) {
 function killPed(p, byPlayer) {
   if (p.remote) return;
   if (p.isHero) { heroDamage(35); return; }
-  if (p.dead) return; p.dead = true;
+  if (p.dead) return; p.dead = true; p.indoor = null;
   if (p.cop && byPlayer) addHeat(1, 2, true);
   if (byPlayer) { G.stats.peds++; addHeat(0.8, 1, true); }
 }
@@ -427,7 +434,8 @@ function updatePeds(dt) {
       bodies++; p.deadT += dt;
       if (!oldest || p.deadT > oldest.deadT) oldest = p;
       if (!p.remote && (d > 190 || p.deadT > 150)) { hidePed(p); p.active = false; p.rag = null; }
-    } else if (!p.mission && !p.clerk && !p.remote && !p.customer) {
+    } else if (p.indoor) { if (d > 230) { hidePed(p); p.active = false; p.indoor = null; } }
+    else if (!p.mission && !p.clerk && !p.remote && !p.customer) {
       alive++;
       if (d > 180) { hidePed(p); p.active = false; p.rag = null; }
     }
@@ -435,7 +443,7 @@ function updatePeds(dt) {
   if (bodies > 34 && oldest) { hidePed(oldest); oldest.active = false; oldest.rag = null; }
   const target = Math.round(settings.pedDensity / 100 * 85);
   if (PED.spawnT <= 0) { PED.spawnT = 0.1; if (alive < target) spawnPed(alive < target * 0.5 ? 30 : 50, 160); }
-  if (alive > target + 3) { const far = PED.list.filter(p => p.active && !p.rag && !p.isHero && !p.mission && !p.cop && !p.clerk && !p.remote && !p.customer && Math.hypot(p.x - P.x, p.z - P.z) > 70); if (far.length) { hidePed(far[0]); far[0].active = false; } }
+  if (alive > target + 3) { const far = PED.list.filter(p => p.active && !p.rag && !p.isHero && !p.indoor && !p.mission && !p.cop && !p.clerk && !p.remote && !p.customer && Math.hypot(p.x - P.x, p.z - P.z) > 70); if (far.length) { hidePed(far[0]); far[0].active = false; } }
   vehiclePedHits();
   const cx = camera.position.x, cz = camera.position.z;
   for (const p of PED.list) {
@@ -452,8 +460,9 @@ function updatePeds(dt) {
         if (R.still > 40 && !R.pooled) { R.pooled = true; DECALS.splat(Pp[24], Pp[26], 0.3, 0, settings.gore === 'high' ? rand(1.8, 2.6) : rand(1.0, 1.4)); }
       }
       if (!p.dead && R.still > (p.isHero ? 40 : 80)) { // get back up
-        p.x = Pp[24]; p.z = Pp[26]; p.y = heightAt(p.x, p.z); p.rag = null; p.sp = 0; p.state = p.mission ? 'idle' : 'walk';
+        p.x = Pp[24]; p.z = Pp[26]; p.y = Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, Pp[25])); p.rag = null; p.sp = 0; p.state = p.mission ? 'idle' : 'walk';
         if (!p.isHero) panic(p, P.x, P.z, 5);
+        if (!p.isHero && !p.mission && !p.cop) indoorAdopt(p, Pp[25]);   // got up on a floor inside a broken building: carry on in there
       } else { p.x = Pp[24]; p.z = Pp[26]; }
     } else if (p.isHero) heroUpdate(dt);
     else pedAI(p, dt);
