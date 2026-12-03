@@ -7,9 +7,9 @@ G.onFoot = false;
 // whatever the world should treat as "the player": the car you drive, or you on foot
 function PF() { return G.plane || (G.onFoot ? HERO.focus : G.player); }
 const HERO_LOOK = { skin: '#c68863', hair: '#1b1410', shirt: '#2f6f4f', pants: '#2a3550' };
-function heroShow(x, z, h) {
+function heroShow(x, z, h, y) {
   const p = PED.list[0]; HERO.p = p;
-  Object.assign(p, { active: true, isHero: true, reserved: true, cop: false, mission: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h, sp: 0, walk: 0, run: 0, phase: 0, scale: 1.02, fat: 1.1, loop: 0, corner: 0, dir: 1, panicCd: 0, fleeT: 0, waitT: 0, pend: null, deadT: 0, hits: 0 });
+  Object.assign(p, { active: true, isHero: true, reserved: true, cop: false, mission: false, state: 'walk', dead: false, rag: null, x, z, y: y != null ? y : heightAt(x, z), h, sp: 0, walk: 0, run: 0, phase: 0, scale: 1.02, fat: 1.1, loop: 0, corner: 0, dir: 1, panicCd: 0, fleeT: 0, waitT: 0, pend: null, deadT: 0, hits: 0 });
   pedColors(p, HERO_LOOK);
   HERO.vy = 0; HERO.enter = null; G.onFoot = true; updateFocus();
 }
@@ -37,9 +37,9 @@ function doorPoint(v, side) {
   const s = side || 1, lx = s * (v.halfW + 0.6), lz = (v.front + v.rear) / 2 + 0.25, c = Math.cos(v.h), sn = Math.sin(v.h);
   return { x: v.x + lx * c + lz * sn, z: v.z - lx * sn + lz * c };
 }
-function pointBlocked(x, z) {
+function pointBlocked(x, z, y) {   // y: standing at that height (on a roof), so what you'd stand on, or pass under, isn't in the way
   W.boxGrid.query(x - 0.5, z - 0.5, x + 0.5, z + 0.5, _pb);
-  for (const b of _pb) if (x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3) return true;
+  for (const b of _pb) if (x > b.x0 - 0.3 && x < b.x1 + 0.3 && z > b.z0 - 0.3 && z < b.z1 + 0.3 && !(y != null && (b.gone || b.h <= y + 0.6 || (b.y0 != null && b.y0 > y + 1.9)))) return true;
   return false;
 }
 function findEnterable() {
@@ -97,7 +97,7 @@ function enterVehicle(v) {
     else { addHeat(0.5, 0, false); feed((v.bike ? 'Knocked the rider off a ' : 'Carjacked a ') + ((BODIES[v.cfg.body] || {}).name || 'car')); }
     v.ai = null;
   }
-  if (v.bike) { setRiderLook(v.model, Object.assign({ helmet: '#121316' }, HERO_LOOK)); if (v.flipped) { v.flipped = false; v.roll = v.rollV = v.pit = v.pitV = 0; v.onGround = true; v.y = heightAt(v.x, v.z); v.vx = v.vz = v.av = 0; } }
+  if (v.bike) { setRiderLook(v.model, Object.assign({ helmet: '#121316' }, HERO_LOOK)); if (v.flipped) { v.flipped = false; v.roll = v.rollV = v.pit = v.pitV = 0; v.onGround = true; v.y = Math.max(heightAt(v.x, v.z), roofAt(v.x, v.z, v.y)); v.vx = v.vz = v.av = 0; } }
   if (v.locked) { v.lockFlash = 0.45; SFX.chirp(false); }
   if (v.tank) baseAircraftTaken(v);   // your own keys: it opens for you and locks again when you leave
   v.kind = 'player'; v.abandoned = false;
@@ -119,14 +119,19 @@ function toggleLock() {
 }
 function exitVehicle() {
   const v = G.player; if (!v || G.down) return;
-  let side = 1, dp = doorPoint(v, 1); if (pointBlocked(dp.x, dp.z)) { side = -1; dp = doorPoint(v, -1); }
+  // step out beside the car, at the car's own level: on a rooftop you get out onto the roof, not down in the street.
+  // a door that opens over the edge (or into a wall) is skipped for one that doesn't; failing both, out the driver's side
+  const lvl = sp => Math.max(heightAt(sp.x, sp.z), roofAt(sp.x, sp.z, v.y + 0.5)), onLevel = sp => !pointBlocked(sp.x, sp.z, v.y) && Math.abs(lvl(sp) - v.y) < 1.2;
+  let side = 1, dp = doorPoint(v, 1);
+  if (!onLevel(dp)) { const o = doorPoint(v, -1); if (onLevel(o)) { side = -1; dp = o; } else if (pointBlocked(dp.x, dp.z, v.y) && !pointBlocked(o.x, o.z, v.y)) { side = -1; dp = o; } }
+  const outY = Math.max(lvl(dp), v.y);
   v.kind = 'parked'; v.abandoned = true; v.abandonT = GT; G.myCar = v;
   if (v.locked) { v.lockFlash = 0.85; SFX.chirp(true); }
   Object.assign(v.input, { throttle: 0, brake: 0, steer: 0, hand: 0, nitro: 0 });
   if (headSpot.parent) headSpot.parent.remove(headSpot, headSpot.target);
   SFX.hornSet(false); hornOn = false;
   G.player = null;
-  heroShow(dp.x, dp.z, v.h + Math.PI / 2);
+  heroShow(dp.x, dp.z, v.h + Math.PI / 2, outY);
   HERO.p.sp = 0;
   const sp = v.speed;
   if (sp > 6) {

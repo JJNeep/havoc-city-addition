@@ -203,7 +203,7 @@ const CAM = { mode: 0, h: 0, y: 3, zoom: false, ly: 0, lp: 0, lookT: -9, drag: n
 // character always faces forward and the view sits over the right shoulder.
 const RBX = { min: 0.5, max: 40, fp: 0.95, def: 5.5 };
 function rbxFoot() { const p = HERO.p; return settings.camStyle !== 'classic' && G.onFoot && !!p && !p.rag && !HERO.chute && !HERO.fly && !SHOP.inside && !G.down && !HERO.enter; }
-function rbxLocked() { return rbxFoot() && (CAM.sl || CAM.zd < RBX.fp); }   // the mouse steers the camera without holding a button
+function rbxLocked() { return !AC.view && rbxFoot() && (CAM.sl || CAM.zd < RBX.fp); }   // the mouse steers the camera without holding a button
 function rbxZoom(f) {
   if (!G.onFoot) { CAM.carZoom = clamp(CAM.carZoom * f, 0.55, 2.6); return; }
   if (CAM.zd < RBX.fp) { if (f > 1) CAM.zd = 1.6; }
@@ -233,6 +233,7 @@ function updateCamera(dt) {
   const F = PF(); if (!F) return;
   CAM.fpFoot = false; CAM.fpBike = false; CAM.roll = 0;
   if (CAM.free) { camera.position.set(...CAM.free[0]); camera.lookAt(...CAM.free[1]); sky.position.copy(camera.position); return; }
+  if (AC.view) { acCamera(); return; }   // looking through the gunship's sight (59a-gunship.js)
   const car = G.onFoot ? null : G.player;
   const sp = Math.hypot(F.vx, F.vz), port = camera.aspect < 0.9 ? 1.45 : 1, sc = slowCurve();
   let px, py, pz, lx, ly, lz, d, hgt, look, lookY, sy, camH;
@@ -396,7 +397,7 @@ function feed(text, kind) {
 function onPlayerLand(v) {
   if (v.jetUsed) return;   // a thruster flight isn't a stunt jump
   styleLand(v);
-  if (v.airT < 0.7) return;
+  if (v.airT < 0.7 || v.airX == null) return;
   const dist = Math.hypot(v.x - v.airX, v.z - v.airZ);
   G.stats.bestAir = Math.max(G.stats.bestAir, v.airT); G.stats.bestAirDist = Math.max(G.stats.bestAirDist, dist);
   const u = settings.units === 'mph';
@@ -538,7 +539,8 @@ window.addEventListener('keydown', e => {
     if ((e.code === 'KeyT' || e.code === 'Enter') && NET.R && !APP.paused && !CHAT.open) { e.preventDefault(); openChat(); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
     else if (!APP.paused) {
-      if (e.code === 'KeyC') cycleCamera();
+      if (AC.view && acKey(e.code)) { }   // the gunship's sight has its own keys
+      else if (e.code === 'KeyC') cycleCamera();
       else if (e.code === 'KeyI' || e.code === 'KeyO') { rbxZoom(e.code === 'KeyI' ? 0.8 : 1.25); rbxPointer(true); }
       else if (e.code === 'KeyR') { if (G.onFoot) startReload(); else resetPlayerCar(); }
       else if (/^Digit[1-9]$/.test(e.code) && MENU.st && G.onFoot) buyItem(+e.code.slice(5) - 1);
@@ -551,6 +553,7 @@ window.addEventListener('keydown', e => {
       else if (e.code === 'KeyL') toggleLock();
       else if (e.code === 'KeyK') showHelp();
       else if (e.code === 'KeyV') fireHoming();
+      else if (e.code === 'KeyN') callGunship();
       else if (e.code === 'KeyZ') clearAllDebris();
       else if (e.code === 'Space' && G.onFoot && canDeploy()) deployChute();
       else if (e.code === 'KeyF' || e.code === 'KeyE') toggleVehicle();
@@ -571,13 +574,20 @@ function initTouch() {
   APP.touch = coarse; if (coarse) $('#ui').classList.add('touch');
   for (const b of $$('#touch button')) {
     const k = b.dataset.k;
-    const on = e => { e.preventDefault(); if (k === 'cam') { cycleCamera(); return; } if (k === 'wpn') { if (G.plane) dropBomb(); else cycleWeapon(1); return; } if (k === 'heal') { useMedkit(); return; } if (k === 'lock') { toggleLock(); return; } if (k === 'msl') { fireHoming(); return; } if (k === 'enter') { const P = G.player; if (P && !G.onFoot && (P.flipped || P.tumble)) resetPlayerCar(); else toggleVehicle(); return; } TOUCH[k] = true; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (_) { } };
+    const on = e => { e.preventDefault(); if (k === 'cam') { cycleCamera(); return; } if (k === 'wpn') { if (G.plane) dropBomb(); else cycleWeapon(1); return; } if (k === 'heal') { useMedkit(); return; } if (k === 'lock') { toggleLock(); return; } if (k === 'msl') { fireHoming(); return; } if (k === 'ac') { callGunship(); return; } if (k === 'enter') { const P = G.player; if (P && !G.onFoot && (P.flipped || P.tumble)) resetPlayerCar(); else toggleVehicle(); return; } TOUCH[k] = true; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (_) { } };
     const off = e => { TOUCH[k] = false; b.classList.remove('on'); };
     b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
   }
 }
 let padCamPrev = false, padPausePrev = false, padEnterPrev = false, padWpnPrev = false;
 function readInput(P) {
+  if (AC.view) {   // looking through the gunship's sight: the car waits, parked, and you stand still
+    ARMS.trigger = false; HERO.click = false;
+    if (G.onFoot) Object.assign(HERO.in, { fwd: 0, turn: 0, mz: 0, mx: 0, sprint: false, jump: false, punch: false });
+    else if (P) Object.assign(P.input, { throttle: 0, brake: 0, steer: 0, hand: 0, nitro: 0, park: 1, jet: 0 });
+    if (hornOn) { hornOn = false; SFX.hornSet(false); }
+    return;
+  }
   let thr = (KEYS.KeyW || KEYS.ArrowUp || TOUCH.gas) ? 1 : 0, brk = (KEYS.KeyS || KEYS.ArrowDown || TOUCH.brake) ? 1 : 0;
   let steer = ((KEYS.KeyA || KEYS.ArrowLeft || TOUCH.left) ? 1 : 0) - ((KEYS.KeyD || KEYS.ArrowRight || TOUCH.right) ? 1 : 0);
   let hand = !!(KEYS.Space || TOUCH.hand), nitro = !!(KEYS.ShiftLeft || KEYS.ShiftRight || TOUCH.nitro), horn = !!(KEYS.KeyH || TOUCH.horn), punch = !!(KEYS.KeyQ || HERO.click);
@@ -634,7 +644,7 @@ function readInput(P) {
 function loadWorld(id) {
   if (W && W.group) { scene.remove(W.group); W.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   for (const v of [...VEH.list]) v.remove();
-  G.player = null; heroHide(); clearPeds(); clearDebris(); clearRubble(); voxReset(); TZ_RESET(); clearSkids();
+  G.player = null; heroHide(); clearPeds(); clearDebris(); clearRubble(); voxReset(); acReset(); TZ_RESET(); clearSkids();
   for (const k of ['smoke', 'blood', 'debris', 'fire']) FX[k].clear();
   PROPS.active.length = 0; PROPS.emitters.length = 0; clearBoom();
   W = genWorld(id);
@@ -707,7 +717,7 @@ function resetPlayerCar() {
   const P = G.player; if (!P || G.down || P.wrecked) return;
   if (G.resetCd && GT - G.resetCd < 1.5) return; G.resetCd = GT;
   if (P.flipped || P.tumble) {
-    P.roll = P.pit = P.rollV = P.pitV = 0; P.flipped = P.tumble = false; P.onGround = false; P.y = heightAt(P.x, P.z) + 0.4; P.vy = 0; P.vx *= 0.2; P.vz *= 0.2; P.av = 0;
+    P.roll = P.pit = P.rollV = P.pitV = 0; P.flipped = P.tumble = false; P.onGround = false; P.y = Math.max(heightAt(P.x, P.z), roofAt(P.x, P.z, P.y)) + 0.4; P.vy = 0; P.vx *= 0.2; P.vz *= 0.2; P.av = 0;
     feed('Car rolled back over'); return;
   }
   const nl = nearestLane(P.x, P.z), e = nl.e, A = W.nodes[e.a], B = W.nodes[e.b];
@@ -766,7 +776,7 @@ function gameUpdate(rdt) {
   const sub = clamp(Math.ceil(dt * 90), 1, 5), h = dt / sub;
   for (let s = 0; s < sub; s++) { for (const v of VEH.list) { stepVehicle(v, h); collideStatic(v); } collideVehicles(); }
   netUpdate(dt); updatePlanes(dt);
-  vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt);
+  vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt); updateGunship(dt);
   updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
@@ -782,6 +792,7 @@ function gameUpdate(rdt) {
 function endSlowmo() { G.slowmo = 0; HUD.slowOn = false; $('#ui').classList.remove('slowmo'); }
 function showMenu() {
   netMenuPresence();
+  if (AC.view) acView(false);
   closeBigMap();
   if (G.down) respawn();
   endSlowmo();

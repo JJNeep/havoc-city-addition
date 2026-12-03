@@ -22,3 +22,4 @@ Object.assign(window.__havoc, { PROPS, TZ });
 Object.assign(window.__havoc, { BRK, brkHit, brkBreak, brkBlast, initBreakables, updateBreakables });
 Object.assign(window.__havoc, { genWorld });
 Object.assign(window.__havoc, { indoorPopulate, indoorAlarm, indoorCount, INDOOR, PED });
+Object.assign(window.__havoc, { resetPlayerCar, AC, AC_GUNS, callGunship, acView, acFireAt, acShoot, acImpact, acPick, vehGround, roofSmash, exitVehicle, heroShow, roofAt });

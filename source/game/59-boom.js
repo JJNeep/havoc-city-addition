@@ -119,7 +119,7 @@ function boomFX(x, y, z, power, big) {
   BOOM.sounds.push({ t: GT + camD / 340, v: clamp(1.15 - camD / (big ? 520 : 260), 0.08, 1), big, far: camD });
   G.shake = Math.max(G.shake, clamp(1.25 - camD / (big ? 150 : 65), 0, 1) * Math.min(2.2, P * (big ? 1.6 : 1)));
 }
-function addFire(x, z, r, life) { BOOM.fires.push({ x, z, r, t: 0, life }); }
+function addFire(x, z, r, life, y) { BOOM.fires.push({ x, z, r, t: 0, life, y }); }   // y: burning up on a roof (napalm), not down in the street
 // a fuel pump goes up: at a gas station the whole forecourt follows
 function pumpBlast(p, src) {
   const st = SHOP.list.find(s => Math.hypot(s.gx - p.x, s.gz - p.z) < 18);
@@ -195,7 +195,7 @@ function updateBoom(dt) {
     const fade = Math.min(1, (f.life - f.t) / 5), d2 = (f.x - cx) ** 2 + (f.z - cz) ** 2;
     if (d2 < nfd) { nfd = d2; nf = f; }
     if (d2 > 260 * 260) continue;
-    const gh = heightAt(f.x, f.z);
+    const gh = f.y != null ? f.y : heightAt(f.x, f.z);
     if (Math.random() < 0.8) FX.fire.emit(f.x + rand(-1, 1) * f.r * 0.6, gh + 0.2, f.z + rand(-1, 1) * f.r * 0.6, rand(-0.3, 0.3), rand(2, 4), rand(-0.3, 0.3), rand(0.35, 0.7), rand(0.5, 0.95) * f.r * fade, Math.random() < 0.2 ? COL.fireHot : COL.fire, 0.8, -3, 1.2, 0.3, 4);
     if (Math.random() < 0.25) FX.smoke.emit(f.x, gh + 1.5, f.z, rand(-0.4, 0.4), rand(2.5, 4), rand(-0.4, 0.4), rand(3, 6), f.r * 1.2, COL.dark, 0.45 * fade, -0.2, 0.1, 1.2, 4);
     G.flashes.length < 60 && Math.random() < 0.06 && G.flashes.push({ x: f.x, y: gh + 1, z: f.z, t: 0.12, s: 3.5 * f.r * fade });

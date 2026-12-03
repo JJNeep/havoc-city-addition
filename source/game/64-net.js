@@ -150,6 +150,8 @@ function netApplyFx(N, e) {
     if (s && !s.state) voxCarve(s, nnum(e[3]), nnum(e[4]), nnum(e[5]), clamp(nnum(e[6], 1), 0.5, 9), 4, false, clamp(nnum(e[7], 0), 0, 4));
   } else if (t === 'bk') {   // another player smashed a tree or a crate
     brkNet(e);
+  } else if (t === 'ac' || t === 'np' || t === 'nk') {   // another player's gunship: where it's circling, its napalm, its nuke
+    acNet(N, e);
   } else if (t === 'c') {
     const s = STR.list[nnum(e[2], -1)];
     if (s && !s.state) { s.netRemote = true; s.byPlayer = false; collapseStruct(s, (s.x0 + s.x1) / 2 + rand(-5, 5), (s.z0 + s.z1) / 2 + rand(-5, 5)); }

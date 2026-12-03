@@ -115,6 +115,28 @@ class Vehicle {
     }
   }
 }
+// what a car comes down on: the ground, or the top of whatever it's over (a roof, a container, a crate); the box it's
+// standing on is kept in _vRoofB so a hard landing can go through a roof (roofSmash)
+const _vgb = []; let _vRoofB = null;
+function vehGround(v) {
+  const g = heightAt(v.x, v.z); _vRoofB = null;
+  if (v.y < g + 0.3) return g;   // on the street: nothing to look for
+  let h = g; W.boxGrid.query(v.x - 0.2, v.z - 0.2, v.x + 0.2, v.z + 0.2, _vgb);
+  for (const b of _vgb) if (!b.gone && b.h > h && b.h <= v.y + 0.6 && v.x > b.x0 && v.x < b.x1 && v.z > b.z0 && v.z < b.z1) { h = b.h; _vRoofB = b; }
+  return h;
+}
+// a car coming down hard on a building goes through the roof (and the floors under it, while it's still falling fast enough)
+function roofSmash(v, b, gh, imp) {
+  const S = b && b.struct; if (!S || S.kind !== 'bldg' || S.state || v.remote) return false;
+  const need = 12 * Math.sqrt(1400 / v.mass); if (imp < need) return false;
+  const r = clamp(Math.max(v.front, -v.rear) + 0.6 + (imp - need) * 0.05, 2.2, 4.6);
+  const n = voxCarve(S, v.x, gh - 0.45, v.z, r, imp * 0.12, v === G.player, voxCrashShock(v.mass, imp) * (voxIsSmall(S) ? 1 : 0.15));
+  if (!n) return false;
+  v.y = gh - 0.06; v.vy = -imp * 0.55; v.onGround = false;
+  vehicleImpact(v, Math.min(imp * 0.45, 14), v.x, v.y, v.z);
+  if (v === G.player) { crashCam(imp, v.x, v.z); G.shake = Math.max(G.shake, 0.6); }
+  return true;
+}
 function stepVehicle(v, dt) {
   if (v.remote) return;
   if (v.loop) { loopStep(v, dt); return; }
@@ -186,12 +208,12 @@ function stepVehicle(v, dt) {
   }
   if (v.boosting) v.nitro = Math.max(0, v.nitro - dt * 0.3); else v.nitro = Math.min(1, v.nitro + dt * 0.06);
   if (TB && TB.thrusters) { if (v.jetOn) v.air = Math.max(0, v.air - dt * 0.2); else if (v.onGround) v.air = Math.min(1, v.air + dt * 0.14); }   // about 5 s of thrust; the compressor refills it on the ground
-  const gh = TB && TB.thrusters ? Math.max(heightAt(v.x, v.z), roofAt(v.x, v.z, v.y)) : heightAt(v.x, v.z);   // a flying car can set down on rooftops
+  const gh = vehGround(v), roofB = _vRoofB;   // rooftops, containers and crates hold a car up too
   if (v.tumble) {
     v.y += v.vy * dt;
     v.roll = wrapA(v.roll + v.rollV * dt); v.pit = clamp(v.pit + v.pitV * dt, -1.35, 1.35);
     const req = gh + reqOffset(v);
-    if (v.y <= req) {
+    if (v.y <= req && !(roofB && roofSmash(v, roofB, gh, -v.vy))) {
       const imp = -v.vy; v.y = req;
       if (imp > 2.5) { v.vy = imp * 0.3; groundHit(v, imp); } else v.vy = Math.max(0, v.vy);
       const hk = Math.exp(-1.3 * dt); v.vx *= hk; v.vz *= hk; v.av *= Math.exp(-2.5 * dt);
@@ -260,7 +282,7 @@ function stepVehicle(v, dt) {
       const sp = Math.hypot(v.vx, v.vz); v.x -= v.vx * dt; v.z -= v.vz * dt; if (!airFace) v.y = Math.min(v.y, gh - 0.01); else if (sp > 0.1) { v.x -= v.vx / sp * 0.3; v.z -= v.vz / sp * 0.3; } v.vx *= -0.25; v.vz *= -0.25; v.av *= 0.5;
       if (sp > 4) vehicleImpact(v, sp * 0.7, v.x + Math.sin(v.h) * v.front, v.y + 0.5, v.z + Math.cos(v.h) * v.front);
     }
-    else if (v.y <= gh) {
+    else if (v.y <= gh && !(roofB && roofSmash(v, roofB, gh, -v.vy))) {
       let imp = -v.vy;
       if (W.liftOff) { const sp = Math.hypot(v.vx, v.vz) || 1, ux = v.vx / sp, uz = v.vz / sp, m = (heightAt(v.x + ux, v.z + uz) - heightAt(v.x - ux, v.z - uz)) / 2; imp = Math.max(0, -(v.vy - m * sp) / Math.sqrt(1 + m * m)); }
       v.y = gh; v.vy = 0; v.onGround = true; v.bump = -Math.min(0.25, imp * 0.02); v.rollV = 0;
