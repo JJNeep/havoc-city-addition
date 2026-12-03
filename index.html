@@ -1379,7 +1379,7 @@ const BODIES = {
   },
   // the Roadster's two-wheeled sibling: an electric superbike with the same SpaceX thruster pack
   voltbike: {
-    name: 'Volt RR', blurb: 'All-electric superbike from the Testing Zone, with the same SpaceX thruster pack as the Roadster: hold J to fly on compressed air. Silent, savage off the line and the fastest thing on two wheels. Stays level in the air unless you hold S for a backflip.', L: 2.15, W: 0.8, wb: 1.45, wr: 0.32, track: 0, base: 0.3, bike: true, style: 'sport', accent: '#36c5ff', unlock: 'voltbike', electric: true, thrusters: true, flipS: true, air: 1.3, tough: 1.15, land: 2.2,
+    name: 'Volt RR', blurb: 'All-electric superbike from the Testing Zone, with the same SpaceX thruster pack as the Roadster: hold J to fly on compressed air. Silent, savage off the line and the fastest thing on two wheels. Stays level in the air unless you tap S: then it whips round into a backflip and lands it for you, even on the thrusters.', L: 2.15, W: 0.8, wb: 1.45, wr: 0.32, track: 0, base: 0.3, bike: true, style: 'sport', accent: '#36c5ff', unlock: 'voltbike', electric: true, thrusters: true, flipS: true, air: 1.3, tough: 1.15, land: 2.2,
     stats: { top: 80, acc: 24, grip: 1.2, mass: 230, hp: 70 }
   },
   phantom: {
@@ -1955,9 +1955,9 @@ function genWorld(id) {
 
 function addTree(W, type, x, z, s) {
   { const ps = PUG_SITES[W.id]; if (ps && Math.hypot(x - ps[0], z - ps[1]) < 6) return; }   // keep the secret pug in the open
-  W.trees.push({ type, x, z, s: s || 1, r: W.rng() * TAU });
+  const t = { type, x, z, s: s || 1, r: W.rng() * TAU }; W.trees.push(t);
   const r = type === 'oak' ? 0.4 : 0.32;
-  W.addBox(x - r, z - r, x + r, z + r, type === 'cactus' ? 3 : 6, 'tree');
+  W.addBox(x - r, z - r, x + r, z + r, type === 'cactus' ? 3 : 6, 'tree').tree = t;   // 61t-breakables.js knocks it over
 }
 function cityBlock(W, b, rng) {
   const ix0 = b.x0 + 3.4, ix1 = b.x1 - 3.4, iz0 = b.z0 + 3.4, iz1 = b.z1 - 3.4;
@@ -2542,7 +2542,7 @@ function buildWorldMeshes(W) {
         const m = new THREE.InstancedMesh(w, WMAT.tree, cl.length); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = true; return m;   // InstancedMesh turns culling off by default; these bounds are right
       };
       const hi = mk(hiG, true), lo = mk(loG, false); lo.visible = false;
-      cl.forEach((t, i) => { _v1.set(t.x, t.y, t.z); _q.setFromAxisAngle(UP, t.r); _s.setScalar(t.s); _m.compose(_v1, _q, _s); hi.setMatrixAt(i, _m); lo.setMatrixAt(i, _m); _c1.setScalar(t.tint); hi.setColorAt(i, _c1); lo.setColorAt(i, _c1); });
+      cl.forEach((t, i) => { _v1.set(t.x, t.y, t.z); _q.setFromAxisAngle(UP, t.r); _s.setScalar(t.s); _m.compose(_v1, _q, _s); hi.setMatrixAt(i, _m); lo.setMatrixAt(i, _m); _c1.setScalar(t.tint); hi.setColorAt(i, _c1); lo.setColorAt(i, _c1); t.im = [hi, lo]; t.ii = i; });
       _s.set(1, 1, 1); root.add(hi, lo); W.inst.treeTiles.push({ hi, lo, x: cx, y: cy, z: cz, r });
     }
     W.inst.trees[type] = list.length;
@@ -4026,19 +4026,43 @@ class Vehicle {
   }
   syncModel(dt) {
     const upright = this.onGround && !this.tumble && !this.flipped && !this.loop;
-    this.ry = upright && dt ? lerp(this.ry, this.y, damp(16, dt)) : this.y; // soft suspension over curbs
-    const o = this.obj; o.position.set(this.x, this.ry + this.bump * 0.5, this.z); o.rotation.y = this.h;
+    this.ry = upright && dt ? clamp(lerp(this.ry, this.y, damp(16, dt)), this.y - 0.1, this.y + 0.1) : this.y; // soft suspension over kerbs (never more than a hand's width, so a fast climb up a ramp doesn't sink the car into it)
+    const o = this.obj; o.rotation.y = this.h;
     const fx = Math.sin(this.h), fz = Math.cos(this.h), hb = this.st.wb / 2;
-    let pt;
-    if (upright) { const hf = heightAt(this.x + fx * hb, this.z + fz * hb), hr = heightAt(this.x - fx * hb, this.z - fz * hb); pt = -Math.atan2(hf - hr, this.st.wb); }
+    // the nose must clear the ground ahead and the tail the ground behind (tan of the nose-up angle between lo and hi):
+    // over a crest the car keeps the pitch it had, in a dip the body rides up, and it never sinks into a ramp
+    const hf = heightAt(this.x + fx * hb, this.z + fz * hb), hr = heightAt(this.x - fx * hb, this.z - fz * hb), lo = (hf - this.y) / hb, hi = (this.y - hr) / hb;
+    let pt, lift = 0;
+    if (upright) pt = -Math.atan(clamp(lo <= hi ? clamp(Math.tan(-this.pitch), lo, hi) : (lo + hi) / 2, -4, 4));
     else if (this.tumble || this.flipped) pt = 0;
     else if (this.jetOn) pt = clamp((this.input.brake - this.input.throttle) * 0.14, -0.2, 0.2);
     else pt = clamp(-Math.atan2(this.vy, Math.max(4, Math.abs(this.vf))) * 0.7, -0.6, 0.6);
-    this.pitch = this.loop ? 0 : lerp(this.pitch, pt, dt ? damp(upright ? 14 : 3, dt) : 1);
+    this.pitch = this.loop ? 0 : lerp(this.pitch, pt, dt ? damp(upright ? 30 : 3, dt) : 1);
+    if (!this.tumble && !this.flipped && !this.loop && (upright || this.y - Math.max(hf, hr) < 3) && !(this.bike && Math.abs(wrapA(this.pit)) > 0.5)) {   // ...whatever the smoothing did, and on the way down to a landing too
+      const t = Math.tan(-clamp(this.pitch + this.pit, -1.3, 1.3));
+      if (lo > hi) { this.pitch = -Math.atan(clamp((lo + hi) / 2, -4, 4)) - this.pit; lift = (lo - hi) / 2 * hb; }
+      else if (t < lo) this.pitch = -Math.atan(clamp(lo, -4, 4)) - this.pit;
+      else if (t > hi) this.pitch = -Math.atan(clamp(hi, -4, 4)) - this.pit;
+    }
     // lean with the ground side to side too (banked turns, ramp edges, kerbs)
     let bk = 0;
-    if (upright && !this.bike) { const tr = this.trk || (this.trk = ((BODIES[this.cfg.body] || {}).track || 1.6) / 2), rx = -fz, rz = fx; bk = Math.atan2(heightAt(this.x - rx * tr, this.z - rz * tr) - heightAt(this.x + rx * tr, this.z + rz * tr), tr * 2); }
-    this.bank = lerp(this.bank || 0, bk, dt ? damp(14, dt) : 1);
+    let blo = -1e9, bhi = 1e9;
+    if (upright && !this.bike) {   // same rule side to side
+      const tr = this.trk || (this.trk = ((BODIES[this.cfg.body] || {}).track || 1.6) / 2), rx = -fz, rz = fx, hl = heightAt(this.x - rx * tr, this.z - rz * tr), hR = heightAt(this.x + rx * tr, this.z + rz * tr);
+      blo = (hl - this.y) / tr; bhi = (this.y - hR) / tr;
+      let t; if (blo <= bhi) t = clamp(Math.tan(this.bank || 0), blo, bhi); else { t = (blo + bhi) / 2; lift = Math.max(lift, (blo - bhi) / 2 * tr); }
+      bk = Math.atan(clamp(t, -4, 4));
+    }
+    this.bank = lerp(this.bank || 0, bk, dt ? damp(30, dt) : 1);
+    if (blo <= bhi && bhi < 1e8) this.bank = Math.atan(clamp(Math.tan(this.bank), Math.max(blo, -4), Math.min(bhi, 4)));
+    if (W.liftOff && !this.tumble && !this.flipped && !this.loop && (upright || this.y - Math.max(hf, hr) < 3)) {   // the four corners too (diagonally across a bowl or a half-pipe)
+      const tp = Math.tan(-clamp(this.pitch + this.pit, -1.3, 1.3)), tb = Math.tan(this.bank || 0), tr = this.bike ? 0.05 : (this.trk || 0.8), rx = -fz, rz = fx;
+      for (const a of [1, -1]) for (const b of [1, -1]) { const need = heightAt(this.x + fx * hb * a - rx * tr * b, this.z + fz * hb * a - rz * tr * b) - (this.y + hb * a * tp + tr * b * tb); if (need > lift) lift = Math.min(need, 1.5); }
+    }
+    this.lift = dt ? Math.max(lift, lerp(this.lift || 0, lift, damp(12, dt))) : lift;
+    // the body turns about a point hc above the ground, which would drop it into a slope by hc (1 / cos - 1): put that back
+    const tilt = (this.tumble || this.flipped || this.loop || !(upright || this.y - Math.max(hf, hr) < 3)) ? 1 : Math.cos(clamp(this.pitch + this.pit, -1.3, 1.3)) * (this.bike ? 1 : Math.cos(this.bank || 0));
+    o.position.set(this.x, this.ry + this.lift + (this.model.hc || 0.6) * (1 / Math.max(0.35, tilt) - 1) + this.bump * 0.5, this.z);
     const ln = upright ? clamp(this.av * this.vf * 0.0055, -0.07, 0.07) : 0;
     this.lean = lerp(this.lean, ln, dt ? damp(6, dt) : 1);
     let sagR = 0, sagP = 0; const L = this.wlost;
@@ -4190,19 +4214,29 @@ function stepVehicle(v, dt) {
     v.y += v.vy * dt; v.airT += dt;
     // on a motorbike you control the spin in the air: S pulls a backflip, W pushes a frontflip
     // (the Volt RR only flips on S: you're usually holding W to accelerate or thrust, and that shouldn't tip you over)
-    const flipper = v.bike && v.kind === 'player' && !v.wrecked && Math.abs(v.rollV) < 0.4 && !v.jetOn;
-    if (v.jetOn && v.bike) { v.pitV *= Math.exp(-6 * dt); v.pit = wrapA(v.pit) * Math.exp(-4 * dt); v.flipAcc = 0; }   // thrusters hold a bike level
+    // the Volt RR (flipS) is the easy flipper: S spins it fast, a flip you've started finishes itself, it works on the thrusters too
+    const FB = BODIES[v.cfg.body] || {}, easy = !!FB.flipS;
+    const flipper = v.bike && v.kind === 'player' && !v.wrecked && Math.abs(v.rollV) < 0.4 && (!v.jetOn || easy);
+    if (v.jetOn && v.bike && !easy) { v.pitV *= Math.exp(-6 * dt); v.pit = wrapA(v.pit) * Math.exp(-4 * dt); v.flipAcc = 0; }   // thrusters hold a bike level
     if (flipper) {
-      const B = BODIES[v.cfg.body] || {}, k = B.air || 1, ready = GT - (v.jetEndT || -9) > 0.5;   // just off the thrusters: a moment before the keys spin the bike
+      const B = FB, k = B.air || 1, ready = easy || GT - (v.jetEndT || -9) > 0.5;   // just off the thrusters: a moment before the keys spin the bike
       const ip = !ready ? 0 : B.flipS ? -(inp.brake > 0 ? 1 : 0) : (inp.throttle > 0 ? 1 : 0) - (inp.brake > 0 ? 1 : 0);
-      v.pitV = clamp(v.pitV + ip * 9 * k * dt, -6.5 * k, 6.5 * k);
-      if (!ip) { v.pitV *= Math.exp(-3.5 * dt); const lv = wrapA(v.pit); if (Math.abs(lv) < 1.0) v.pitV -= lv * 7 * dt; }   // let go and it settles back level
+      v.pitV = clamp(v.pitV + ip * (easy ? 26 : 9) * k * dt, -(easy ? 11 : 6.5) * k, (easy ? 11 : 6.5) * k);
+      if (ip) v.flipGoal = Math.max(v.flipGoal || 0, Math.floor(Math.abs(v.flipAcc || 0) / TAU) + 1);   // pressing S commits to finishing this flip
+      if (!ip) {
+        const lv = wrapA(v.pit), frac = Math.abs(v.flipAcc || 0) % TAU;
+        if (easy && v.flipGoal && Math.abs(v.flipAcc || 0) < v.flipGoal * TAU - 0.3) v.pitV = Math.sign(v.flipAcc || v.pitV || -1) * Math.max(Math.abs(v.pitV), 9);   // a flip you've started carries on round to level
+        else { v.pitV *= Math.exp(-(easy ? 6 : 3.5) * dt); if (Math.abs(lv) < 1.0) v.pitV -= lv * (easy ? 16 : 7) * dt; }   // ...or settles back level for the landing
+      }
       v.pit += v.pitV * dt; v.flipAcc = (v.flipAcc || 0) + v.pitV * dt;
     }
+    // the bumper reaching a ramp's cliff face before the middle of the car gets there (a face is far steeper than any slope you can land on)
+    let airFace = false;
+    if (W.liftOff) { const sp = Math.hypot(v.vx, v.vz); if (sp > 1) { const ux = v.vx / sp, uz = v.vz / sp, reach = Math.max(v.front, -v.rear) + 0.1, gb = heightAt(v.x + ux * reach, v.z + uz * reach); airFace = gb > v.y + 0.45 && gb - gh > reach * 2.2; } }
     if (!flipper && (Math.abs(v.rollV) > 0.4 || Math.abs(v.pitV) > 0.6)) v.tumble = true;
-    else if (W.liftOff && v.y <= gh && gh - v.y > Math.max(0.9, (Math.abs(v.vy) + Math.hypot(v.vx, v.vz) * 0.7) * dt * 2 + 0.4)) {
+    else if (W.liftOff && (airFace || (v.y <= gh && gh - v.y > Math.max(0.9, (Math.abs(v.vy) + Math.hypot(v.vx, v.vz) * 0.7) * dt * 2 + 0.4)))) {
       // flew into the side of a ramp rather than onto its top: bounce off the face
-      const sp = Math.hypot(v.vx, v.vz); v.x -= v.vx * dt; v.z -= v.vz * dt; v.y = Math.min(v.y, gh - 0.01); v.vx *= -0.25; v.vz *= -0.25; v.av *= 0.5;
+      const sp = Math.hypot(v.vx, v.vz); v.x -= v.vx * dt; v.z -= v.vz * dt; if (!airFace) v.y = Math.min(v.y, gh - 0.01); else if (sp > 0.1) { v.x -= v.vx / sp * 0.3; v.z -= v.vz / sp * 0.3; } v.vx *= -0.25; v.vz *= -0.25; v.av *= 0.5;
       if (sp > 4) vehicleImpact(v, sp * 0.7, v.x + Math.sin(v.h) * v.front, v.y + 0.5, v.z + Math.cos(v.h) * v.front);
     }
     else if (v.y <= gh) {
@@ -4212,9 +4246,9 @@ function stepVehicle(v, dt) {
       let crashed = false;
       if (flipper) {
         const a = wrapA(v.pit), n = Math.round(Math.abs(v.flipAcc || 0) / TAU);
-        if (Math.abs(a) > 0.78) { crashed = true; bikeThrow(v, 22); }
+        if (Math.abs(a) > (FB.flipS ? 1.2 : 0.78)) { crashed = true; bikeThrow(v, 22); }   // the Volt RR rides out a much sloppier landing
         else { v.pit = a; if (n >= 1) bikeFlipLanded(v, v.flipAcc < 0 ? 'back' : 'front', n); }
-        v.flipAcc = 0;
+        v.flipAcc = 0; v.flipGoal = 0;
       }
       v.pitV = 0;
       const dT = W.liftOff ? 20 : 9;   // the Testing Zone's landings are built for big air
@@ -4233,7 +4267,7 @@ function reqOffset(v) {
   return cr * cp * v.hc + sr * v.halfW + sp * (v.front - v.rear) * 0.4 - v.hc;
 }
 function bikeFlipLanded(v, type, n) {
-  if (v.jetUsed) return;   // no flip credit for thruster-assisted flights
+  if (v.jetUsed && !(BODIES[v.cfg.body] || {}).flipS) return;   // no flip credit for thruster-assisted flights (except the Volt RR, built for it)
   const word = (n === 2 ? 'Double ' : n >= 3 ? 'Triple ' : '') + (type === 'back' ? 'backflip' : 'frontflip');
   if (v === G.player) { feed(word.charAt(0).toUpperCase() + word.slice(1) + '!  +$' + 75 * n, 'green'); addCash(75 * n); SFX.ding(); G.stats.flips = (G.stats.flips || 0) + n; }
   MIS.lastFlip = { type, n, t: GT };
@@ -4524,7 +4558,7 @@ function collideStatic(v) {
       if (S && S.kind === 'bldg' && !S.state) {
         const vin = -(v.vx * nx + v.vz * nz);
         if (vin > 9) {
-          const n = voxCarve(S, px, v.y + 0.95, pz, clamp((vin - 5) * 0.11 * Math.sqrt(v.mass / 1400), 1.0, 3.6), vin * 0.3, v === G.player);
+          const n = voxCarve(S, px, v.y + 0.95, pz, clamp((vin - 5) * 0.11 * Math.sqrt(v.mass / 1400), 1.0, 3.6), vin * 0.3, v === G.player, voxCrashShock(v.mass, vin) * (voxIsSmall(S) ? 1 : 0.15));   // fast enough, and a house comes down round you
           if (n > 0) {
             const SV = S.vox, bv = SV ? SV.sx * SV.sy * SV.sz / 1.95 : 1, k = clamp(1 - n * bv * 0.012 * 1400 / v.mass, 0.3, 0.93), lost = vin * (1 - k); v.vx *= k; v.vz *= k;   // every block soaks up some speed (by its size)
             if (v.hitCd <= 0) { vehicleImpact(v, Math.min(lost * 1.2, 16), px, v.y + 0.6, pz); if (v === G.player && lost > 8) crashCam(lost, px, pz); }
@@ -4532,6 +4566,7 @@ function collideStatic(v) {
         }
         if (b.gone) break;   // this stretch of wall is gone: drive on through
       }
+      if (b.brk && brkHit(v, b, nx, nz, px, pz)) break;   // a tree, crate, container or tank: fast enough and it goes over
       v.x += nx * pen; v.z += nz * pen;
       const ox = px - v.x, oz = pz - v.z;
       const vcx = v.vx + v.av * oz, vcz = v.vz - v.av * ox;
@@ -4658,6 +4693,7 @@ function explode(x, y, z, power, src, self, big, remote) {
   }
   if (!remote && !BOOM.pug) damageStructsAt(x, y, z, power * (big ? 1.6 : 1), src);
   rubbleBlast(x, y, z, big ? 40 : 10 * power, power);
+  brkBlast(x, y, z, power, big);
   if (!BOOM.pug) voxBlast(x, y, z, big ? 7 : clamp(1.6 + power * 1.5, 2, 6), power);   // and a crater in any building it touches (remote blasts too: every player carves the same hole)   // a pug bomb levels everything in reach on its own (pugLevel)
   damagePlanesAt(x, y, z, big ? 30 : 7 * power, power, src);
   if (HELI.active && !HELI.down) { const d = Math.hypot(HELI.x - x, HELI.y - y, HELI.z - z), R2 = (big ? 30 : 9 * power); if (d < R2) heliDamage((1 - d / R2) * 260 * power, isPlayerSrc(src)); }
@@ -5180,7 +5216,7 @@ function pedColors(p, look) {
 }
 const LOOKS = { accountant: { hair: '#8c8c8c', shirt: '#4a4f5a', pants: '#2a2d33' }, clerk: { shirt: '#2f7d5b', pants: '#25272d' }, cop: { hair: '#0d0e12', shirt: '#1d2c4d', pants: '#141a2a' }, partner: { hair: '#1b1410', shirt: '#151518', pants: '#151518' } };
 function initPed(p, x, z, kind) {
-  Object.assign(p, { active: true, isHero: false, cop: kind === 'cop', clerk: null, remote: null, customer: null, prone: false, thief: null, mission: false, running: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h: 0, sp: 0, walk: rand(1.1, 1.6), run: kind === 'cop' ? 5.6 : rand(4.2, 5.4), phase: Math.random() * TAU, scale: rand(0.9, 1.08), loop: 0, dir: Math.random() < 0.5 ? 1 : -1, corner: 0, waitT: 0, fleeT: 0, deadT: 0, pend: null, justCrossed: false, panicCd: 0, fat: rand(0.9, 1.25), hits: 0, copT: 0, hp: kind === 'cop' ? 75 : 40, armed: kind === 'cop', aimT: 0, aimYaw: 0, shootT: rand(0.4, 1.2), losT: 0, los: false });
+  Object.assign(p, { active: true, isHero: false, indoor: null, cop: kind === 'cop', clerk: null, remote: null, customer: null, prone: false, thief: null, mission: false, running: false, state: 'walk', dead: false, rag: null, x, z, y: heightAt(x, z), h: 0, sp: 0, walk: rand(1.1, 1.6), run: kind === 'cop' ? 5.6 : rand(4.2, 5.4), phase: Math.random() * TAU, scale: rand(0.9, 1.08), loop: 0, dir: Math.random() < 0.5 ? 1 : -1, corner: 0, waitT: 0, fleeT: 0, deadT: 0, pend: null, justCrossed: false, panicCd: 0, fat: rand(0.9, 1.25), hits: 0, copT: 0, hp: kind === 'cop' ? 75 : 40, armed: kind === 'cop', aimT: 0, aimYaw: 0, shootT: rand(0.4, 1.2), losT: 0, los: false });
   const lk = LOOKS[kind] || {};
   pedColors(p, { skin: pick(SKIN), hair: lk.hair || pick(HAIR), shirt: lk.shirt || pick(SHIRT), pants: lk.pants || pick(PANTS) });
 }
@@ -5293,6 +5329,7 @@ function pedMove(p, desH, sp, dt, run) {
 }
 function pedAI(p, dt) {
   if (p.remote) return;
+  if (p.indoor) { indoorAI(p, dt); return; }   // someone inside a broken-open building (61p-indoor.js)
   if (p.clerk) { clerkAI(p, dt); return; }
   if (p.customer) { customerAI(p, dt); return; }
   if (p.cop && copAI(p, dt)) return;
@@ -5338,6 +5375,7 @@ function pedArrive(p, L) {
 // ----- ragdoll -----
 function toRagdoll(p, vx, vz, speed, src) {
   if (p.isHero && HERO.chute) { const c = HERO.chute; if (!c.free && c.t > 0.3) HERO.chuteDrop = { x: p.x, y: p.y, z: p.z, h: p.h, bank: c.bank || 0, t: 0, air: true }; HERO.chute = null; }   // knocked out of the harness: you can pull a fresh one
+  p.indoor = null;   // knocked off your feet: no longer walking a floor inside (61p-indoor.js)
   if (!p.rag) poseWalk(p);
   const R = { pos: new Float32Array(60), prev: new Float32Array(60), n: 15, cons: [], acc: 0, still: 0, asleep: false, ends: Object.assign({}, ENDS_DEF), det: {}, spurt: [], pooled: false, slideD: 0, lx: 0, lz: 0, hx: null };
   R.pos.set(p.pts);
@@ -5396,8 +5434,13 @@ function ragTick(p, R) {
       const k = i * 3, r = PT_RAD[i] * p.scale, gh = heightAt(P[k], P[k + 2]) + r;
       if (P[k + 1] < gh) { P[k + 1] = gh; Q[k + 1] = P[k + 1]; Q[k] = P[k] - (P[k] - Q[k]) * 0.7; Q[k + 2] = P[k + 2] - (P[k + 2] - Q[k + 2]) * 0.7; }
       for (const b of _pb) {
-        if (P[k + 1] > b.h) continue;
+        const y = P[k + 1]; if (y > b.h + r || (b.y0 != null && y < b.y0 - r)) continue;
         const x = P[k], z = P[k + 2];
+        if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && (y > b.h - 0.35 || Q[k + 1] >= b.h + r - 0.02)) {   // on top: a floor, a roof, a crate
+          P[k + 1] = b.h + r; Q[k + 1] = P[k + 1]; Q[k] = P[k] - (P[k] - Q[k]) * 0.7; Q[k + 2] = P[k + 2] - (P[k + 2] - Q[k + 2]) * 0.7; continue;
+        }
+        if (b.y0 != null && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && (y < b.y0 + 0.3 || Q[k + 1] <= b.y0 - r + 0.02)) { P[k + 1] = Math.min(y, b.y0 - r); if (Q[k + 1] < P[k + 1]) Q[k + 1] = P[k + 1]; continue; }   // under it: a ceiling
+        if (y > b.h) continue;
         if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) {
           const l = x - (b.x0 - r), rr = (b.x1 + r) - x, t = z - (b.z0 - r), bt = (b.z1 + r) - z, m = Math.min(l, rr, t, bt);
           if (m === l) P[k] = b.x0 - r; else if (m === rr) P[k] = b.x1 + r; else if (m === t) P[k + 2] = b.z0 - r; else P[k + 2] = b.z1 + r;
@@ -5436,7 +5479,7 @@ function ragTick(p, R) {
 function killPed(p, byPlayer) {
   if (p.remote) return;
   if (p.isHero) { heroDamage(35); return; }
-  if (p.dead) return; p.dead = true;
+  if (p.dead) return; p.dead = true; p.indoor = null;
   if (p.cop && byPlayer) addHeat(1, 2, true);
   if (byPlayer) { G.stats.peds++; addHeat(0.8, 1, true); }
 }
@@ -5524,7 +5567,8 @@ function updatePeds(dt) {
       bodies++; p.deadT += dt;
       if (!oldest || p.deadT > oldest.deadT) oldest = p;
       if (!p.remote && (d > 190 || p.deadT > 150)) { hidePed(p); p.active = false; p.rag = null; }
-    } else if (!p.mission && !p.clerk && !p.remote && !p.customer) {
+    } else if (p.indoor) { if (d > 230) { hidePed(p); p.active = false; p.indoor = null; } }
+    else if (!p.mission && !p.clerk && !p.remote && !p.customer) {
       alive++;
       if (d > 180) { hidePed(p); p.active = false; p.rag = null; }
     }
@@ -5532,7 +5576,7 @@ function updatePeds(dt) {
   if (bodies > 34 && oldest) { hidePed(oldest); oldest.active = false; oldest.rag = null; }
   const target = Math.round(settings.pedDensity / 100 * 85);
   if (PED.spawnT <= 0) { PED.spawnT = 0.1; if (alive < target) spawnPed(alive < target * 0.5 ? 30 : 50, 160); }
-  if (alive > target + 3) { const far = PED.list.filter(p => p.active && !p.rag && !p.isHero && !p.mission && !p.cop && !p.clerk && !p.remote && !p.customer && Math.hypot(p.x - P.x, p.z - P.z) > 70); if (far.length) { hidePed(far[0]); far[0].active = false; } }
+  if (alive > target + 3) { const far = PED.list.filter(p => p.active && !p.rag && !p.isHero && !p.indoor && !p.mission && !p.cop && !p.clerk && !p.remote && !p.customer && Math.hypot(p.x - P.x, p.z - P.z) > 70); if (far.length) { hidePed(far[0]); far[0].active = false; } }
   vehiclePedHits();
   const cx = camera.position.x, cz = camera.position.z;
   for (const p of PED.list) {
@@ -5549,8 +5593,9 @@ function updatePeds(dt) {
         if (R.still > 40 && !R.pooled) { R.pooled = true; DECALS.splat(Pp[24], Pp[26], 0.3, 0, settings.gore === 'high' ? rand(1.8, 2.6) : rand(1.0, 1.4)); }
       }
       if (!p.dead && R.still > (p.isHero ? 40 : 80)) { // get back up
-        p.x = Pp[24]; p.z = Pp[26]; p.y = heightAt(p.x, p.z); p.rag = null; p.sp = 0; p.state = p.mission ? 'idle' : 'walk';
+        p.x = Pp[24]; p.z = Pp[26]; p.y = Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, Pp[25])); p.rag = null; p.sp = 0; p.state = p.mission ? 'idle' : 'walk';
         if (!p.isHero) panic(p, P.x, P.z, 5);
+        if (!p.isHero && !p.mission && !p.cop) indoorAdopt(p, Pp[25]);   // got up on a floor inside a broken building: carry on in there
       } else { p.x = Pp[24]; p.z = Pp[26]; }
     } else if (p.isHero) heroUpdate(dt);
     else pedAI(p, dt);
@@ -5673,7 +5718,7 @@ function enterVehicle(v) {
   heroHide();
   G.player = v; v.model.root.add(headSpot, headSpot.target);
   CAM.h = v.h; resetCamera(); SFX.door(); HUD.exitHintT = 4;
-  if ((BODIES[v.cfg.body] || {}).thrusters && !HUD.jetTip) { HUD.jetTip = true; feed((APP.touch ? 'Thruster pack fitted: hold JET to fly. It runs on the Air tank, which refills on the ground' : 'Thruster pack fitted: hold J to fly, W / S to thrust, A / D to turn. The Air tank refills on the ground') + (v.bike ? (APP.touch ? '. Hold BRAKE in the air to backflip' : '. Hold S in the air to backflip') : ''), 'green'); }
+  if ((BODIES[v.cfg.body] || {}).thrusters && !HUD.jetTip) { HUD.jetTip = true; feed((APP.touch ? 'Thruster pack fitted: hold JET to fly. It runs on the Air tank, which refills on the ground' : 'Thruster pack fitted: hold J to fly, W / S to thrust, A / D to turn. The Air tank refills on the ground') + (v.bike ? (APP.touch ? '. Tap BRAKE in the air to backflip' : '. Tap S in the air to backflip') : ''), 'green'); }
 }
 // car lock: L locks the car you're in or the last one you left. Thieves can't take a locked car and it's never cleared away.
 function toggleLock() {
@@ -7146,7 +7191,8 @@ function updateHUD(dt) {
   if (HUD.exitHintT > 0) HUD.exitHintT -= dt;
   if (SHOP.prompt && !G.down && (G.onFoot || SHOP.carPrompt)) pr = SHOP.prompt;
   if (G.onFoot && !G.down && HERO.carrots > 0 && !SHOP.inside) { const cv = carrotTarget(); if (cv) pr = APP.touch ? 'Tap CAR to shove a carrot up the exhaust' : `${key('G')}Shove a carrot up the exhaust <small>${HERO.carrots} left</small>`; }
-  if (G.onFoot && !G.down && !SHOP.inside && HERO.p && !HERO.p.rag) { if (PUG.held) pr = APP.touch ? 'Tap HORN to throw the pug bomb · CAR to put it down' : `${key('Q')}or click: throw the pug bomb · ${key('F')}put it down`; else if (!HERO.enter && pugNear()) pr = APP.touch ? 'Tap CAR to pick up the pug' : `${key('F')}Pick up the pug`; }
+  if (G.onFoot && !G.down && !SHOP.inside && HERO.p && !HERO.p.rag) { if (PUG.held) { const inCar = !HERO.enter && !nearPlane() && findEnterable(); pr = APP.touch ? `Tap HORN to throw the pug bomb · CAR to ${inCar ? 'get in with it' : 'put it down'}` : `${key('Q')}or click: throw the pug bomb · ${key('F')}${inCar ? 'get in with it' : 'put it down'}`; } else if (!HERO.enter && pugNear()) pr = APP.touch ? 'Tap CAR to pick up the pug' : `${key('F')}Pick up the pug`; }
+  if (!G.onFoot && !G.plane && !G.down && PUG.held && G.player) pr = APP.touch ? 'Tap HORN to throw the pug bomb off the roof' : `${key('Q')}or click: throw the pug bomb off the roof`;
   if (G.onFoot && !G.down && canDeploy() && (!HERO.fly || HERO.vy < -6)) { const low = chuteAlt() < 60 && (!HERO.p.rag || HERO.p.rag.pos[25] < HERO.p.rag.prev[25]); pr = (low ? '⚠ ' : '') + (APP.touch ? 'Tap CAR to open your parachute' : `${key('Space')}${key('F')}Open your parachute`); }
   if (G.plane && !G.down) {
     const PL = G.plane;
@@ -7308,7 +7354,10 @@ function readInput(P) {
     if (hornOn) { hornOn = false; SFX.hornSet(false); }
     return;
   }
-  ARMS.trigger = !G.down && !!P && ARMS.cur > 0 && gunsOn() && !!KEYS.KeyQ;
+  if (PUG.held && P && !G.plane) {   // a pug bomb on the roof: Q, a click (or HORN on touch) throws it instead of shooting
+    const t = !!(KEYS.KeyQ || pugClick || (APP.touch && TOUCH.horn)); if (APP.touch) horn = false;
+    ARMS.trigger = false; if (!G.down && t && !HERO.punchHeld) throwPugCar(pugClick); HERO.punchHeld = t;
+  } else ARMS.trigger = !G.down && !!P && ARMS.cur > 0 && gunsOn() && !!KEYS.KeyQ;
   const park = G.down || !P ? 1 : 0;
   let jet = !!(KEYS.KeyJ || TOUCH.jet);
   if (park) { thr = 0; brk = 0; steer = 0; hand = false; nitro = false; horn = false; jet = false; }
@@ -7325,7 +7374,7 @@ function loadWorld(id) {
   PROPS.active.length = 0; PROPS.emitters.length = 0; clearBoom();
   W = genWorld(id);
   DECALS.clear();
-  W.group = buildWorldMeshes(W); scene.add(W.group); buildShops(); initStructs(); initPlanes(); initPug(); initConstruct(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
+  W.group = buildWorldMeshes(W); scene.add(W.group); buildShops(); initStructs(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
   for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } VEH.list.push(v); }
   spawnForSale(); clearThieves();
   APP.worldId = id;
@@ -7453,7 +7502,7 @@ function gameUpdate(rdt) {
   for (let s = 0; s < sub; s++) { for (const v of VEH.list) { stepVehicle(v, h); collideStatic(v); } collideVehicles(); }
   netUpdate(dt); updatePlanes(dt);
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt);
-  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateVox(); updateWeapons(dt);
+  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt);
@@ -7677,7 +7726,7 @@ function boot() {
   cv.addEventListener('pointerdown', e => {
     if (APP.mode !== 'game' || APP.paused || APP.touch || e.button !== 0) return;
     ARMS.mouse.x = e.clientX; ARMS.mouse.y = e.clientY;
-    if (ARMS.cur && gunsOn()) ARMS.mouse.down = true; else if (G.onFoot) HERO.click = true;
+    if (ARMS.cur && gunsOn() && !(PUG.held && !G.onFoot)) ARMS.mouse.down = true; else if (G.onFoot || PUG.held) HERO.click = true;
   });
   window.addEventListener('pointermove', e => { ARMS.mouse.x = e.clientX; ARMS.mouse.y = e.clientY; });
   window.addEventListener('pointerup', e => { if (e.button === 0) { ARMS.mouse.down = false; ARMS.mouse.btn = false; } });
@@ -8094,12 +8143,12 @@ function updateRubble(dt) {
 //  that loses its footing comes down. Block size is a setting. The grid and the interior are worked out from
 //  the building alone, so players with the same block size carve the same holes.
 // =====================================================================
-const VOX = { list: [], _q: [] };
+const VOX = { list: [], groups: [], _q: [] };
 const _vxM = new THREE.Matrix4(), _vxQ = new THREE.Quaternion(), _vxP = new THREE.Vector3(), _vxS = new THREE.Vector3(), _vxC = new THREE.Color(), _vxS2 = [];
 const VK = { WALL: 1, ROOF: 2, FLOOR: 3, PART: 4, FURN: 5 };
 // world-space texture coordinates on the outward faces, so the blocks show exactly the facade the building had
 const VOX_UV_GLSL = `#ifdef USE_UV
-  vec4 vxW = modelMatrix * instanceMatrix * vec4(position, 1.0);
+  vec4 vxW = vec4((instanceMatrix * vec4(position, 1.0)).xyz + uRest, 1.0);   // where the block stood (a falling chunk keeps its facade)
   int vxI = int(aVx.y + 0.5);
   vec4 vxB = uSecBox[vxI]; vec4 vxT = uSecUV[vxI];
   float vxK = normal.x > 0.5 ? 0.0 : (normal.x < -0.5 ? 1.0 : (normal.z > 0.5 ? 2.0 : (normal.z < -0.5 ? 3.0 : (normal.y > 0.5 ? 4.0 : 5.0))));
@@ -8127,16 +8176,16 @@ const VOX_EMIS_GLSL = `#ifdef USE_EMISSIVEMAP
 #else
   totalEmissiveRadiance *= vFacade;
 #endif`;
-function voxMaterial(s, tex) {
+function voxMaterial(s, tex, rest) {
   const m = (WMAT[tex] || WMAT.office).clone(); m.vertexColors = false;
-  const U = { uSecBox: { value: [] }, uSecUV: { value: [] }, uSecY: { value: [] }, uRoof: { value: [] } };
+  const U = { uSecBox: { value: [] }, uSecUV: { value: [] }, uSecY: { value: [] }, uRoof: { value: [] }, uRest: { value: rest ? rest.clone() : new THREE.Vector3() } };
   for (let i = 0; i < 4; i++) {
     const b = s.bldgs[Math.min(i, s.bldgs.length - 1)], p = b._uvp || [32, 28.8, 0, 0];
     U.uSecBox.value.push(new THREE.Vector4(b.x0, b.z0, b.x1, b.z1)); U.uSecUV.value.push(new THREE.Vector4(p[0], p[1], p[2], p[3])); U.uSecY.value.push(b.y); U.uRoof.value.push(new THREE.Vector2(p[2] + 0.004, 0.004));
   }
   m.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U);
-    sh.vertexShader = 'attribute vec2 aVx;\nattribute float aHide;\nvarying float vFacade;\nuniform vec4 uSecBox[4];\nuniform vec4 uSecUV[4];\nuniform float uSecY[4];\nuniform vec2 uRoof[4];\n' + sh.vertexShader.replace('#include <uv_vertex>', VOX_UV_GLSL).replace('#include <begin_vertex>', VOX_HIDE_GLSL);
+    sh.vertexShader = 'attribute vec2 aVx;\nattribute float aHide;\nvarying float vFacade;\nuniform vec4 uSecBox[4];\nuniform vec4 uSecUV[4];\nuniform float uSecY[4];\nuniform vec2 uRoof[4];\nuniform vec3 uRest;\n' + sh.vertexShader.replace('#include <uv_vertex>', VOX_UV_GLSL).replace('#include <begin_vertex>', VOX_HIDE_GLSL);
     sh.fragmentShader = 'varying float vFacade;\n' + sh.fragmentShader.replace('#include <map_fragment>', VOX_MAP_GLSL).replace('#include <emissivemap_fragment>', VOX_EMIS_GLSL);
   };
   m.customProgramCacheKey = () => 'vox-' + tex;
@@ -8256,6 +8305,12 @@ function voxelize(s) {
   s.vox = { nx, ny, nz, sx, sy, sz, fh, occ, kind, col, inst, mesh, tex, hide: hideAttr, cols: new Map(), slabs: new Map(), total: n, left: n, ground, groundLeft: ground, id };
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) voxColumn(s, ix, iz);
   for (let iy = 0; iy < ny; iy++) voxLayer(s, iy);
+  // every block weighs something, and can carry a few times what it carried standing up
+  const V = s.vox, vol = sx * sy * sz; V.w = new Float32Array(N); V.cap = new Float32Array(N);
+  for (let k = 0; k < N; k++) if (occ[k]) V.w[k] = VOX_W[kind[k]] * vol;
+  V.small = voxIsSmall(s);   // a house or a shop: a fast car can bring it down; towers are built with more to spare
+  const st0 = voxLoads(V), sf = V.small ? VOX_SF : VOX_SF * 1.7;
+  for (let k = 0; k < N; k++) if (occ[k]) V.cap[k] = st0[k] * sf + V.w[k] * 3;
   VOX.list.push(s);
   return s.vox;
 }
@@ -8312,9 +8367,10 @@ function voxRemove(s, V, k, cols, layers) {
   if (kd === VK.FLOOR || kd === VK.ROOF) layers.add(iy); else cols.add(ix * 4096 + iz);
 }
 // knock out every block within r of a point; fling sends the ones in the blast flying outwards
-function voxCarve(s, x, y, z, r, fling, net) {
+function voxCarve(s, x, y, z, r, fling, net, shock) {
   if (s.state || x + r < s.x0 || x - r > s.x1 || z + r < s.z0 || z - r > s.z1 || y + r < s.y0 || y - r > s.top) return 0;
   const V = voxelize(s); if (!V) return 0;
+  indoorPopulate(s, y); indoorAlarm(s, x, y, z);   // the people inside (61p-indoor.js)
   const ix0 = clamp(Math.floor((x - r - s.x0) / V.sx), 0, V.nx - 1), ix1 = clamp(Math.floor((x + r - s.x0) / V.sx), 0, V.nx - 1);
   const iz0 = clamp(Math.floor((z - r - s.z0) / V.sz), 0, V.nz - 1), iz1 = clamp(Math.floor((z + r - s.z0) / V.sz), 0, V.nz - 1);
   const iy0 = clamp(Math.floor((y - r - s.y0) / V.sy), 0, V.ny - 1), iy1 = clamp(Math.floor((y + r - s.y0) / V.sy), 0, V.ny - 1);
@@ -8327,21 +8383,23 @@ function voxCarve(s, x, y, z, r, fling, net) {
     if (flung < loose && Math.random() < 0.75) { const f = (1 - dd / (r + 0.01)) * fling + 1.5, l = dd || 1; voxLoose(s, V, k, dx / l * f + rand(-1, 1), dy / l * f * 0.6 + rand(0, 2.5), dz / l * f + rand(-1, 1)); flung++; }
     voxRemove(s, V, k, cols, layers); n++;
   }
+  if (shock > 0) voxShock(s, V, x, y, z, r, shock);   // a hard hit cracks what's around the hole as well
   if (!n) return 0;
   for (let k = 0; k < Math.min(6, n); k++) FX.smoke.emit(x + rand(-r, r) * 0.5, y + rand(-1, 1), z + rand(-r, r) * 0.5, rand(-1, 1), rand(0.3, 1.5), rand(-1, 1), rand(2.5, 4.5), rand(1.5, 3), W.id === 'sand' ? COL.dust : COL.smoke, 0.5, -0.15, 0.6, 1.4, 4);
   hideStructVisual(s, p => p.shop ? y - r < s.y0 + 4.8 && x + r > p.cx - 30 && x - r < p.cx + 30 && z + r > p.cz - 30 && z - r < p.cz + 30 : Math.hypot(p.cx - x, p.cy - y, p.cz - z) < r + Math.max(2, p.h));
-  const fell = voxSupport(s, cols, layers);   // what's left hanging falls away
+  const fell = voxSupport(s, cols, layers, x, y, z);   // what's left hanging falls away
   for (const key of cols) voxColumn(s, (key / 4096) | 0, key % 4096);
   for (const iy of layers) voxLayer(s, iy);
   V.mesh.instanceMatrix.needsUpdate = true; if (V.hideDirty) { V.hide.needsUpdate = true; V.hideDirty = false; }
   const camD = Math.hypot(x - camera.position.x, z - camera.position.z);
   if (camD < 160) SFX.play(fell > 30 ? 'collapseS' : 'thud', clamp(0.25 + n * 0.02 + fell * 0.004, 0.2, 1) * clamp(1.1 - camD / 160, 0.1, 1), SFX.vary(0.12));
-  if (net) netFx(['vx', STR.list.indexOf(s), nr1(x), nr1(y), nr1(z), nr1(r)]);
-  if (V.groundLeft < V.ground * 0.18 || V.left < V.total * 0.12) collapseStruct(s, x, z);   // knocked off its feet, or mostly gone
+  if (net) netFx(['vx', STR.list.indexOf(s), nr1(x), nr1(y), nr1(z), nr1(r), shock ? nr1(shock) : 0]);
+  if (V.groundLeft < V.ground * 0.18 || V.left < V.total * 0.12) { collapseStruct(s, x, z); return n; }   // knocked off its feet, or mostly gone
+  voxQueueSettle(s, x, y, z, 0.12);   // then the weight above finds out what's left to stand on
   return n;
 }
-// flood fill from the blocks touching the ground; anything not reached is unsupported and falls as debris
-function voxSupport(s, cols, layers) {
+// flood fill from the blocks touching the ground; anything not reached has nothing holding it up and falls
+function voxSupport(s, cols, layers, fx, fy, fz) {
   const V = s.vox, N = V.occ.length, seen = new Uint8Array(N), q = VOX._q.length >= N ? VOX._q : (VOX._q = new Int32Array(N)), L = V.nx * V.nz;
   let h = 0, t = 0;
   for (let k = 0; k < L; k++) if (V.occ[k]) { seen[k] = 1; q[t++] = k; }
@@ -8354,20 +8412,279 @@ function voxSupport(s, cols, layers) {
     if (iy > 0 && V.occ[k - L] && !seen[k - L]) { seen[k - L] = 1; q[t++] = k - L; }
     if (iy < V.ny - 1 && V.occ[k + L] && !seen[k + L]) { seen[k + L] = 1; q[t++] = k + L; }
   }
-  let fell = 0, lowest = 1e9;
-  for (let k = 0; k < N; k++) {
-    if (!V.occ[k] || seen[k]) continue;
-    lowest = Math.min(lowest, s.y0 + ((k / L) | 0) * V.sy);
-    if (fell < 260 || Math.random() < 0.12) voxLoose(s, V, k, rand(-1.2, 1.2), rand(-1, 0.5), rand(-1.2, 1.2));
-    voxRemove(s, V, k, cols, layers); fell++;
+  const loose = [];
+  for (let k = 0; k < N; k++) if (V.occ[k] && !seen[k]) loose.push(k);
+  if (loose.length) voxDetach(s, loose, cols, layers, fx, fy, fz);
+  return loose.length;
+}
+// ---------- structure: weight and carry ----------
+// Every block has a weight, and a carry limit: a few times the load it carried while the building stood. Loads are worked
+// out from the top down: a block hands its weight (and everything resting on it) to the block below, or, with nothing under
+// it, sideways along its floor or wall to the nearest block that does have something under it. Knock out enough of a
+// building and the blocks round the hole end up carrying more than they can: they give way, and everything whose weight
+// went through them breaks off and falls in chunks, which shatter when they land. Everything here depends only on which
+// blocks are left, so every player sees the same blocks give way.
+const VOX_W = [0, 1, 0.8, 0.9, 0.45, 0.3];   // weight by kind: wall, roof, floor, partition, furniture
+const VOX_SF = 2.4, VOX_KINDS = [1, 2, 3, 4, 5];
+function voxBuf(name, n, T) { const a = VOX[name]; return a && a.length >= n ? a : (VOX[name] = new (T || Int32Array)(n)); }
+function voxLoads(V) {
+  const { nx, ny, nz, occ, w } = V, L = nx * nz, N = occ.length;
+  const st = V.stress && V.stress.length === N ? V.stress : (V.stress = new Float32Array(N));
+  const down = V.down && V.down.length === N ? V.down : (V.down = new Int32Array(N));
+  const ord = V.ord && V.ord.length === N ? V.ord : (V.ord = new Int32Array(N));
+  const lo = V.lo || (V.lo = new Int32Array(ny + 1));
+  const recv = voxBuf('_recv', N, Float32Array), dist = voxBuf('_dist', L), par = voxBuf('_par', L), q = voxBuf('_lq', L);
+  recv.fill(0, 0, N);
+  let o = N;   // the layers are written into ord from the end backwards, so it ends up bottom layer first
+  for (let iy = ny - 1; iy >= 0; iy--) {
+    const base = iy * L; let h = 0, t = 0;
+    for (let c = 0; c < L; c++) {
+      const k = base + c; dist[c] = -1; down[k] = -1;
+      if (!occ[k]) { st[k] = 0; continue; }
+      st[k] = w[k] + recv[k];
+      if (iy === 0 || occ[k - L]) { dist[c] = 0; q[t++] = c; }
+    }
+    while (h < t) {   // out from the supported blocks along the layer
+      const c = q[h++], ix = c % nx, d = dist[c] + 1;
+      if (ix > 0 && dist[c - 1] < 0 && occ[base + c - 1]) { dist[c - 1] = d; par[c - 1] = c; q[t++] = c - 1; }
+      if (ix < nx - 1 && dist[c + 1] < 0 && occ[base + c + 1]) { dist[c + 1] = d; par[c + 1] = c; q[t++] = c + 1; }
+      if (c >= nx && dist[c - nx] < 0 && occ[base + c - nx]) { dist[c - nx] = d; par[c - nx] = c; q[t++] = c - nx; }
+      if (c < L - nx && dist[c + nx] < 0 && occ[base + c + nx]) { dist[c + nx] = d; par[c + nx] = c; q[t++] = c + nx; }
+    }
+    for (let i = t - 1; i >= 0; i--) { const c = q[i]; if (dist[c] > 0) { st[base + par[c]] += st[base + c]; down[base + c] = base + par[c]; } }   // farthest first, inwards
+    for (let i = 0; i < t; i++) { const c = q[i]; if (dist[c] === 0 && iy > 0) { recv[base + c - L] += st[base + c]; down[base + c] = base + c - L; } }
+    o -= t; for (let i = 0; i < t; i++) ord[o + i] = base + q[i]; lo[iy] = o;
   }
-  if (fell) {
-    hideStructVisual(s, p => p.cy > lowest - 1);   // signs and roof details on the part that fell go with it
-    const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
-    for (let k = 0; k < Math.min(14, 3 + fell / 20); k++) FX.smoke.emit(cx + rand(-1, 1) * (s.x1 - s.x0) / 2, s.y0 + rand(1, 6), cz + rand(-1, 1) * (s.z1 - s.z0) / 2, rand(-3, 3), rand(0.5, 2), rand(-3, 3), rand(4, 8), rand(3, 5), W.id === 'sand' ? COL.dust : COL.smoke, 0.55, -0.15, 0.9, 1.6, 4);
-    if (s.byPlayer || fell > 60) addHeat(Math.min(0.6, fell * 0.004), 1, true);
+  V.ordStart = o; lo[ny] = N;
+  return st;
+}
+const voxIsSmall = s => s.top - s.y0 < 11 && (s.x1 - s.x0) * (s.z1 - s.z0) < 420;   // a house or a shop
+// how hard a crash shakes a building: by the energy in it (a family car at 100 km/h is about 0.5, at 150 about 1.3)
+const voxCrashShock = (mass, sp) => Math.max(0, (0.5 * mass * sp * sp - 1.5e5) / 8e5);
+// a plane flying into a building at speed: it cuts a band through the floors it hits, wingtip to wingtip, and cracks
+// everything round it; what's above has nothing left to stand on
+function voxPlaneStrike(s, pl, hx, hy, hz, sp) {
+  if (s.state || s.kind !== 'bldg') return;
+  const V = pl.V, l = V.length() || 1, dx = V.x / l, dy = V.y / l, dz = V.z / l, span = (pl.def && pl.def.span) || 12;
+  const r = clamp(span * 0.24, 2.5, 6.5) * (0.65 + 0.35 * Math.min(1, sp / 60)), depth = clamp(sp * 0.5, 6, 45), shock = clamp((sp - 22) / 12, 0.3, 4);
+  const rx = -dz, rz = dx;
+  for (const o of [-0.5, 0.5]) voxCarve(s, hx + rx * span * o * 0.8, hy, hz + rz * span * o * 0.8, r * 0.75, sp * 0.35, true, shock * 0.7);   // the wings
+  for (let d = 0; d <= depth; d += r * 0.8) { if (s.state) break; voxCarve(s, hx + dx * d, hy + dy * d, hz + dz * d, r, sp * 0.4, true, shock); }
+}
+// a hard hit (a fast car, a plane) cracks the blocks round it: they can carry less from now on
+function voxShock(s, V, x, y, z, r, shock) {
+  const R = r * (1.4 + Math.min(shock, 3) * 1.4), k = Math.min(0.93, 0.55 * shock), L = V.nx * V.nz;
+  const ix0 = clamp(Math.floor((x - R - s.x0) / V.sx), 0, V.nx - 1), ix1 = clamp(Math.floor((x + R - s.x0) / V.sx), 0, V.nx - 1);
+  const iz0 = clamp(Math.floor((z - R - s.z0) / V.sz), 0, V.nz - 1), iz1 = clamp(Math.floor((z + R - s.z0) / V.sz), 0, V.nz - 1);
+  const iy0 = clamp(Math.floor((y - R - s.y0) / V.sy), 0, V.ny - 1), iy1 = clamp(Math.floor((y + R - s.y0) / V.sy), 0, V.ny - 1);
+  for (let iy = iy0; iy <= iy1; iy++) for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) {
+    const kk = iy * L + iz * V.nx + ix; if (!V.occ[kk]) continue;
+    const d = Math.hypot(s.x0 + (ix + 0.5) * V.sx - x, s.y0 + (iy + 0.5) * V.sy - y, s.z0 + (iz + 0.5) * V.sz - z); if (d > R) continue;
+    V.cap[kk] *= Math.max(0.06, 1 - k * (1 - d / R));
   }
-  return fell;
+}
+function voxQueueSettle(s, x, y, z, delay) {
+  const V = s.vox; if (!V || V.dead) return;
+  V.fx = x; V.fy = y; V.fz = z;
+  if (V.settleAt == null || V.settleAt > GT + delay) V.settleAt = GT + delay;
+  V.settleN = 0;
+}
+// blocks carrying more than they can (averaged over a couple of metres, the way a wall spreads a load round a hole) give way,
+// and everything whose weight went through them breaks off
+function voxSettle(s) {
+  const V = s.vox; if (!V || V.dead || s.state) return 0; V.settleAt = null;
+  const st = voxLoads(V), N = V.occ.length, L = V.nx * V.nz, nx = V.nx, nz = V.nz;
+  const ut = voxBuf('_ut', N, Float32Array), tmpS = voxBuf('_tmpS', L, Float32Array), tmpC = voxBuf('_tmpC', L, Float32Array);
+  const R = Math.max(1, Math.round(2.4 / V.sx)), fail = voxBuf('_fail', N, Uint8Array); fail.fill(0, 0, N);
+  let nf = 0, fx = 0, fy = 0, fz = 0;
+  for (let iy = 0; iy < V.ny; iy++) {
+    const base = iy * L; let any = false;
+    for (let c = 0; c < L; c++) { const k = base + c; if (V.occ[k]) { const u = st[k] / V.cap[k]; ut[k] = u; if (u > 1) any = true; } else ut[k] = 0; }
+    if (!any) continue;
+    // box-average the load ratio over the blocks within R along the layer (separable: rows, then columns)
+    // (only over blocks of the same kind: a wall shares its load with the wall, not with the sofa next to it)
+    for (const kd of VOX_KINDS) {
+      for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+        let a = 0, b = 0; for (let j = Math.max(0, ix - R), e = Math.min(nx - 1, ix + R); j <= e; j++) { const k = base + iz * nx + j; if (V.occ[k] && V.kind[k] === kd) { a += ut[k]; b++; } }
+        tmpS[iz * nx + ix] = a; tmpC[iz * nx + ix] = b;
+      }
+      for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+        const c = iz * nx + ix, k = base + c; if (!V.occ[k] || V.kind[k] !== kd || ut[k] <= 1) continue;
+        let a = 0, b = 0; for (let j = Math.max(0, iz - R), e = Math.min(nz - 1, iz + R); j <= e; j++) { a += tmpS[j * nx + ix]; b += tmpC[j * nx + ix]; }
+        if (a <= b) continue;
+        fail[k] = 1; nf++; const cc = voxCenter(s, V, k); fx += cc[0]; fy += cc[1]; fz += cc[2];
+      }
+    }
+  }
+  if (!nf) return 0;
+  fx /= nf; fy /= nf; fz /= nf;
+  // everything resting on a failed block (its weight went through it) breaks off; the failed blocks themselves are crushed
+  const brk = voxBuf('_brk', N, Uint8Array); brk.fill(0, 0, N);
+  const off = [];
+  for (let i = V.ordStart; i < N; i++) { const k = V.ord[i], d = V.down[k]; if (d >= 0 && (fail[d] || brk[d])) { brk[k] = 1; if (!fail[k]) off.push(k); } }
+  const cols = new Set(), layers = new Set(); let crushed = 0;
+  for (let k = 0; k < N; k++) if (fail[k] && V.occ[k]) {
+    if (crushed < 40 && Math.random() < 0.5) voxLoose(s, V, k, rand(-1.5, 1.5), rand(-0.5, 1), rand(-1.5, 1.5));
+    voxRemove(s, V, k, cols, layers); crushed++;
+  }
+  if (off.length) voxDetach(s, off, cols, layers, fx, fy, fz);
+  const fell = voxSupport(s, cols, layers, fx, fy, fz);
+  for (const key of cols) voxColumn(s, (key / 4096) | 0, key % 4096);
+  for (const iy of layers) voxLayer(s, iy);
+  V.mesh.instanceMatrix.needsUpdate = true; if (V.hideDirty) { V.hide.needsUpdate = true; V.hideDirty = false; }
+  for (let k = 0; k < Math.min(10, 2 + crushed / 6); k++) FX.smoke.emit(fx + rand(-3, 3), fy + rand(-1, 1), fz + rand(-3, 3), rand(-2, 2), rand(0.3, 1.5), rand(-2, 2), rand(3, 6), rand(2, 4), W.id === 'sand' ? COL.dust : COL.smoke, 0.55, -0.15, 0.8, 1.5, 4);
+  const camD = Math.hypot(fx - camera.position.x, fz - camera.position.z);
+  if (camD < 220) SFX.play('collapseS', clamp(0.3 + (crushed + off.length) * 0.003, 0.25, 1) * clamp(1.15 - camD / 220, 0.1, 1), SFX.vary(0.1));
+  V.settles = (V.settles || 0) + 1;
+  if (V.groundLeft < V.ground * 0.18 || V.left < V.total * 0.12) { collapseStruct(s, fx, fz); return nf; }
+  if (V.settleN++ < 30) { V.settleAt = GT + 0.14; V.fx = fx; V.fy = fy; V.fz = fz; }   // the weight shifts onto what's left: check again in a moment
+  return nf;
+}
+// blocks that have lost their support: connected pieces fall as solid chunks (small bits as loose blocks)
+function voxDetach(s, cells, cols, layers, fx, fy, fz) {
+  const V = s.vox, N = V.occ.length, L = V.nx * V.nz, mark = voxBuf('_mark', N, Uint8Array), q = voxBuf('_dq', cells.length + 1);
+  for (const k of cells) mark[k] = 1;
+  let lowest = 1e9, fell = 0;
+  for (const k0 of cells) {
+    if (mark[k0] !== 1) continue;
+    let h = 0, t = 0; q[t++] = k0; mark[k0] = 2;
+    while (h < t) {
+      const k = q[h++], ix = k % V.nx, iz = ((k / V.nx) | 0) % V.nz, iy = (k / L) | 0;
+      if (ix > 0 && mark[k - 1] === 1) { mark[k - 1] = 2; q[t++] = k - 1; }
+      if (ix < V.nx - 1 && mark[k + 1] === 1) { mark[k + 1] = 2; q[t++] = k + 1; }
+      if (iz > 0 && mark[k - V.nx] === 1) { mark[k - V.nx] = 2; q[t++] = k - V.nx; }
+      if (iz < V.nz - 1 && mark[k + V.nx] === 1) { mark[k + V.nx] = 2; q[t++] = k + V.nx; }
+      if (iy > 0 && mark[k - L] === 1) { mark[k - L] = 2; q[t++] = k - L; }
+      if (iy < V.ny - 1 && mark[k + L] === 1) { mark[k + L] = 2; q[t++] = k + L; }
+    }
+    const comp = Array.from(q.subarray(0, t));
+    for (const k of comp) lowest = Math.min(lowest, s.y0 + ((k / L) | 0) * V.sy);
+    if (comp.length >= 6 && VOX.groups.length < 14) voxGroup(s, comp, fx, fy, fz);
+    else for (const k of comp) if (fell++ < 200 || Math.random() < 0.1) voxLoose(s, V, k, rand(-1.2, 1.2), rand(-1, 0.5), rand(-1.2, 1.2));
+    for (const k of comp) voxRemove(s, V, k, cols, layers);
+  }
+  for (const k of cells) mark[k] = 0;
+  hideStructVisual(s, p => p.cy > lowest - 1);   // signs and roof details on the part that fell go with it
+  const cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
+  for (let k = 0; k < Math.min(14, 3 + cells.length / 20); k++) FX.smoke.emit(cx + rand(-1, 1) * (s.x1 - s.x0) / 2, s.y0 + rand(1, 6), cz + rand(-1, 1) * (s.z1 - s.z0) / 2, rand(-3, 3), rand(0.5, 2), rand(-3, 3), rand(4, 8), rand(3, 5), W.id === 'sand' ? COL.dust : COL.smoke, 0.55, -0.15, 0.9, 1.6, 4);
+  if (s.byPlayer || cells.length > 60) addHeat(Math.min(0.6, cells.length * 0.004), 1, true);
+}
+// a chunk of building breaking away: its own blocks, wearing the same facade, tipping towards the side that gave way
+const _vgQ = new THREE.Quaternion(), _vgV = new THREE.Vector3(), _vgW = new THREE.Vector3(), _vgA = new THREE.Vector3();
+function voxGroup(s, comp, fx, fy, fz) {
+  const V = s.vox, n = comp.length, src = V.mesh, sc = src.instanceColor.array, sv = src.geometry.attributes.aVx.array;
+  let cx = 0, cy = 0, cz = 0, y0 = 1e9, y1 = -1e9;
+  const P = new Float32Array(n * 3), col = new Uint32Array(n);
+  for (let i = 0; i < n; i++) { const c = voxCenter(s, V, comp[i]); P[i * 3] = c[0]; P[i * 3 + 1] = c[1]; P[i * 3 + 2] = c[2]; cx += c[0]; cy += c[1]; cz += c[2]; y0 = Math.min(y0, c[1] - V.sy / 2); y1 = Math.max(y1, c[1] + V.sy / 2); col[i] = V.col[comp[i]]; }
+  cx /= n; cy /= n; cz /= n;
+  const rest = new THREE.Vector3(cx, cy, cz), geo = new THREE.BoxGeometry(1, 1, 1), aVx = new Float32Array(n * 2), aHide = new Float32Array(n);
+  const mesh = new THREE.InstancedMesh(geo, voxMaterial(s, V.tex, rest), n); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  const inG = voxBuf('_ing', V.occ.length, Uint8Array); for (const k of comp) inG[k] = 1;
+  const L = V.nx * V.nz, mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+  for (let i = 0; i < n; i++) {
+    const k = comp[i], ii = V.inst[k], ix = k % V.nx, iz = ((k / V.nx) | 0) % V.nz, iy = (k / L) | 0;
+    const lx = P[i * 3] - cx, ly = P[i * 3 + 1] - cy, lz = P[i * 3 + 2] - cz; P[i * 3] = lx; P[i * 3 + 1] = ly; P[i * 3 + 2] = lz;
+    mn[0] = Math.min(mn[0], lx - V.sx / 2); mn[1] = Math.min(mn[1], ly - V.sy / 2); mn[2] = Math.min(mn[2], lz - V.sz / 2); mx[0] = Math.max(mx[0], lx + V.sx / 2); mx[1] = Math.max(mx[1], ly + V.sy / 2); mx[2] = Math.max(mx[2], lz + V.sz / 2);
+    _vxP.set(lx, ly, lz); _vxS.set(V.sx * 1.002, V.sy * 1.002, V.sz * 1.002); _vxM.compose(_vxP, _vxQ, _vxS); mesh.setMatrixAt(i, _vxM);
+    if (ii >= 0) { mesh.setColorAt(i, _vxC.setRGB(sc[ii * 3], sc[ii * 3 + 1], sc[ii * 3 + 2])); aVx[i * 2] = sv[ii * 2]; aVx[i * 2 + 1] = sv[ii * 2 + 1]; } else mesh.setColorAt(i, _vxC.setHex(col[i]));
+    let hm = 0; if (ix < V.nx - 1 && inG[k + 1]) hm |= 1; if (ix > 0 && inG[k - 1]) hm |= 2; if (iz < V.nz - 1 && inG[k + V.nx]) hm |= 4; if (iz > 0 && inG[k - V.nx]) hm |= 8; if (iy < V.ny - 1 && inG[k + L]) hm |= 16; if (iy > 0 && inG[k - L]) hm |= 32;
+    aHide[i] = hm;
+  }
+  for (const k of comp) inG[k] = 0;
+  geo.setAttribute('aVx', new THREE.InstancedBufferAttribute(aVx, 2)); geo.setAttribute('aHide', new THREE.InstancedBufferAttribute(aHide, 1));
+  mesh.position.copy(rest); W.group.add(mesh);
+  // which way it goes over: towards where it gave way, hinging on the far bottom edge; straight down if it went all round
+  let dx = fx - cx, dz = fz - cz; const dl = Math.hypot(dx, dz), Hh = y1 - y0, wide = Math.max(mx[0] - mn[0], mx[2] - mn[2]);
+  const g = { s, tex: V.tex, mesh, n, P, col, rest, pos: rest.clone(), q: new THREE.Quaternion(), vel: new THREE.Vector3(), ang: new THREE.Vector3(), t: 0, mn, mx, foot: new Set(), H: Hh, vs: V.sx };
+  for (const k of comp) g.foot.add(k % L);
+  if (dl > Math.max(1.2, wide * 0.12) && Hh > wide * 0.5) {   // tall enough to tip over
+    dx /= dl; dz /= dl;
+    const ext = Math.abs(dx) * (mx[0] - mn[0]) / 2 + Math.abs(dz) * (mx[2] - mn[2]) / 2;
+    g.axis = new THREE.Vector3(dz, 0, -dx); g.hinge = new THREE.Vector3(cx - dx * ext, y0, cz - dz * ext); g.hinge0 = g.hinge.clone(); g.tip = true; g.th = 0; g.om = 0.05 + Math.random() * 0.05; g.hv = 0; g.phase = 1;
+  } else { g.phase = 2; g.ang.set(rand(-0.15, 0.15), rand(-0.1, 0.1), rand(-0.15, 0.15)); g.vel.set(rand(-0.4, 0.4), 0, rand(-0.4, 0.4)); }
+  VOX.groups.push(g);
+  return g;
+}
+function updateVoxGroups(dt) {
+  for (let i = VOX.groups.length - 1; i >= 0; i--) {
+    const g = VOX.groups[i]; g.t += dt;
+    if (g.phase === 1) {   // tipping over its hinge, the hinge itself sagging as what's under it crumbles
+      g.om += 1.6 * GRAV / Math.max(3, g.H) * Math.sin(g.th + 0.12) * dt; g.th += g.om * dt; g.hv += GRAV * 0.35 * dt; g.hinge.y -= g.hv * dt;
+      g.q.setFromAxisAngle(g.axis, g.th);
+      _vgV.copy(g.rest).sub(g.hinge0).applyQuaternion(g.q);
+      g.pos.copy(g.hinge).add(_vgV);
+      if (g.th > 0.55 || g.t > 2.5) {   // past the point of no return: it's falling free now
+        g.phase = 2; g.ang.copy(g.axis).multiplyScalar(g.om);
+        _vgW.copy(g.ang).cross(_vgV); g.vel.copy(_vgW); g.vel.y -= g.hv;
+      }
+    } else {
+      g.vel.y -= GRAV * dt; g.pos.addScaledVector(g.vel, dt);
+      const w = g.ang.length(); if (w > 1e-4) { _vgQ.setFromAxisAngle(_vgA.copy(g.ang).divideScalar(w), w * dt); g.q.premultiply(_vgQ); }
+    }
+    g.mesh.position.copy(g.pos); g.mesh.quaternion.copy(g.q);
+    if (g.t > 0.04) { const hit = voxGroupHit(g); if (hit || g.t > 14 || g.pos.y < -60) { voxShatter(g, hit); VOX.groups.splice(i, 1); } }
+  }
+}
+// has the chunk touched the ground, another building, a car (or, after a moment, what's left of its own building)?
+const _vgC = new THREE.Vector3(), _vgB = [];
+function voxGroupHit(g) {
+  let lx = 1e9, hx = -1e9, lz = 1e9, hz = -1e9, ly = 1e9;
+  for (let c = 0; c < 9; c++) {
+    if (c < 8) _vgC.set(c & 1 ? g.mx[0] : g.mn[0], c & 2 ? g.mx[1] : g.mn[1], c & 4 ? g.mx[2] : g.mn[2]); else _vgC.set((g.mn[0] + g.mx[0]) / 2, g.mn[1], (g.mn[2] + g.mx[2]) / 2);
+    _vgC.applyQuaternion(g.q).add(g.pos);
+    lx = Math.min(lx, _vgC.x); hx = Math.max(hx, _vgC.x); lz = Math.min(lz, _vgC.z); hz = Math.max(hz, _vgC.z); ly = Math.min(ly, _vgC.y);
+    if (_vgC.y < heightAt(_vgC.x, _vgC.z) + 0.05) return { ground: true, x: _vgC.x, y: _vgC.y, z: _vgC.z };
+    W.boxGrid.query(_vgC.x - 0.1, _vgC.z - 0.1, _vgC.x + 0.1, _vgC.z + 0.1, _vgB);
+    for (const b of _vgB) {
+      if (b.gone || _vgC.x < b.x0 || _vgC.x > b.x1 || _vgC.z < b.z0 || _vgC.z > b.z1 || _vgC.y > b.h || (b.y0 != null && _vgC.y < b.y0)) continue;
+      if (b.struct === g.s && (g.tip || g.t < 0.35)) continue;   // a chunk tipping off its own building swings clear of it; one dropping straight down lands on it
+      return { b, struct: b.struct, x: _vgC.x, y: _vgC.y, z: _vgC.z };
+    }
+  }
+  for (const v of VEH.list) if (!v.sunk && v.x > lx - 0.5 && v.x < hx + 0.5 && v.z > lz - 0.5 && v.z < hz + 0.5 && ly < v.y + ((v.model.dims || {}).H || 1.5) && ly > v.y - 1) return { car: v, x: v.x, y: ly, z: v.z };
+  g.box = [lx, lz, hx, hz, ly];
+  return null;
+}
+// a chunk landing: it breaks up into rubble and dust, flattens whatever's under it, and crushes the floors it lands on
+function voxShatter(g, hit) {
+  const s = g.s, n = g.n, vs = g.vs, speed = g.vel.length() + g.ang.length() * g.H * 0.5;
+  W.group.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.material.dispose(); g.mesh.dispose && g.mesh.dispose();
+  const budget = Math.min(n, RUB.N ? Math.max(24, Math.min(320, RUB.N * 0.3)) : 0), sz = vs * clamp(Math.cbrt(n / Math.max(1, budget)), 1, 2.6) * 0.9;
+  for (let i = 0; i < budget; i++) {
+    const j = (Math.random() * n) | 0; _vgC.set(g.P[j * 3], g.P[j * 3 + 1], g.P[j * 3 + 2]).applyQuaternion(g.q);
+    _vgW.copy(g.ang).cross(_vgC); _vgC.add(g.pos);
+    rubbleChunk(_vgC.x, _vgC.y + 0.3, _vgC.z, g.vel.x * 0.35 + _vgW.x * 0.35 + rand(-3, 3), Math.max(-2, g.vel.y * -0.12) + rand(0.5, 4.5), g.vel.z * 0.35 + _vgW.z * 0.35 + rand(-3, 3), sz * rand(0.7, 1.2), sz * rand(0.6, 1.1), sz * rand(0.7, 1.2), '#' + g.col[j].toString(16).padStart(6, '0'));
+  }
+  const b = g.box || [g.pos.x - 3, g.pos.z - 3, g.pos.x + 3, g.pos.z + 3, g.pos.y], cx = (b[0] + b[2]) / 2, cz = (b[1] + b[3]) / 2, wx = (b[2] - b[0]) / 2, wz = (b[3] - b[1]) / 2;
+  for (let k = 0; k < Math.min(36, 5 + n / 25); k++) FX.smoke.emit(cx + rand(-wx, wx), (hit ? hit.y : g.pos.y) + rand(0, 2), cz + rand(-wz, wz), rand(-4, 4), rand(0.5, 3), rand(-4, 4), rand(5, 10), rand(3, 6), W.id === 'sand' ? COL.dust : COL.smoke, 0.6, -0.12, 0.9, 1.8, 4);
+  const camD = Math.hypot(cx - camera.position.x, cz - camera.position.z), big = n > 120;
+  if (camD < 300) { SFX.play(big ? 'collapseS' : 'thud', clamp(0.35 + n * 0.002, 0.3, 1) * clamp(1.2 - camD / 300, 0.1, 1), SFX.vary(0.12)); G.shake = Math.max(G.shake, clamp(n / 400, 0.1, 1.2) * clamp(1 - camD / 120, 0, 1)); }
+  // whatever's underneath (a car gets crushed, but not wrecked outright)
+  const pad = 0.6, mass = n * vs * vs * vs;
+  for (const v of VEH.list) if (!v.sunk && v.x > b[0] - pad && v.x < b[2] + pad && v.z > b[1] - pad && v.z < b[3] + pad && v.y < b[4] + 1) { const d = Math.min((v.maxHp || 300) * 0.4, mass * (2 + speed) * 0.12); damageVehicle(v, d, s.byPlayer ? 'hero' : null); deformAt(v, v.x, v.y + 2.5, v.z, Math.min(40, d * 0.3)); if (d > 30) breakGlass(v); }
+  for (const p of PED.list) { if (!p.active || p.dead) continue; const x = p.rag ? p.rag.pos[24] : p.x, z = p.rag ? p.rag.pos[26] : p.z, y = p.rag ? p.rag.pos[25] - 0.9 : p.y; if (x > b[0] - pad && x < b[2] + pad && z > b[1] - pad && z < b[3] + pad && y < b[4] + 1.5) { if (p.isHero) { HERO.hurtT = 0; heroDamage(Math.min(250, mass * 6), 'crush'); } else { if (!p.rag) toRagdoll(p, rand(-3, 3), rand(-3, 3), 4, null); killPed(p, s.byPlayer); } } }
+  // landing on what's left of its own building: the floors under it give way too (the same blocks for everyone)
+  const V = s.vox;
+  if (hit && hit.struct === s && V && !V.dead && !s.state) {
+    if (n > V.total * 0.08) { collapseStruct(s, hit.x, hit.z); return; }   // a big piece of the building coming down on the rest: floor after floor gives way, and it all goes
+    voxCrush(s, g);
+  } else if (hit && hit.struct && hit.struct !== s && !NET.on && hit.struct.kind === 'bldg') voxCarve(hit.struct, hit.x, hit.y, hit.z, clamp(Math.cbrt(n) * vs * 0.45, 1.5, 6), 4, false, Math.min(3, mass * speed / 400));   // toppled onto the next building
+}
+function voxCrush(s, g) {
+  const V = s.vox, L = V.nx * V.nz, depth = clamp(Math.round(g.n / Math.max(1, g.foot.size) * 0.55) + 1, 1, V.ny), cols = new Set(), layers = new Set();
+  let n = 0, fx = 0, fy = 0, fz = 0;
+  for (const c of g.foot) {
+    let top = V.ny - 1; while (top >= 0 && !V.occ[top * L + c]) top--;
+    for (let iy = top, d = 0; iy >= 0 && d < depth; iy--, d++) { const k = iy * L + c; if (!V.occ[k]) continue; if (n < 120 && Math.random() < 0.3) voxLoose(s, V, k, rand(-2, 2), rand(0, 2), rand(-2, 2)); const cc = voxCenter(s, V, k); fx += cc[0]; fy += cc[1]; fz += cc[2]; voxRemove(s, V, k, cols, layers); n++; }
+  }
+  if (!n) return;
+  fx /= n; fy /= n; fz /= n;
+  voxSupport(s, cols, layers, fx, fy, fz);
+  for (const key of cols) voxColumn(s, (key / 4096) | 0, key % 4096);
+  for (const iy of layers) voxLayer(s, iy);
+  V.mesh.instanceMatrix.needsUpdate = true; if (V.hideDirty) { V.hide.needsUpdate = true; V.hideDirty = false; }
+  if (V.groundLeft < V.ground * 0.18 || V.left < V.total * 0.12) { collapseStruct(s, fx, fz); return; }
+  voxQueueSettle(s, fx, fy, fz, 0.1);
 }
 // a voxel building coming down for good: its blocks drop as debris (as many as the limit allows) and the colliders go
 function voxDissolve(s, quiet) {
@@ -8390,15 +8707,269 @@ function voxBlast(x, y, z, r, power) {
     voxCarve(s, x, y, z, r, 6 + power * 4, false);
   }
 }
-function updateVox() {   // lit windows at night, exactly like the building's normal material
-  for (const s of VOX.list) { const V = s.vox, base = WMAT[V.tex]; if (base && V.mesh.material.emissiveIntensity !== base.emissiveIntensity) V.mesh.material.emissiveIntensity = base.emissiveIntensity; }
+function updateVox(dt) {
+  for (const s of VOX.list.slice()) {
+    const V = s.vox, base = WMAT[V.tex];
+    if (base && V.mesh.material.emissiveIntensity !== base.emissiveIntensity) V.mesh.material.emissiveIntensity = base.emissiveIntensity;   // lit windows at night, like the building's normal material
+    if (V.settleAt != null && GT >= V.settleAt) voxSettle(s);
+  }
+  if (dt) updateVoxGroups(dt);
+  for (const g of VOX.groups) { const base = WMAT[g.tex]; if (base) g.mesh.material.emissiveIntensity = base.emissiveIntensity; }
 }
-function voxReset() { VOX.list.length = 0; }
+function voxReset() { for (const g of VOX.groups) { if (g.mesh.parent) g.mesh.parent.remove(g.mesh); g.mesh.geometry.dispose(); g.mesh.material.dispose(); } VOX.groups.length = 0; VOX.list.length = 0; }
 // Z: sweep up every loose block, rubble chunk and broken car part
 function clearAllDebris() {
   const n = RUB.active + DEBRIS.length;
   clearRubble(); clearDebris();
   feed(n ? `Cleared ${n} pieces of debris` : 'No debris to clear', 'blue');
+}
+// =====================================================================
+//  BREAKABLES: trees snap and fall over, crates and shipping containers burst, the farm water tanks,
+//  benches, tyre stacks and planters smash, when something heavy hits them fast enough (a car, a
+//  plane, a blast). Slow knocks still stop you dead, as before. Each player breaks their own copy;
+//  a ram is sent to the others so their world matches.
+// =====================================================================
+const BRK = { list: [], fall: [] };
+const _bkm = new THREE.Matrix4(), _bkq = new THREE.Quaternion(), _bkq2 = new THREE.Quaternion(), _bkv = new THREE.Vector3(), _bks = new THREE.Vector3(), _bka = new THREE.Vector3(), _bkb = [], _bkb2 = [];
+const BRK_KINDS = { c: 1, b: 1, rock: 1, bench: 1, tyres: 1, planter: 1 };
+const BRK_TREE = { oak: 20, pine: 16, palm: 13, cactus: 6 };   // m/s for a 1400 kg car, times the tree's size
+const BRK_WOOD = ['#6b4a2f', '#7a5236', '#5a3d26'], BRK_LEAF = { oak: '#4f7a34', pine: '#2f5a32', palm: '#6c8f3a', cactus: '#5f8a4a' };
+function initBreakables() {
+  BRK.list = []; BRK.fall = [];
+  const M = W.meshes || {}, own = new Set(), usedP = new Set();
+  for (const s of STR.list) { for (const b of s.boxes) own.add(b); for (const p of s.parts) if (p.mesh === M.roof) usedP.add(p.start); }
+  const CS = W.construct; if (CS) for (const b of [CS.towerBox, CS.mastBox, CS.tankBox, CS.pipeBox]) if (b) own.add(b);   // the chain-reaction mission needs these
+  const add = (b, o) => { o.i = BRK.list.length; b.brk = o; BRK.list.push(b); };
+  // trees: the box knows its tree, the tree knows its instance
+  for (const b of W.boxes) if (b.kind === 'tree' && b.tree && b.tree.im && !b.gone) add(b, { tree: b.tree, tough: (BRK_TREE[b.tree.type] || 16) * clamp(b.tree.s, 0.7, 1.6) });
+  // crates, containers, tanks and street furniture: a free-standing box drawn by details that fill it
+  if (!M.roof || !W.detIdx) return;
+  const cand = new Set();
+  for (const b of W.boxes) {
+    if (b.gone || b.struct || b.keep || b.trig || b.brk || b.tierOf || own.has(b) || !BRK_KINDS[b.kind]) continue;
+    const w = b.x1 - b.x0, d = b.z1 - b.z0, g = heightAt((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), h = b.h - g;
+    if (Math.min(w, d) < 0.6 || Math.max(w, d) > 13 || w * d > 90 || h > 8.5 || h < 0.3 || (b.y0 != null && b.y0 > g + 0.5)) continue;
+    if (b.kind === 'b' && w * d * h < 6) continue;   // short stubs of wall
+    b._bkParts = []; b._bkG = g; cand.add(b);
+  }
+  if (!cand.size) return;
+  for (let i = 0; i < W.details.length; i++) {
+    const li = W.detIdx[i]; const r = M.roof.geometry.userData.ranges && M.roof.geometry.userData.ranges[li]; if (!r || usedP.has(r[0])) continue;
+    const dt = W.details[i], x = dt[3], y = dt[4], z = dt[5], hw = dt[0] / 2, hh = dt[1] / 2, hd = dt[2] / 2;
+    W.boxGrid.query(x - 0.1, z - 0.1, x + 0.1, z + 0.1, _bkb);
+    for (const b of _bkb) {
+      if (!cand.has(b) || x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue;
+      const rot = dt[7] ? Math.max(hw, hd) : 0;   // a turned detail: allow for its corners
+      if (x - Math.max(hw, rot) < b.x0 - 0.45 || x + Math.max(hw, rot) > b.x1 + 0.45 || z - Math.max(hd, rot) < b.z0 - 0.45 || z + Math.max(hd, rot) > b.z1 + 0.45) continue;
+      if (y + hh > b.h + 0.6 || y - hh < b._bkG - 0.6) continue;
+      b._bkParts.push({ i, start: r[0], count: r[1], col: dt[6], vol: dt[0] * dt[1] * dt[2], x, y, z, sx: dt[0], sy: dt[1], sz: dt[2] });
+      break;
+    }
+  }
+  for (const b of cand) {
+    const P = b._bkParts; delete b._bkParts; const g = b._bkG; delete b._bkG;
+    if (!P.length) continue;
+    const vol = (b.x1 - b.x0) * (b.z1 - b.z0) * (b.h - g), got = P.reduce((a, p) => a + p.vol, 0);
+    if (got < vol * 0.45) continue;   // most of what you see isn't one of our details: leave it solid
+    let tough;
+    if (b.kind === 'c') tough = Math.min(30, 11 + vol * 0.25);
+    else if (b.kind === 'b') tough = Math.min(34, 14 + vol * 0.1);   // shipping containers
+    else if (b.kind === 'rock') tough = 10;   // the corrugated water tanks out in the bush
+    else tough = b.kind === 'bench' ? 6 : b.kind === 'tyres' ? 8 : 12;
+    for (const p of P) usedP.add(p.start);
+    add(b, { parts: P, tough, g, metal: b.kind === 'b' || b.kind === 'rock' });
+  }
+}
+// a car ploughing into a breakable box: does it give? (true: it's gone, drive on)
+function brkHit(v, b, nx, nz, px, pz) {
+  const o = b.brk, vin = -(v.vx * nx + v.vz * nz); if (vin < 4) return false;
+  const e = vin * v.mass / 1400; if (e < o.tough) return false;
+  const sp = Math.hypot(v.vx, v.vz) || 1, k = clamp(1 - 0.38 * o.tough / e, 0.35, 0.94), lost = vin * (1 - k);
+  brkBreak(b, v.vx / sp, v.vz / sp, sp * k, v === G.player);
+  v.vx *= k; v.vz *= k;
+  if (v.hitCd <= 0 || lost > 8) { vehicleImpact(v, Math.min(lost * (o.tree ? 0.9 : 1.1), 14), px, v.y + 0.6, pz); if (v === G.player && lost > 7) crashCam(lost, px, pz); }
+  return true;
+}
+// break it: hide it, drop its collider, throw the pieces the way the hit was going
+function brkBreak(b, dx, dz, sp, net) {
+  if (b.gone || !b.brk) return;
+  const o = b.brk; voxDropBox(b);
+  if (net && typeof netFx === 'function') netFx(['bk', o.i, nr1(dx), nr1(dz), nr1(sp)]);
+  const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, near = clamp(1 - Math.hypot(cx - camera.position.x, cz - camera.position.z) / 110, 0, 1);
+  if (o.tree) { brkFell(o.tree, dx, dz, sp, near); return; }
+  W.boxGrid.query(b.x0, b.z0, b.x1, b.z1, _bkb2);   // a tree growing in a planter goes with it
+  for (const q of _bkb2) if (q.brk && q.brk.tree && !q.gone && (q.x0 + q.x1) / 2 > b.x0 && (q.x0 + q.x1) / 2 < b.x1 && (q.z0 + q.z1) / 2 > b.z0 && (q.z0 + q.z1) / 2 < b.z1) brkBreak(q, dx, dz, sp * 0.8, false);
+  const a = M_roofPos(); if (a) {
+    for (const p of o.parts) for (let i = p.start * 3, e = (p.start + p.count) * 3; i < e; i += 3) a.array[i + 1] = -500;
+    a.updateRange.offset = 0; a.updateRange.count = -1; a.needsUpdate = true;
+  }
+  // the pieces: a share of the debris budget by size, flat panels for metal, blocks for wood and stone
+  const total = o.parts.reduce((s, p) => s + p.vol, 0), budget = clamp(Math.round(6 + total * 0.35), 6, 34);
+  for (const p of o.parts) {
+    const n = Math.max(1, Math.round(budget * p.vol / total)), sz = clamp(Math.cbrt(p.vol / n), 0.25, 1.6);
+    for (let k = 0; k < n; k++) {
+      const x = p.x + rand(-0.5, 0.5) * p.sx, y = p.y + rand(-0.5, 0.5) * p.sy, z = p.z + rand(-0.5, 0.5) * p.sz, f = rand(0.35, 1.0);
+      const s1 = sz * rand(0.8, 1.5), s2 = o.metal ? sz * rand(0.12, 0.3) : sz * rand(0.6, 1.1), s3 = sz * rand(0.7, 1.4);
+      rubbleChunk(x, y, z, dx * sp * f + rand(-3, 3), rand(1.5, 4.5) + sp * 0.06, dz * sp * f + rand(-3, 3), s1, s2, s3, p.col);
+    }
+  }
+  for (let k = 0; k < 5; k++) FX.smoke.emit(cx + rand(-1.5, 1.5), o.g + rand(0.5, 2), cz + rand(-1.5, 1.5), dx * sp * 0.12 + rand(-1, 1), rand(0.6, 2), dz * sp * 0.12 + rand(-1, 1), rand(1.8, 3), rand(1.2, 2.2), COL.smoke, 0.4, -0.2, 0.6, 1.2, 4);
+  if (near > 0) { if (o.metal) SFX.clank(0.6 + near * 0.6); else SFX.crash(4 + near * 8); }
+}
+function M_roofPos() { const m = W.meshes && W.meshes.roof; return m ? m.geometry.attributes.position : null; }
+// a tree goes over: it tips about its foot, picks up speed, and lands with a bounce
+function brkFell(t, dx, dz, sp, near) {
+  const len = Math.hypot(dx, dz) || 1; dx /= len; dz /= len;
+  BRK.fall.push({ t, ax: dz, az: -dx, a: 0, om: clamp(sp * 0.05, 0.25, 1.6), H: (t.type === 'cactus' ? 3 : t.type === 'palm' ? 8 : 6) * t.s, end: t.type === 'cactus' ? 1.35 : 1.42, bounce: 0, done: false });
+  const top = t.y + (t.type === 'cactus' ? 2 : 4.5) * t.s;
+  for (let k = 0; k < 4; k++) rubbleChunk(t.x + rand(-0.3, 0.3), t.y + rand(0.3, 1.2), t.z + rand(-0.3, 0.3), dx * sp * rand(0.2, 0.5) + rand(-2, 2), rand(1, 4), dz * sp * rand(0.2, 0.5) + rand(-2, 2), rand(0.15, 0.35), rand(0.1, 0.25), rand(0.4, 0.9), pick(BRK_WOOD));
+  if (t.type !== 'cactus') for (let k = 0; k < 8; k++) FX.debris.emit(t.x + rand(-1.5, 1.5), top + rand(-1, 1.5), t.z + rand(-1.5, 1.5), dx * sp * 0.15 + rand(-2, 2), rand(0.5, 3), dz * sp * 0.15 + rand(-2, 2), 1.4, rand(0.08, 0.16), brkLeaf(t.type), 1, 5, 0.5, 0, 3);
+  if (near > 0) SFX.crash(3 + near * 6);
+}
+const _bkLeaf = {}; function brkLeaf(type) { return _bkLeaf[type] || (_bkLeaf[type] = C(BRK_LEAF[type] || '#4f7a34')); }
+function brkTreeMatrix(t, ax, az, a) {
+  _bkq.setFromAxisAngle(UP, t.r); _bka.set(ax, 0, az); _bkq2.setFromAxisAngle(_bka, a); _bkq2.multiply(_bkq);
+  _bkv.set(t.x, t.y, t.z); _bks.setScalar(t.s); _bkm.compose(_bkv, _bkq2, _bks);
+  for (const m of t.im) { m.setMatrixAt(t.ii, _bkm); m.instanceMatrix.needsUpdate = true; }
+}
+function updateBreakables(dt) {
+  if (!BRK.fall.length) return;
+  for (let i = BRK.fall.length - 1; i >= 0; i--) {
+    const f = BRK.fall[i];
+    f.om += 1.5 * GRAV / Math.max(2, f.H) * Math.sin(f.a + 0.08) * dt; f.a += f.om * dt;
+    if (f.a >= f.end) {   // hits the ground: a little bounce, then it lies there
+      f.a = f.end;
+      if (f.om > 0.6 && f.bounce < 2) { f.om = -f.om * 0.22; f.bounce++; if (f.bounce === 1) { const tx = f.t.x + f.az * -f.H * 0.6, tz = f.t.z - f.ax * -f.H * 0.6; for (let k = 0; k < 4; k++) FX.smoke.emit(tx + rand(-1.5, 1.5), f.t.y + 0.3, tz + rand(-1.5, 1.5), rand(-1, 1), rand(0.4, 1.2), rand(-1, 1), rand(1.5, 2.5), rand(1, 1.8), COL.smoke, 0.3, -0.3, 0.6, 1.2, 4); } }
+      else { brkTreeMatrix(f.t, f.ax, f.az, f.a); BRK.fall.splice(i, 1); continue; }
+    }
+    brkTreeMatrix(f.t, f.ax, f.az, f.a);
+  }
+}
+// a blast knocks over trees and bursts crates near it
+function brkBlast(x, y, z, power, big) {
+  if (!BRK.list.length) return;
+  const R = big ? 26 : 4 + power * 4.5;
+  W.boxGrid.query(x - R, z - R, x + R, z + R, _bkb);
+  for (const b of _bkb.slice()) {
+    if (!b.brk || b.gone) continue;
+    const cx = clamp(x, b.x0, b.x1), cz = clamp(z, b.z0, b.z1), d = Math.hypot(cx - x, cz - z, Math.max(0, y - b.h)); if (d > R) continue;
+    const f = 1 - d / R, e = f * (big ? 60 : power * 26); if (e < b.brk.tough) continue;
+    let dx = (b.x0 + b.x1) / 2 - x, dz = (b.z0 + b.z1) / 2 - z; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; if (l < 0.01) { dx = 1; dz = 0; }
+    brkBreak(b, dx, dz, 6 + e * 0.6, false);
+  }
+}
+// another player knocked one over
+function brkNet(e) {
+  const b = BRK.list[nnum(e[2], -1)]; if (!b || b.gone) return;
+  const dx = clamp(nnum(e[3]), -1, 1), dz = clamp(nnum(e[4]), -1, 1);
+  brkBreak(b, dx, dz, clamp(nnum(e[5], 10), 0, 120), false);
+}
+// =====================================================================
+//  PEOPLE INSIDE: when a building is first broken open (it turns into blocks, 61v-voxels.js), the
+//  people on the storeys around the damage are there: office workers, shoppers, people at home. They
+//  stand about or wander their floor, run when the building is hit, fall when the floor under them
+//  goes, and are killed if it comes down on them. Each storey is only filled once.
+// =====================================================================
+const INDOOR = { max: 40 };
+function indoorCount() { let n = 0; for (const p of PED.list) if (p.active && p.indoor) n++; return n; }
+// the storey a standing person on block layer iy is on: the ground, or a floor slab right under them
+function indoorStand(V, ix, iy, iz) {
+  if (ix < 0 || iz < 0 || ix >= V.nx || iz >= V.nz || iy < 0 || iy >= V.ny) return false;
+  if (iy > 0 && !(V.occ[V.id(ix, iy - 1, iz)] && V.kind[V.id(ix, iy - 1, iz)] !== VK.ROOF)) return false;
+  const head = Math.max(2, Math.ceil(1.7 / V.sy));
+  for (let k = 0; k < head; k++) { if (iy + k >= V.ny) return false; if (V.occ[V.id(ix, iy + k, iz)]) return false; }
+  return true;
+}
+function indoorPopulate(s, hy) {
+  const V = s.vox; if (!V || s.state || (CON.site && s === CON.site.towerBox.struct)) return;   // nobody works on the unfinished tower
+  if (!s.indoorFloors) s.indoorFloors = new Set();
+  // the storey levels: the ground, and every layer with floor slab under it
+  if (!V.levels) {
+    V.levels = [0];
+    for (let iy = 1; iy < V.ny - 1; iy++) { let slab = false; for (let iz = 1; iz < V.nz - 1 && !slab; iz++) for (let ix = 1; ix < V.nx - 1; ix++) { const k = V.id(ix, iy - 1, iz); if (V.occ[k] && V.kind[k] === VK.FLOOR) { slab = true; break; } } if (slab) V.levels.push(iy); }
+  }
+  const levels = V.levels.slice();
+  const hl = clamp(Math.floor((hy - s.y0) / V.sy), 0, V.ny - 1);
+  levels.sort((a, b) => Math.abs(a - hl) - Math.abs(b - hl));   // the storeys nearest the hit first: those are the ones you can see into
+  let room = INDOOR.max - indoorCount();
+  for (const iy of levels.slice(0, 3)) {
+    if (s.indoorFloors.has(iy) || room <= 0) continue; s.indoorFloors.add(iy);
+    const spots = [];
+    for (let iz = 1; iz < V.nz - 1; iz++) for (let ix = 1; ix < V.nx - 1; ix++) if (indoorStand(V, ix, iy, iz)) spots.push([ix, iz]);
+    if (spots.length < 4) continue;
+    const area = spots.length * V.sx * V.sz, n = Math.min(room, clamp(Math.round(area / 38), 1, 5)), put = [];
+    for (let t = 0; t < n * 12 && put.length < n; t++) {
+      const [ix, iz] = spots[(Math.random() * spots.length) | 0];
+      if (put.some(q => Math.abs(q[0] - ix) * V.sx + Math.abs(q[1] - iz) * V.sz < 2)) continue;
+      put.push([ix, iz]);
+    }
+    for (const [ix, iz] of put) {
+      const p = spawnPedAt(s.x0 + (ix + 0.5) * V.sx, s.z0 + (iz + 0.5) * V.sz, 'civ'); if (!p) { room = 0; break; }
+      p.indoor = { s, iy }; p.y = s.y0 + iy * V.sy; p.state = 'idle'; p.idleT = rand(0.5, 5); p.h = rand(0, TAU); room--;
+    }
+  }
+}
+// the building just got hit: everyone on the storeys near it runs from the noise
+function indoorAlarm(s, x, y, z) {
+  let yell = false;
+  for (const p of PED.list) {
+    if (!p.active || !p.indoor || p.indoor.s !== s || p.rag) continue;
+    const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz, (p.y - y) * 2); if (d > 30) continue;
+    if (p.state !== 'flee' && !yell) { SFX.scream(p.x, p.z); yell = true; }
+    const l = Math.hypot(dx, dz) || 1; p.state = 'flee'; p.fleeT = rand(3, 6); p.fx = dx / l; p.fz = dz / l;
+  }
+}
+function indoorFree(s, V, x, z, iy) {
+  for (const [ox, oz] of [[-0.22, -0.22], [0.22, -0.22], [-0.22, 0.22], [0.22, 0.22]]) {
+    const ix = Math.floor((x + ox - s.x0) / V.sx), iz = Math.floor((z + oz - s.z0) / V.sz);
+    if (!indoorStand(V, ix, iy, iz)) return false;
+  }
+  return true;
+}
+// lose your footing: the floor went, or the whole building came down on you
+function indoorFall(p, crushed) {
+  p.indoor = null; toRagdoll(p, rand(-1, 1), rand(-1, 1), 1, null);
+  if (crushed) { killPed(p, false); if (settings.gore !== 'off') bloodBurst(p.x, p.y + 1, p.z, 0, 0, 10, 0.8); }
+  else if (Math.random() < 0.6) SFX.scream(p.x, p.z);
+}
+function indoorAI(p, dt) {
+  const I = p.indoor, s = I.s, V = s.vox;
+  if (s.state || !V || V.dead) { indoorFall(p, true); return; }
+  const iy = I.iy, ix = clamp(Math.floor((p.x - s.x0) / V.sx), 0, V.nx - 1), iz = clamp(Math.floor((p.z - s.z0) / V.sz), 0, V.nz - 1);
+  if (iy > 0 && !V.occ[V.id(ix, iy - 1, iz)]) { indoorFall(p, false); return; }   // the floor under them is gone
+  if (V.occ[V.id(ix, iy, iz)] || (iy + 1 < V.ny && V.occ[V.id(ix, iy + 1, iz)])) { indoorFall(p, true); return; }   // something landed on them
+  let desH = p.h, sp = 0;
+  if (p.state === 'flee') {
+    p.fleeT -= dt; sp = p.run * 0.8; desH = Math.atan2(p.fx, p.fz) + Math.sin(GT * 2.3 + p.slot) * 0.5;
+    if (p.fleeT <= 0) { p.state = 'idle'; p.idleT = rand(2, 5); }
+  } else if (p.state === 'goto') {
+    const dx = p.tx - p.x, dz = p.tz - p.z, d = Math.hypot(dx, dz);
+    if (d < 0.35) { p.state = 'idle'; p.idleT = rand(3, 9); } else { desH = Math.atan2(dx, dz); sp = p.walk * 0.7; }
+  } else {
+    p.state = 'idle'; p.idleT = (p.idleT || 0) - dt;
+    if (p.idleT <= 0) {   // stroll somewhere else on this floor
+      p.idleT = rand(3, 8);
+      for (let t = 0; t < 8; t++) { const a = rand(0, TAU), r = rand(1.5, 5), x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (indoorFree(s, V, x, z, iy)) { p.state = 'goto'; p.tx = x; p.tz = z; break; } }
+    }
+  }
+  p.h = lerpA(p.h, desH, damp(9, dt)); p.sp = lerp(p.sp, sp, damp(6, dt));
+  const nx = p.x + Math.sin(p.h) * p.sp * dt, nz = p.z + Math.cos(p.h) * p.sp * dt;
+  if (indoorFree(s, V, nx, nz, iy)) { p.x = nx; p.z = nz; }
+  else { p.sp *= 0.3; if (p.state === 'flee') { p.fx = -p.fx + rand(-0.6, 0.6); p.fz = -p.fz + rand(-0.6, 0.6); } else if (p.state === 'goto') { p.state = 'idle'; p.idleT = rand(1, 3); } }
+  p.running = p.state === 'flee'; p.phase += p.sp * dt * TAU / (p.running ? 2.4 : 1.4);
+  p.y = s.y0 + iy * V.sy;
+}
+// someone getting up off a floor inside a broken building carries on in there
+function indoorAdopt(p, y) {
+  if (!STR.grid) return false;
+  STR.grid.query(p.x - 0.1, p.z - 0.1, p.x + 0.1, p.z + 0.1, _sq);
+  for (const s of _sq) {
+    const V = s.vox; if (!V || V.dead || s.state || p.x < s.x0 || p.x > s.x1 || p.z < s.z0 || p.z > s.z1) continue;
+    const iy = clamp(Math.floor((y - s.y0) / V.sy + 0.3), 0, V.ny - 1), ix = Math.floor((p.x - s.x0) / V.sx), iz = Math.floor((p.z - s.z0) / V.sz);
+    if (!indoorStand(V, ix, iy, iz)) continue;
+    p.indoor = { s, iy }; p.y = s.y0 + iy * V.sy; return true;
+  }
+  return false;
 }
 // =====================================================================
 //  AIRPORT + PLANES: runway, terminal, hangars, tower; arcade flight
@@ -8420,7 +8991,7 @@ function genAirport(W, id) {
   const rect = (u0, v0, u1, v1) => { const a = pt(u0, v0), b = pt(u1, v1); return { x0: Math.min(a[0], b[0]), z0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), z1: Math.max(a[1], b[1]) }; };
   const yaw = (du, dv) => Math.atan2(du * A.ux + dv * A.vx, du * A.uz + dv * A.vz);
   const D = (u0, v0, u1, v1, y0, y1, col) => { const r = rect(u0, v0, u1, v1); W.details.push([r.x1 - r.x0, y1 - y0, r.z1 - r.z0, (r.x0 + r.x1) / 2, (y0 + y1) / 2, (r.z0 + r.z1) / 2, col]); };
-  const BOX = (u0, v0, u1, v1, top, kind) => { const r = rect(u0, v0, u1, v1); W.addBox(r.x0, r.z0, r.x1, r.z1, top, kind); };
+  const BOX = (u0, v0, u1, v1, top, kind) => { const r = rect(u0, v0, u1, v1); return W.addBox(r.x0, r.z0, r.x1, r.z1, top, kind); };
   const BLD = (u0, v0, u1, v1, h, col, tex) => { const r = rect(u0, v0, u1, v1); W.bldgs.push({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, y: 0, h, col, tex }); W.addBox(r.x0, r.z0, r.x1, r.z1, h, 'b'); };
   const neon = (u, v, y, w, h, col) => { const [x, z] = pt(u, v); return A.vx !== 0 ? { axis: 'x', dir: Math.sign(-A.vx), x, z, y, w, h, col } : { axis: 'z', dir: Math.sign(-A.vz), x, z, y, w, h, col }; };
   const ap = { site: A, pave: [], runway: rect(-340, 286, 340, 316), spots: [], roads: [], hangar: null };
@@ -8462,7 +9033,7 @@ function genAirport(W, id) {
   for (const [a, b] of [[-262, -250], [-246, -234]]) { for (const y of [0.25, 1.1, 1.95, 2.8]) D(a, 62.95, b, 63.05, y, y + 0.07, '#3a3d42'); for (let u = a; u <= b; u += 1.5) D(u - 0.04, 62.96, u + 0.04, 63.04, 0, 3.0, '#3a3d42'); BOX(a, 62.9, b, 63.1, 3.0, 'c'); }
   for (const u of [-262, -234]) { for (const y of [0.25, 1.1, 1.95, 2.8]) D(u - 0.05, 52.6, u + 0.05, 63, y, y + 0.07, '#3a3d42'); BOX(u - 0.1, 52.6, u + 0.1, 63, 3.0, 'c'); }
   D(-250.2, 62.9, -249.8, 63.1, 0, 3.2, '#c8352b'); D(-246.2, 62.9, -245.8, 63.1, 0, 3.2, '#c8352b');
-  for (let k = 0; k < 6; k++) { const u = -260 + k * 4.2; D(u, 54, u + 2.6, 56.6, 0, 0.9, '#7a5236'); D(u + 0.1, 54.1, u + 2.5, 56.5, 0.9, 1.25, '#e8c45a'); D(u + 0.4, 54.4, u + 2.2, 56.2, 1.25, 1.5, '#d4af37'); BOX(u, 54, u + 2.6, 56.6, 1.5, 'c'); }
+  for (let k = 0; k < 6; k++) { const u = -260 + k * 4.2; D(u, 54, u + 2.6, 56.6, 0, 0.9, '#7a5236'); D(u + 0.1, 54.1, u + 2.5, 56.5, 0.9, 1.25, '#e8c45a'); D(u + 0.4, 54.4, u + 2.2, 56.2, 1.25, 1.5, '#d4af37'); BOX(u, 54, u + 2.6, 56.6, 1.5, 'c').keep = true; }
   // shipping containers, a forklift and a security hut
   for (const [v0, c1, c2] of [[66, '#c8352b', '#1e8a4c'], [80, '#1f6fd6', null]]) { D(-280.8, v0, -278.2, v0 + 12, 0, 2.6, c1); if (c2) D(-280.8, v0, -278.2, v0 + 12, 2.6, 5.2, c2); BOX(-280.8, v0, -278.2, v0 + 12, c2 ? 5.2 : 2.6, 'b'); }
   D(-258, 78, -256.2, 81, 0, 1.4, '#f5b700'); D(-258, 81, -256.2, 81.3, 0, 2.6, '#3a3d42'); D(-257.8, 81.3, -256.4, 82.6, 0.1, 0.18, '#3a3d42'); BOX(-258, 78, -256.2, 82.6, 1.4, 'c');
@@ -8761,7 +9332,8 @@ function stepPlane(pl, dt) {
     const h = planeHit(pl);
     if (h) {
       if (pl.ground && s < 16) { pl.x -= V.x * dt * 2; pl.z -= V.z * dt * 2; pl.gs = 0; V.set(0, 0, 0); damagePlane(pl, s * 2); SFX.thud(s, pl.x, pl.z); }
-      else { if (h.b.struct) hitStruct(h.b.struct, 250 + s * 7, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); crashPlane(pl, null, false); return; }
+      else if (h.b.brk && !h.b.struct && !pl.ground && s > 18) { const o = h.b.brk; brkBreak(h.b, V.x / s, V.z / s, s * 0.6, pl === G.plane || pl.byPlayer); damagePlane(pl, o.tough * (o.tree ? 1.2 : 2.5)); V.multiplyScalar(o.tree ? 0.97 : 0.9); }
+      else { if (h.b.struct) { if (h.b.struct.kind === 'bldg' && s > 20) voxPlaneStrike(h.b.struct, pl, h.x, h.y, h.z, s); else hitStruct(h.b.struct, 250 + s * 7, h.x, h.y, h.z, pl.byPlayer ? 'hero' : null); } crashPlane(pl, null, false); return; }
     }
   }
 }
@@ -9413,7 +9985,9 @@ function netApplyFx(N, e) {
     if (!wasDown && G.down) netKilledBy(N, 'blew you up');
   } else if (t === 'vx') {   // another player rammed a wall: knock out the same blocks here
     const s = STR.list[nnum(e[2], -1)];
-    if (s && !s.state) voxCarve(s, nnum(e[3]), nnum(e[4]), nnum(e[5]), clamp(nnum(e[6], 1), 0.5, 4), 4, false);
+    if (s && !s.state) voxCarve(s, nnum(e[3]), nnum(e[4]), nnum(e[5]), clamp(nnum(e[6], 1), 0.5, 9), 4, false, clamp(nnum(e[7], 0), 0, 4));
+  } else if (t === 'bk') {   // another player smashed a tree or a crate
+    brkNet(e);
   } else if (t === 'c') {
     const s = STR.list[nnum(e[2], -1)];
     if (s && !s.state) { s.netRemote = true; s.byPlayer = false; collapseStruct(s, (s.x0 + s.x1) / 2 + rand(-5, 5), (s.z0 + s.z1) / 2 + rand(-5, 5)); }
@@ -10782,10 +11356,11 @@ function updatePug(dt) {
     else feed('Squeak!', 'blue');
     pugRain(first ? 26 : 4, F);
   }
-  if (PUG.held && !pugHeroOK()) pugDrop();   // knocked over, got in a car, died: it falls out of your hands
+  if (PUG.held && !pugHeroOK() && !pugCarOK()) pugDrop();   // knocked over, died, got in a plane: it falls out of your hands (a car or bike takes it along)
   for (let i = PUG.rain.length - 1; i >= 0; i--) {
     const r = PUG.rain[i]; r.t += dt;
-    if (r.held) { const p = HERO.p; r.x = p.x + Math.sin(p.h) * 0.42; r.z = p.z + Math.cos(p.h) * 0.42; r.y = p.y + 0.78; r.m.position.set(r.x, r.y, r.z); r.m.rotation.set(0, p.h, 0); continue; }
+    if (r.held && pugCarOK()) { pugSeat(r, G.player); continue; }   // riding on the roof (or the bike's tank)
+    if (r.held) { pugUnseat(r); const p = HERO.p; r.x = p.x + Math.sin(p.h) * 0.42; r.z = p.z + Math.cos(p.h) * 0.42; r.y = p.y + 0.78; r.m.position.set(r.x, r.y, r.z); r.m.rotation.set(0, p.h, 0); continue; }
     if (r.thrown) {   // a pug bomb in flight: small steps so it can't skip through a car or a wall
       const n = Math.max(1, Math.ceil(Math.hypot(r.vx, r.vy, r.vz) * dt / 0.4)), h = dt / n; let hit = r.t > 8;
       for (let k = 0; k < n && !hit; k++) { r.vy -= 18 * h; r.x += r.vx * h; r.y += r.vy * h; r.z += r.vz * h; hit = pugHit(r); }
@@ -10800,6 +11375,14 @@ function updatePug(dt) {
 }
 // ---------- pug bombs: pick up a fallen mini pug (F), throw it (click or Q); it goes off on contact and levels the block ----------
 const PUG_BLAST_R = 50;
+function pugCarOK() { const v = G.player; return !G.onFoot && !G.plane && !G.down && !!v && !v.wrecked && !v.sunk; }
+// in a car the pug sits on the roof, in its frame, so it leans and bumps with the car
+function pugSeat(r, v) {
+  const M = v.model, host = M.inner || M.pivot || M.root, d = M.dims || {};
+  if (r.m.parent !== host) { host.add(r.m); r.seat = v; if (v.bike || M.bike) r.m.position.set(0, 0.78, 0.42); else r.m.position.set(0, d.roofY != null ? d.roofY : (d.H || 1.4), d.roofZ != null ? d.roofZ : 0); r.m.rotation.set(0, 0, 0); }
+  r.m.getWorldPosition(_pugV); r.x = _pugV.x; r.y = _pugV.y; r.z = _pugV.z;
+}
+function pugUnseat(r) { if (!r.seat) return; r.m.getWorldPosition(_pugV); scene.add(r.m); r.m.position.copy(_pugV); r.x = _pugV.x; r.y = _pugV.y; r.z = _pugV.z; r.seat = null; }
 function pugHeroOK() { const p = HERO.p; return G.onFoot && !G.down && !!p && p.active && !p.rag && !HERO.swim && !HERO.chute && !HERO.web && !HERO.fly; }
 function pugNear() {
   const p = HERO.p; if (!p || PUG.held) return null;
@@ -10810,13 +11393,13 @@ function pugNear() {
 // F on foot: pick up the pug next to you, or put down the one you're holding (or drop it and carry on into the car)
 function pugToggle() {
   if (!pugHeroOK()) return false;
-  if (PUG.held) { pugDrop(); return !(nearPlane() || findEnterable()); }
+  if (PUG.held) { const pl = nearPlane(); if (!pl && findEnterable()) return false; pugDrop(); return !pl; }   // next to a car: get in and take it along
   const r = pugNear(); if (!r) return false;
   PUG.held = r; r.held = true; r.vx = r.vy = r.vz = 0; r.t = 0; SFX.squeak(0.8);
   if (!PUG.tip) { PUG.tip = true; feed(APP.touch ? 'Pug bomb! Tap HORN to throw it. It goes off on contact' : 'Pug bomb! Click or press Q to throw it. It goes off on contact', 'red'); }
   return true;
 }
-function pugDrop() { const r = PUG.held; if (!r) return; PUG.held = null; r.held = false; r.t = 0; r.vx = r.vy = r.vz = 0; }
+function pugDrop() { const r = PUG.held; if (!r) return; pugUnseat(r); PUG.held = null; r.held = false; r.t = 0; r.vx = r.vy = r.vz = 0; }
 function throwPug(mouse) {
   const r = PUG.held, p = HERO.p; if (!r || !p) return;
   if (weaponsBanned()) { feed('Not on school grounds', 'red'); return; }
@@ -10834,6 +11417,24 @@ function throwPug(mouse) {
   p.h = Math.atan2(dx, dz); HERO.punchT = 0.45; ARMS.cool = Math.max(ARMS.cool, 0.5);
   SFX.squeak(1); SFX.whoosh();
 }
+// from a car or bike: it leaves with the car's speed plus the throw (or lands where you click)
+function throwPugCar(mouse) {
+  const r = PUG.held, v = G.player; if (!r || !v) return;
+  if (weaponsBanned()) { feed('Not on school grounds', 'red'); return; }
+  pugUnseat(r);
+  const ox = r.x, oy = r.y + 0.4, oz = r.z;
+  let dx = 0, dy = 0, dz = 0, hd = 0, rel = true;
+  if (mouse && !document.pointerLockElement && !APP.touch) { const T = mouseRayPoint(v); dx = T.x - ox; dy = T.y - oy; dz = T.z - oz; hd = Math.hypot(dx, dz); if (hd > 6) rel = false; }
+  if (rel) {   // where the camera looks, 32 m out from the moving car
+    camera.getWorldDirection(_pugV); const a = Math.hypot(_pugV.x, _pugV.z) > 0.2 ? Math.atan2(_pugV.x, _pugV.z) : v.h;
+    dx = Math.sin(a) * 32; dz = Math.cos(a) * 32; dy = heightAt(ox + dx, oz + dz) - oy; hd = 32;
+  }
+  if (hd > 70) { const k = 70 / hd; dx *= k; dy *= k; dz *= k; hd = 70; }
+  const t = clamp(hd / 26, 0.35, 1.8);
+  r.vx = dx / t + (rel ? v.vx : 0); r.vz = dz / t + (rel ? v.vz : 0); r.vy = Math.min(30, dy / t + 9 * t) + (rel ? Math.max(0, v.vy || 0) : 0);
+  r.held = false; r.thrown = true; r.t = 0; r.spin = rand(-12, 12); r.from = v; r.clear = false; PUG.held = null;
+  SFX.squeak(1); SFX.whoosh();
+}
 const _pugB = [], _pugV = new THREE.Vector3();
 function pugHit(r) {
   const x = r.x, y = r.y, z = r.z;
@@ -10844,7 +11445,9 @@ function pugHit(r) {
   for (const v of VEH.list) {
     const ex = x - v.x, ez = z - v.z; if (ex * ex + ez * ez > 16 || v.sunk) continue;
     const fx = Math.sin(v.h), fz = Math.cos(v.h), lf = ex * fx + ez * fz, lr = ex * fz - ez * fx;
-    if (lf > v.rear - 0.25 && lf < v.front + 0.25 && Math.abs(lr) < (v.halfW || 1) + 0.25 && y > v.y - 0.3 && y < v.y + 1.8) return true;
+    const inside = lf > v.rear - 0.25 && lf < v.front + 0.25 && Math.abs(lr) < (v.halfW || 1) + 0.25 && y > v.y - 0.3 && y < v.y + 1.8;
+    if (v === r.from && !r.clear) { if (!inside && (ex * ex + ez * ez > 9 || r.t > 0.3)) r.clear = true; continue; }   // thrown from this car: not until it has left it
+    if (inside) return true;
   }
   if (r.t > 0.1) for (const q of PED.list) {
     if (!q.active || q.isHero || q.dead) continue;
@@ -11079,41 +11682,61 @@ function centerRayPoint() {
 //  reaction: ram the pipe stack -> pipes roll into the fuel tanks ->
 //  boom -> the crane topples onto the half-built tower -> it comes down
 // =====================================================================
+// each site is two (or three) city blocks with the street between them closed off: room for a proper
+// stunt run along the front (a long run-up, a big kicker, a dirt landing strip and space to stop)
 const CONSTRUCT_SITES = {
-  neon: { b: [78, 150, 138, 210], face: 'z1' },
-  perth: { b: [166, -144, 224, -96], face: 'z0' },
-  nyc: { b: [121, 162, 194, 202], face: 'x0' }
+  neon: { b: [78, 150, 210, 210], face: 'z1' },
+  perth: { b: [166, -144, 294, -96], face: 'z0' },
+  nyc: { b: [121, 110, 194, 254], face: 'x0' }
 };
 const CON = { site: null, state: 'ready', t: 0, runs: 0, crane: null, pipes: [], tanks: null, resetT: 0 };
+// the site's layout in its own frame: u along the front, v in from the front
+function conLayout(S) {
+  const [x0, z0, x1, z1] = S.b, F = gsFrame({ x0, z0, x1, z1 }, S.face), hw = F.W / 2;
+  const lane = 9.5, uS = -hw + 6, KL = 13, KH = 4.8, run = 30, uK = uS + run + KL / 2;   // 30 m of run-up: about 100 km/h on the dirt bike, flat out
+  return { F, hw, Dp: F.D, lane, uS, KL, KH, uK, gate0: -hw + 4, gate1: -hw + 16 };
+}
 function constructGiver(id) {
-  const S = CONSTRUCT_SITES[id]; if (!S) return null; const [x0, z0, x1, z1] = S.b, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-  return S.face === 'z1' ? [cx - 9, z1 - 1.6] : S.face === 'z0' ? [cx - 9, z0 + 1.6] : S.face === 'x0' ? [x0 + 1.6, cz - 9] : [x1 - 1.6, cz - 9];
+  const S = CONSTRUCT_SITES[id]; if (!S) return null; const L = conLayout(S);
+  return gsPt(L.F, L.gate1 + 5, 1.0);
 }
 function markConstructBlock(W, id) {
   const S = CONSTRUCT_SITES[id]; if (!S) return;
-  const cx = (S.b[0] + S.b[2]) / 2, cz = (S.b[1] + S.b[3]) / 2;
-  const b = W.blocks.find(q => cx > q.x0 && cx < q.x1 && cz > q.z0 && cz < q.z1);
-  if (b && b.type === 'city') { b.type = 'construct'; b.face = S.face; }
+  const [x0, z0, x1, z1] = S.b, inS = (x, z) => x > x0 && x < x1 && z > z0 && z < z1;
+  const parts = W.blocks.filter(q => inS((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2));
+  if (!parts.length || parts.some(q => q.type !== 'city')) return;
+  W.blocks = W.blocks.filter(q => !parts.includes(q));
+  W.blocks.push({ x0, z0, x1, z1, h: parts[0].h, type: 'construct', face: S.face, sides: { n: 1, s: 1, e: 1, w: 1 } });
+  // the streets that ran between the blocks are part of the site now
+  const gone = new Set(W.edges.filter(e => { const A = W.nodes[e.a], B = W.nodes[e.b]; return inS((A.x + B.x) / 2, (A.z + B.z) / 2); }));
+  if (!gone.size) return;
+  W.edges = W.edges.filter(e => !gone.has(e)); W.edges.forEach((e, i) => { e.id = i; });
+  for (const nd of W.nodes) nd.edges = [];
+  for (const e of W.edges) { W.nodes[e.a].edges.push(e.id); W.nodes[e.b].edges.push(e.id); }
 }
 function constructBlock(W, b, rng) {
   b.top = 'dirt';
-  const F = gsFrame(b, b.face || 'z0'), h = b.h, Wd = F.W, Dp = F.D, hw = Wd / 2;
+  const S = CONSTRUCT_SITES[W.id], L = S ? conLayout(S) : null, F = L ? L.F : gsFrame(b, b.face || 'z0'), h = b.h, Wd = F.W, Dp = F.D, hw = Wd / 2;
   const D = (u0, v0, u1, v1, y0, y1, col) => W.details.push(gsBox(F, u0, v0, u1, v1, h + y0, h + y1, col));
   const Bx = (u0, v0, u1, v1, top, kind) => { const r = gsRect(F, u0, v0, u1, v1); return W.addBox(r.x0, r.z0, r.x1, r.z1, h + top, kind); };
   const P = (u, v) => gsPt(F, u, v);
-  // chain-link fence with a gate in the front
+  const lane = L ? L.lane : 9.5, uS = L ? L.uS : -hw + 6, KL = L ? L.KL : 13, KH = L ? L.KH : 4.8, uK = L ? L.uK : uS + 36.5, g0 = L ? L.gate0 : -hw + 4, g1 = L ? L.gate1 : -hw + 16;
+  // chain-link fence, with the gate at the start of the stunt run
   const FEN = '#9aa0a6', fi = 1.6;
   const fence = (u0, v0, u1, v1) => { D(u0, v0, u1, v1, 0, 2.1, FEN); Bx(u0, v0, u1, v1, 2.1, 'c'); };
-  fence(-hw + fi, 2, -5, 2.1); fence(5, 2, hw - fi, 2.1); fence(-hw + fi, Dp - fi - 0.1, hw - fi, Dp - fi); fence(-hw + fi, 2, -hw + fi + 0.1, Dp - fi); fence(hw - fi - 0.1, 2, hw - fi, Dp - fi);
-  for (const u of [-5, 5]) D(u - 0.15, 1.9, u + 0.15, 2.2, 0, 2.6, '#f5b700');
-  // stunt ramps: a jump over a dirt pit, and a couple of kickers
+  fence(-hw + fi, 2, g0, 2.1); fence(g1, 2, hw - fi, 2.1); fence(-hw + fi, Dp - fi - 0.1, hw - fi, Dp - fi); fence(-hw + fi, 2, -hw + fi + 0.1, Dp - fi); fence(hw - fi - 0.1, 2, hw - fi, Dp - fi);
+  for (const u of [g0, g1]) D(u - 0.15, 1.9, u + 0.15, 2.2, 0, 2.6, '#f5b700');
   const R = (u, v, du, dv, len, w, ht) => { const [x, z] = P(u, v), dx = du * F.ux + dv * F.vx, dz = du * F.uz + dv * F.vz; const r = { x, z, dx, dz, len, w, h: ht, base: h, sx: x - dx * len / 2, sz: z - dz * len / 2 }; const ex = Math.abs(dx) * len / 2 + Math.abs(dz) * w / 2, ez = Math.abs(dz) * len / 2 + Math.abs(dx) * w / 2; r.bx0 = x - ex; r.bx1 = x + ex; r.bz0 = z - ez; r.bz1 = z + ez; W.ramps.push(r); };
-  const lane = -hw + 8.5;
-  R(lane, 11, 0, 1, 10, 6, 2.6);
-  const rampAt = P(lane, 3.5);
-  D(lane - 3.5, 19, lane + 3.5, 25, -0.05, 0.02, '#5a4632');            // the pit
-  R(lane, Dp - 14, 0, -1, 9, 6, 2.2);
-  R(0, Dp * 0.68, 1, 0, 7, 4.5, 1.3);
+  // the stunt run along the front: run-up from the gate, a big kicker, a landing strip and room to stop
+  const kEnd = uK + KL / 2, landEnd = Math.min(hw - 14, kEnd + 34);
+  for (let u = uS; u < uK - KL / 2 - 1; u += 4) D(u, lane - 4.2, u + 2, lane - 4.0, -0.04, 0.03, '#f5b700');   // painted run-up edges
+  for (let u = uS; u < uK - KL / 2 - 1; u += 4) D(u, lane + 4.0, u + 2, lane + 4.2, -0.04, 0.03, '#f5b700');
+  R(uK, lane, 1, 0, KL, 7, KH);
+  D(kEnd + 2, lane - 4.5, landEnd, lane + 4.5, -0.05, 0.02, '#6b5238');            // the landing strip: churned-up dirt
+  for (const v of [lane - 5.2, lane + 5.2]) for (let u = kEnd + 2; u < landEnd; u += 3.2) D(u, v - 0.35, u + 1.6, v + 0.35, 0, 0.7, '#d8c9a0');   // straw bales along it
+  // a tyre wall at the far end, in case the brakes are late (it gives way if you hit it hard)
+  for (let k = -1; k <= 1; k++) { const v0 = lane + k * 2.6 - 1.2, u0 = hw - 6; D(u0, v0, u0 + 1.4, v0 + 2.4, 0, 1.6, '#1b1c1f'); Bx(u0, v0, u0 + 1.4, v0 + 2.4, 1.6, 'tyres'); }
+  const rampAt = P(uS, lane);
   // the half-built tower: concrete core, slabs and steel sticking out of the top
   const tu0 = hw - 17, tu1 = hw - 4.5, tv0 = Dp - 17, tv1 = Dp - 4.5, th = Math.min(28, 18 + Dp * 0.15);
   const tr = gsRect(F, tu0, tv0, tu1, tv1);
@@ -11121,19 +11744,20 @@ function constructBlock(W, b, rng) {
   const towerBox = W.addBox(tr.x0, tr.z0, tr.x1, tr.z1, h + th, 'b');
   for (let k = 0; k < 6; k++) { const u = lerp(tu0 + 0.3, tu1 - 0.3, k / 5); for (const v of [tv0 + 0.3, tv1 - 0.3]) D(u - 0.18, v - 0.18, u + 0.18, v + 0.18, th, th + 3 + (k % 2) * 2, '#7b3f2a'); }
   for (let k = 1; k < 5; k++) D(tu0 - 0.3, tv0 - 0.3, tu1 + 0.3, tv1 + 0.3, k * th / 5 - 0.25, k * th / 5, '#c7c9cc');
-  // crane base, fuel tanks, the pipe stack (runtime meshes sit on these colliders)
-  const cU = tu0 - 7, cV = tv0 - 6, [cx, cz] = P(cU, cV), [tx, tz] = P((tu0 + tu1) / 2, (tv0 + tv1) / 2);
+  // crane base, fuel tanks, the pipe stack (runtime meshes sit on these colliders), all behind the stunt run
+  const kU = hw - 9, kV = Math.max(22, Dp * 0.42), [kx, kz] = P(kU, kV), tankBox = Bx(kU - 2.6, kV - 1.4, kU + 2.6, kV + 1.4, 2.8, 'c');
+  const cU = tu0 - 7, cV = Math.max(tv0 - 6, kV + 6), [cx, cz] = P(cU, cV), [tx, tz] = P((tu0 + tu1) / 2, (tv0 + tv1) / 2);
   const mastBox = Bx(cU - 1, cV - 1, cU + 1, cV + 1, 34, 'c');
-  const kU = hw - 9, kV = Dp * 0.42, [kx, kz] = P(kU, kV), tankBox = Bx(kU - 2.6, kV - 1.4, kU + 2.6, kV + 1.4, 2.8, 'c');
-  const pU = -2, pV = Dp * 0.42, [px, pz] = P(pU, pV), pipeBox = Bx(pU - 1.6, pV - 3.2, pU + 1.6, pV + 3.2, 1.6, 'c');
+  const pU = kU - 23, pV = kV, [px, pz] = P(pU, pV), pipeBox = Bx(pU - 1.6, pV - 3.2, pU + 1.6, pV + 3.2, 1.6, 'c');
   D(kU - 3.2, kV - 2, kU + 3.2, kV + 2, 0, 0.12, '#6b6f75');
-  // site office, portable toilets, cement mixer, rebar
+  // site office, portable toilets, cement mixer, rebar, a couple of small kickers to play on
   D(-hw + 3, Dp - 8, -hw + 9, Dp - 4.5, 0, 2.7, '#2f6fd9'); Bx(-hw + 3, Dp - 8, -hw + 9, Dp - 4.5, 2.7, 'b');
   for (let k = 0; k < 2; k++) { D(-hw + 10 + k * 1.6, Dp - 5.5, -hw + 11.3 + k * 1.6, Dp - 4.2, 0, 2.3, '#1f8a4c'); Bx(-hw + 10 + k * 1.6, Dp - 5.5, -hw + 11.3 + k * 1.6, Dp - 4.2, 2.3, 'c'); }
-  D(6, 6, 8.4, 8.4, 0, 1.6, '#e4572e'); D(6.4, 6.4, 8, 8, 1.6, 2.6, '#c9ccd2'); Bx(6, 6, 8.4, 8.4, 2.6, 'c');
-  for (let k = 0; k < 6; k++) D(9.5, 10 + k * 0.25, 15.5, 10.1 + k * 0.25, 0.1, 0.2, '#7b3f2a');
-  for (let k = 0; k < 8; k++) { const [x, z] = P(-4 + k * 1.2, 4.2); W.props.push({ type: 'cone', x, z, ry: 0 }); }
-  W.construct = { ramp: rampAt, cx, cz, tx, tz, kx, kz, px, pz, towerBox, mastBox, tankBox, pipeBox, roll: { x: kx - px, z: kz - pz }, axis: gsYaw(F, 0, 1), th };
+  D(-hw + 16, Dp - 9, -hw + 18.4, Dp - 6.6, 0, 1.6, '#e4572e'); D(-hw + 16.4, Dp - 8.6, -hw + 18, Dp - 7, 1.6, 2.6, '#c9ccd2'); Bx(-hw + 16, Dp - 9, -hw + 18.4, Dp - 6.6, 2.6, 'c');
+  for (let k = 0; k < 6; k++) D(-hw + 21, Dp - 7 + k * 0.25, -hw + 27, Dp - 6.9 + k * 0.25, 0.1, 0.2, '#7b3f2a');
+  if (pU - 3 > -hw + 14) R(lerp(-hw + 8, pU - 3, 0.5), Math.min(Dp - 14, kV + 2), 1, 0, 7, 4.5, 1.3);
+  for (let k = 0; k < 6; k++) { const [x, z] = P(g0 + 1 + k * 2, 3.6); W.props.push({ type: 'cone', x, z, ry: 0 }); }
+  W.construct = { ramp: rampAt, cx, cz, tx, tz, kx, kz, px, pz, towerBox, mastBox, tankBox, pipeBox, roll: { x: kx - px, z: kz - pz }, axis: gsYaw(F, 0, 1), th, lane: gsYaw(F, 1, 0) };
 }
 
 // ---------- runtime ----------
@@ -11946,7 +12570,7 @@ const MISSIONS = {
       steps: [{ t: 'cps', pts: [[160, -30], [230, -30], [300, -90], [300, -30], [300, 160], [300, 370], [180, 450], [-20, 450], [-120, 370], [-120, 160], [-120, 30], [-330, 30], [-330, -60], [-200, -60], [-120, -60], [-50, -90]], text: 'Checkpoint' }] },
     { id: 'p2', name: 'Quay Run', blurb: 'A crate of champagne for a launch at Elizabeth Quay. Every bump costs you.', giver: [55, -241.5], reward: 1200, time: 70,
       steps: [{ t: 'goto', car: true, at: [55, 30], r: 7, maxLoss: 0.3, text: 'Deliver the crate to Elizabeth Quay' }] },
-    { id: 'p3', name: 'Stadium Heist', blurb: 'A yellow Comet R is parked outside the stadium on Burswood. A buyer in West Perth wants it in one piece.', giver: [291.5, -120], reward: 2000, time: 190,
+    { id: 'p3', name: 'Stadium Heist', blurb: 'A yellow Comet R is parked outside the stadium on Burswood. A buyer in West Perth wants it in one piece.', giver: [293.2, -120], reward: 2000, time: 190,
       steps: [{ t: 'steal', at: [470, 19.5, Math.PI / 2], car: { body: 'comet', paint: '#f5c400', finish: 'metallic', spoiler: 'wing', rim: 'mesh', rimColor: '#1b1d21', tint: 2, stripes: true, stripe: '#121316' }, text: 'Steal the yellow Comet R at the stadium' },
         { t: 'deliver', at: [-130, -225], r: 8, minHealth: 0.5, text: 'Deliver it to the buyer by the freeway in West Perth' }] },
     { id: 'p4', name: 'Cottesloe Getaway', blurb: 'Grab some heat in Kings Park, shake the police, then lie low at Cottesloe Beach.', giver: [-321.5, -100], reward: 2400,
@@ -12003,9 +12627,8 @@ const FLIP_BLURB = 'A freestyle team is scouting riders. Take their dirt bike, h
 function flipDef(id) {
   let giver, at, ramp = null;
   if (id === 'sand') { giver = [-127.5, 66]; at = [-118, 66, Math.PI / 2]; ramp = [-45, 28]; }
-  else { const S = CONSTRUCT_SITES[id]; if (!S) return null; const [x0, z0, x1, z1] = S.b, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
-    giver = S.face === 'z1' ? [cx + 9, z1 - 1.6] : S.face === 'z0' ? [cx + 9, z0 + 1.6] : S.face === 'x0' ? [x0 + 1.6, cz + 9] : [x1 - 1.6, cz + 9];
-    at = S.face === 'z1' ? [cx, z1 - 4, Math.PI] : S.face === 'z0' ? [cx, z0 + 4, 0] : S.face === 'x0' ? [x0 + 4, cz, Math.PI / 2] : [x1 - 4, cz, -Math.PI / 2]; }
+  else { const S = CONSTRUCT_SITES[id]; if (!S) return null; const L = conLayout(S);   // at the gate, lined up on the stunt run
+    giver = gsPt(L.F, L.gate1 + 11, 1.0); at = [...gsPt(L.F, L.uS + 1, L.lane), gsYaw(L.F, 1, 0)]; ramp = gsPt(L.F, L.uS, L.lane); }
   return { id: 'flip', name: 'Flip It', blurb: FLIP_BLURB, reward: 2500, unlock: 'flip', giver,
     steps: [{ t: 'steal', at, car: { body: 'mudslinger', paint: '#1f4fd1', stripe: '#f5b700', plate: 'FLIP' }, text: 'Hop on the dirt bike' },
       { t: 'flip', ramp, text: 'Hit a ramp fast, hold S in the air to backflip, and land on your wheels' }] };
