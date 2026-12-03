@@ -31,6 +31,7 @@ const SP = process.argv[2], MAP = 'neon';
   await waitFor(B, () => window.__havoc.STR.list.some(s => s.vox), 15000);
   await B.waitForTimeout(3000);
   console.log('B:', await left(B));
+  console.log('A later:', await left(A));   // the weight above a hole settles a moment after the hit, on both screens
   console.log('errors', errs.length, errs.slice(0, 4).join('\n'));
   await browser.close();
 })();
