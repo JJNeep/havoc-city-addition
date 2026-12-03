@@ -648,6 +648,7 @@ function buildWorldMeshes(W) {
     const [tu, tv] = FAC[b.tex] || FAC.office;
     const ou = ((rng() * 8) | 0) / 8, ov = ((rng() * 8) | 0) / 8;
     const g0 = b.y < 1 && b.tex !== 'house' ? 3.6 / tv : 0;   // start the window grid one storey up when there's a shop below
+    b._uvp = [tu, tv, ou, ov + g0];   // kept so its blocks can wear the same facade if it gets voxelised (61v-voxels.js)
     b._li = L[b.tex].length; L[b.tex].push(boxUV(b.x0, b.y, b.z0, b.x1, b.y + b.h, b.z1, tu, tv, { offU: ou, offV: ov + g0, roofUV: [ou + 0.004, 0.004], color: C(b.lookCol || b.col) }));
     // street-level shopfronts wrap the ground floor of city buildings
     if (b.street && b.y < 1 && b.h >= 7 && b.tex !== 'house') {

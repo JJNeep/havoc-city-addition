@@ -867,6 +867,7 @@ const SET_SCHEMA = [
   { k: 'slowmo', label: 'Crash slow-mo', sub: 'Cinematic slow motion on big crashes and rollovers', type: 'seg', opts: [['on', 'On'], ['off', 'Off']] },
   { k: 'time', label: 'Time of day', sub: 'Changes: a full day and night every 20 minutes', type: 'seg', opts: [['cycle', 'Changes'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']] },
   { k: 'weather', label: 'Weather', sub: 'Changes: sun, cloud, rain, thunderstorms with lightning, fog, and sun showers with rainbows', type: 'seg', opts: [['cycle', 'Changes'], ['clear', 'Clear'], ['rain', 'Rain'], ['storm', 'Storm'], ['fog', 'Fog'], ['shower', 'Rainbow']] },
+  { k: 'voxel', label: 'Block size', sub: 'How big the blocks are when a building breaks apart. Smaller blocks look more detailed but cost frame rate (huge towers use bigger blocks automatically). Applies to buildings you damage from now on', type: 'range', min: 0.4, max: 3, step: 0.1, unit: ' m' },
   { k: 'debris', label: 'Debris limit', sub: 'How many loose blocks and chunks can lie around at once. 0 turns debris off; high numbers look great but cost frame rate. Z clears it all', type: 'range', min: 0, max: 5000, step: 100, unit: '' },
   { k: 'quality', label: 'Graphics', sub: 'Shadows, resolution, draw distance', type: 'seg', opts: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
   { k: 'bloom', label: 'Glow', sub: 'Neon, headlights and explosions glow (Medium and High graphics)', type: 'seg', opts: [['on', 'On'], ['off', 'Off']] },

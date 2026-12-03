@@ -53,14 +53,14 @@ function initStructs() {
     if (!box) { tiers.push(b); continue; }
     const s = newStruct(b.x0, b.z0, b.x1, b.z1, b.y, b.y + b.h, b.col, 'bldg');
     s.boxes.push(box); s.bldgs.push(b); box.struct = s;
-    const p = partFromRange(M[b.tex], b._li); if (p) s.parts.push(p);
-    if (b._si != null) { const q = partFromRange(M.shopf, b._si); if (q) s.parts.push(q); }
+    const p = partFromRange(M[b.tex], b._li); if (p) { p.facade = true; s.parts.push(p); }
+    if (b._si != null) { const q = partFromRange(M.shopf, b._si); if (q) { q.shop = true; s.parts.push(q); } }
     STR.list.push(s);
   }
   for (const b of tiers) {
     const s = STR.list.find(q => q.kind === 'bldg' && b.x0 >= q.x0 - 0.1 && b.x1 <= q.x1 + 0.1 && b.z0 >= q.z0 - 0.1 && b.z1 <= q.z1 + 0.1 && b.y >= q.top - 0.3 && b.y <= q.top + 0.3);
     if (!s) continue;
-    s.bldgs.push(b); s.top = b.y + b.h; const p = partFromRange(M[b.tex], b._li); if (p) s.parts.push(p);
+    s.bldgs.push(b); s.top = b.y + b.h; const p = partFromRange(M[b.tex], b._li); if (p) { p.facade = true; s.parts.push(p); }
   }
   for (const s of STR.list) { s.hp = s.maxHp = s.kind === 'bldg' ? clamp(70 + (s.x1 - s.x0) * (s.z1 - s.z0) * (s.top - s.y0) * 0.03, 140, 1100) : s.maxHp; }
   for (const b of W.boxes) if (b.tierOf && b.tierOf.struct && !b.struct) { b.struct = b.tierOf.struct; b.tierOf.struct.boxes.push(b); }
@@ -149,7 +149,7 @@ function clearStructBoxes(s) {
 function restoreStruct(s) {
   if (!s.state || STR.active.includes(s)) return false;
   const touched = new Set();
-  for (const p of s.parts) { if (!p.home) continue; p.mesh.geometry.attributes.position.array.set(p.home, p.start * 3); touched.add(p.mesh); }
+  for (const p of s.parts) { p.hid = false; if (!p.home) continue; p.mesh.geometry.attributes.position.array.set(p.home, p.start * 3); touched.add(p.mesh); }
   for (const m of touched) { const at = m.geometry.attributes.position; at.updateRange.offset = 0; at.updateRange.count = -1; at.needsUpdate = true; }
   for (const g of s.groups) if (g) g.position.set(0, 0, 0);
   for (const m of s.hide) if (m) m.visible = true;

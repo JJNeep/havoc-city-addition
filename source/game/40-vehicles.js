@@ -547,7 +547,7 @@ function collideStatic(v) {
         if (vin > 9) {
           const n = voxCarve(S, px, v.y + 0.95, pz, clamp((vin - 5) * 0.11 * Math.sqrt(v.mass / 1400), 1.0, 3.6), vin * 0.3, v === G.player);
           if (n > 0) {
-            const k = clamp(1 - n * 0.012 * 1400 / v.mass, 0.3, 0.93), lost = vin * (1 - k); v.vx *= k; v.vz *= k;   // every block soaks up some speed
+            const SV = S.vox, bv = SV ? SV.sx * SV.sy * SV.sz / 1.95 : 1, k = clamp(1 - n * bv * 0.012 * 1400 / v.mass, 0.3, 0.93), lost = vin * (1 - k); v.vx *= k; v.vz *= k;   // every block soaks up some speed (by its size)
             if (v.hitCd <= 0) { vehicleImpact(v, Math.min(lost * 1.2, 16), px, v.y + 0.6, pz); if (v === G.player && lost > 8) crashCam(lost, px, pz); }
           }
         }
