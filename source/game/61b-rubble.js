@@ -3,29 +3,27 @@
 //  down when they collapse. They tumble, bounce, land on roofs, get shoved by explosions, and cars
 //  plough through them (or get crushed by the big ones falling from above). Local to each player.
 // =====================================================================
-const RUB = { N: 420, list: [], mesh: null, grid: new Map(), seq: 0, active: 0 };
+const RUB = { N: 0, list: [], mesh: null, grid: new Map(), seq: 0, active: 0, next: 0 };
 const _rum = new THREE.Matrix4(), _ruq = new THREE.Quaternion(), _ruq2 = new THREE.Quaternion(), _rus = new THREE.Vector3(), _rup = new THREE.Vector3(), _rue = new THREE.Euler(), _ruc = new THREE.Color(), _rub = [];
 function initRubble() {
   if (RUB.mesh) return;
+  RUB.N = clamp(settings.debris | 0, 0, 5000); RUB.list = []; RUB.next = 0; RUB.active = 0;   // Settings > Debris limit
+  if (!RUB.N) return;
   const m = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0.02 }), RUB.N);
   m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false;
   for (let i = 0; i < RUB.N; i++) { m.setMatrixAt(i, _zeroM); m.setColorAt(i, _ruc.set(0x888888)); }
   scene.add(m); RUB.mesh = m;
   for (let i = 0; i < RUB.N; i++) RUB.list.push({ on: false, i, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, q: new THREE.Quaternion(), wx: 0, wy: 0, wz: 0, sx: 1, sy: 1, sz: 1, ey: 0.5, sleep: 0, t: 0, born: 0, hurt: 0 });
 }
+// a new limit: throw the old pool away and start again
+function resizeRubble() { if (RUB.mesh) { scene.remove(RUB.mesh); RUB.mesh.geometry.dispose(); RUB.mesh.dispose && RUB.mesh.dispose(); RUB.mesh = null; } RUB.list = []; RUB.active = 0; }
 function clearRubble() { if (!RUB.mesh) return; for (const c of RUB.list) if (c.on) { c.on = false; RUB.mesh.setMatrixAt(c.i, _zeroM); } RUB.mesh.instanceMatrix.needsUpdate = true; RUB.active = 0; }
 // a free slot, or the oldest chunk (preferring ones far from the camera)
-function rubbleSlot() {
-  let best = null, bs = -1;
-  for (const c of RUB.list) {
-    if (!c.on) return c;
-    const d2 = (c.x - camera.position.x) ** 2 + (c.z - camera.position.z) ** 2, s = (GT - c.born) + d2 / 400;
-    if (s > bs) { bs = s; best = c; }
-  }
-  return best;
+function rubbleSlot() {   // round the pool: past the limit, the oldest piece is reused
+  const c = RUB.list[RUB.next]; RUB.next = (RUB.next + 1) % RUB.N; return c;
 }
 function rubbleChunk(x, y, z, vx, vy, vz, sx, sy, sz, col) {
-  if (!RUB.mesh) initRubble();
+  if (!RUB.mesh) initRubble(); if (!RUB.N || !RUB.mesh) return null;
   const c = rubbleSlot(); if (!c.on) RUB.active++;
   Object.assign(c, { on: true, x, y, z, vx, vy, vz, sx, sy, sz, sleep: 0, t: 0, born: GT, hurt: 0, wx: rand(-4, 4), wy: rand(-3, 3), wz: rand(-4, 4) });
   c.q.setFromEuler(_rue.set(rand(0, TAU), rand(0, TAU), rand(0, TAU)));
@@ -87,8 +85,8 @@ function updateRubble(dt) {
     // buildings: land on a roof, or bounce off a wall
     W.boxGrid.query(c.x - r, c.z - r, c.x + r, c.z + r, _rub);
     for (const b of _rub) {
-      if (c.x < b.x0 - r || c.x > b.x1 + r || c.z < b.z0 - r || c.z > b.z1 + r || c.y > b.h + 0.5) continue;
-      if (c.y > b.h - 0.8 && c.vy <= 0) { c.y = b.h + rubbleHalfY(c); c.vy = -c.vy * 0.2; c.vx *= 0.6; c.vz *= 0.6; continue; }
+      if (c.x < b.x0 - r || c.x > b.x1 + r || c.z < b.z0 - r || c.z > b.z1 + r || c.y > b.h + 0.5 || (b.y0 != null && c.y < b.y0 - r)) continue;
+      if (c.y > b.h - 0.8 && c.vy <= 0) { c.y = b.h + rubbleHalfY(c); c.sleep = 0; c.vy = -c.vy * 0.2; c.vx *= 0.6; c.vz *= 0.6; continue; }
       const l = c.x - (b.x0 - r), rr = (b.x1 + r) - c.x, t = c.z - (b.z0 - r), bt = (b.z1 + r) - c.z, m = Math.min(l, rr, t, bt);
       if (m === l) { c.x = b.x0 - r; c.vx = -Math.abs(c.vx) * 0.3; } else if (m === rr) { c.x = b.x1 + r; c.vx = Math.abs(c.vx) * 0.3; } else if (m === t) { c.z = b.z0 - r; c.vz = -Math.abs(c.vz) * 0.3; } else { c.z = b.z1 + r; c.vz = Math.abs(c.vz) * 0.3; }
     }

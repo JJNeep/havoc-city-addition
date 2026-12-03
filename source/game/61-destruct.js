@@ -102,18 +102,24 @@ function damageStructsAt(x, y, z, power, src, extraR) {
 }
 function hitStruct(s, dmg, x, y, z, src) {
   if (s.state || dmg <= 0) return;
-  s.hp -= dmg; if (isPlayerSrc(src)) s.byPlayer = true;
+  if (isPlayerSrc(src)) s.byPlayer = true;
+  if (s.kind === 'bldg') {   // buildings have no hit points any more: they lose blocks (61v-voxels.js) and fall when their footing goes
+    if (dmg > 20) FX.smoke.emit(clamp(x, s.x0, s.x1), clamp(y, s.y0 + 1, s.top), clamp(z, s.z0, s.z1), rand(-1, 1), rand(0.5, 2), rand(-1, 1), rand(2.5, 4), rand(2, 3.5), COL.smoke, 0.5, -0.2, 0.5, 1.4, 4);
+    return;
+  }
+  s.hp -= dmg;
   const px = clamp(x, s.x0, s.x1), pz = clamp(z, s.z0, s.z1), py = clamp(y, s.y0 + 1, s.top - 0.5);
   if (dmg > 20) {
     for (let k = 0; k < Math.min(30, dmg * 0.3); k++) FX.debris.emit(px, py, pz, rand(-6, 6), rand(-1, 7), rand(-6, 6), rand(1.2, 2.4), rand(0.05, 0.14), Math.random() < 0.5 ? COL.glass : COL.smoke, 1, 20, 0.2, 0, 3);
     FX.smoke.emit(px, py, pz, rand(-1, 1), rand(0.5, 2), rand(-1, 1), rand(2.5, 4), rand(2, 3.5), COL.smoke, 0.5, -0.2, 0.5, 1.4, 4);
-    structChunks(s, clamp(Math.round(dmg * 0.04), 1, 6), px, py, pz);   // lumps of wall break off where it was hit
+    if (!s.vox) structChunks(s, clamp(Math.round(dmg * 0.04), 1, 6), px, py, pz);   // lumps of wall break off where it was hit
   }
   if (s.hp <= 0) { collapseStruct(s, x, z); return; }
   if (s.hp < s.maxHp * 0.6 && s.smoking < 2) { s.smoking++; BOOM.plumes.push({ x: px, y: py - 1, z: pz, t: 0, life: 45, rate: 3.5, size: 1.6 + (s.top - s.y0) * 0.01, rise: 2.6 }); if (s.hp < s.maxHp * 0.35) addFire(px, pz, 1.4, 30); }
 }
 function collapseStruct(s, bx, bz, quiet) {
   s.state = 1; s.t = 0; s.hit = false; NET.wdDirty = true;
+  if (s.vox) voxDissolve(s);   // a voxel building: its blocks fall as debris
   const H = s.top - s.y0, cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2;
   s.dur = clamp(1.5 + H * 0.035, 1.6, 6.5);
   let dx = cx - bx, dz = cz - bz; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
@@ -123,7 +129,7 @@ function collapseStruct(s, bx, bz, quiet) {
   for (const m of s.hide) if (m) m.visible = false;
   STR.active.push(s);
   if (quiet) { s.t = s.dur * 0.995; if (s.station && s.kind === 'shop') s.station.wrecked = true; return; }   // it fell before we got here: skip straight to rubble
-  collapseChunks(s);   // chunks peel off the walls as it comes down (61b-rubble.js)
+  if (!s.vox) collapseChunks(s);   // chunks peel off the walls as it comes down (61b-rubble.js)
   if (!s.netRemote && !BOOM.quietNet) netFx(['c', STR.list.indexOf(s)]);
   const camD = Math.hypot(cx - camera.position.x, cz - camera.position.z);
   BOOM.sounds.push({ t: GT + camD / 340, v: clamp(1.1 - camD / 400, 0.1, 1), big: H > 20, far: camD, collapse: true });
@@ -149,7 +155,7 @@ function restoreStruct(s) {
   for (const m of s.hide) if (m) m.visible = true;
   for (const b of s.boxes) { if (b.h0 != null) b.h = b.h0; if (b.gone) { b.gone = false; W.boxGrid.insert(b, b.x0, b.z0, b.x1, b.z1); if (b.h > 2.5 && b.kind !== 'wall' && !W.tallBoxes.includes(b)) W.tallBoxes.push(b); } }
   if (s.rubbleM) { const rm = s.rubbleM; if (rm.parent) rm.parent.remove(rm); rm.geometry.dispose(); const i = STR.rubble.indexOf(rm); if (i >= 0) STR.rubble.splice(i, 1); s.rubbleM = null; }
-  s.state = 0; s.hp = s.maxHp; s.smoking = 0; s.byPlayer = false; s.netRemote = false; s.t = 0;
+  s.state = 0; s.hp = s.maxHp; s.smoking = 0; s.byPlayer = false; s.netRemote = false; s.t = 0; s.vox = null;   // rebuilt as it was, textures and all
   NET.wdDirty = true;
   return true;
 }

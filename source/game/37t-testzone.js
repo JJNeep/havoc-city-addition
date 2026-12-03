@@ -76,7 +76,9 @@ const PROF = {
   flat: H => () => H,
   bump: (H, len) => u => H * Math.pow(Math.sin(Math.PI * u / len), 2),
   table: (H, len, ramp) => u => u < ramp ? H * u / ramp : u > len - ramp ? H * (len - u) / ramp : H,
-  rumble: (A, lam) => u => A * (0.5 - 0.5 * Math.cos(TAU * u / lam))
+  rumble: (A, lam) => u => A * (0.5 - 0.5 * Math.cos(TAU * u / lam)),
+  kick: (H, len, p, back) => u => u <= len ? H * Math.pow(u / len, p || 1) : H * Math.max(0, 1 - (u - len) / back),   // launch curve, then a straight back slope (rideable the other way)
+  pipe: (H, flat, wall) => (u, v) => { const a = Math.abs(v) - flat / 2; return a <= 0 ? 0 : H * Math.pow(Math.min(1, a / wall), 1.7); }   // U-shaped channel across v
 };
 
 // ---------- the map ----------
@@ -86,77 +88,80 @@ function genTest(W, rng, addNode, addEdge) {
   W.testZone = true; W.liftOff = true; W.noTraffic = true; W.wallH = 400;
   W.groundCol = '#bdb29d'; W.miniBg = 'rgba(40,37,32,.92)'; W.miniFlat = '#5b5447';
   W.shapes = []; W.post = []; W.loopTracks = []; W.hoops = []; W.boosts = []; W.tz = { pois: [] };
-  const V = [[-640, -300, 300], [0, -300, 300], [640, -300, 300]], H = [[-300, -640, 640], [300, -640, 640]];
+  // a compact proving ground: about 1.1 km by 0.8 km
+  const V = [[-470, -250, 250], [0, -250, 250], [470, -250, 250]], H = [[-250, -470, 470], [250, -470, 470]];
   const node = roadsFromLines(addNode, addEdge, V, H);
-  W.bounds = { x0: -760, x1: 760, z0: -560, z1: 560 };
-  W.spawnEdges = [[node(0, -300), node(0, 300)]];
+  W.bounds = { x0: -540, x1: 540, z0: -400, z1: 400 };
+  W.spawnEdges = [[node(0, -250), node(0, 250)]];
   // ground: asphalt test pads, a dirt field, painted strips; salt flat everywhere else
-  W.flats.push({ x0: -634, x1: -6, z0: -294, z1: 294, type: 'tzpad', tex: 'lot' });
-  W.flats.push({ x0: 6, x1: 634, z0: -294, z1: -6, type: 'tzpad', tex: 'lot' });
-  W.flats.push({ x0: 6, x1: 634, z0: 6, z1: 100, type: 'tzpad', tex: 'lot' });
-  W.flats.push({ x0: 6, x1: 634, z0: 100, z1: 294, type: 'tzpad', tex: 'dirt' });
-  W.flats.push({ x0: -705, x1: 705, z0: -446, z1: -394, type: 'tzpad', tex: 'lot' });   // drag strip
-  W.flats.push({ x0: -735, x1: 735, z0: 408, z1: 452, type: 'tzpad', tex: 'lot' });     // mega ramp run
+  W.flats.push({ x0: -464, x1: -6, z0: -244, z1: 244, type: 'tzpad', tex: 'lot' });
+  W.flats.push({ x0: 6, x1: 464, z0: -244, z1: -6, type: 'tzpad', tex: 'lot' });
+  W.flats.push({ x0: 6, x1: 464, z0: 6, z1: 90, type: 'tzpad', tex: 'lot' });
+  W.flats.push({ x0: 6, x1: 464, z0: 90, z1: 244, type: 'tzpad', tex: 'dirt' });
+  W.flats.push({ x0: -530, x1: 530, z0: -362, z1: -318, type: 'tzpad', tex: 'lot' });   // drag strip
+  W.flats.push({ x0: -535, x1: 535, z0: 318, z1: 362, type: 'tzpad', tex: 'lot' });     // mega ramp run
   const S = (x, z, dx, dz, len, w, prof, o) => shapeLocal(W, Object.assign({ x, z, dx, dz, len, w, prof }, o || {}));
   const poi = (x, z, ch, col, title, text) => W.tz.pois.push({ x, z, ch, col, title, text });
   const boost = (x, z, dx, dz) => W.boosts.push({ x, z, dx, dz, len: 9, w: 7 });
   const hoop = (x, y, z, dx, dz, r) => W.hoops.push({ x, y, z, dx, dz, r: r || 5 });
+  // a kicker you can use from either side: the launch curve, then a straight back slope down to the ground
+  const kicker = (x, z, dx, dz, H2, len, w, p) => { const back = Math.max(4, H2 * 1.3); S(x, z, dx, dz, len + back, w, PROF.kick(H2, len, p, back), { kind: 'kicker', step: 0.6 }); return { lipX: x + dx * len, lipZ: z + dz * len, back }; };
 
   // ---- north: the drag strip, a quarter mile with a speed trap, and a grandstand ----
-  W.tz.drag = { x0: -650, x1: -248, z0: -440, z1: -400 };
-  W.marks.push([-650, -440, -646, -400, 0.012], [-250, -440, -246, -400, 0.012]);
-  for (let x = -640; x < 700; x += 12) W.marks.push([x, -420.3, x + 6, -419.7, 0.012]);
-  tzStand(W, -560, -170, -474, -452);
-  tzTree(W, -658, -420);
-  poi(-450, -420, 'D', '#7fe3ff', 'Drag strip', 'A quarter mile from a standing start. Cross the start line and floor it: the clock and the speed trap at the quarter-mile line tell you how you did. Plenty of room to brake after.');
+  W.tz.drag = { x0: -480, x1: -78, z0: -360, z1: -320 };
+  W.marks.push([-480, -360, -476, -320, 0.012], [-80, -360, -76, -320, 0.012]);
+  for (let x = -470; x < 525; x += 12) W.marks.push([x, -340.3, x + 6, -339.7, 0.012]);
+  tzStand(W, -420, -90, -396, -374);
+  tzTree(W, -488, -340);
+  poi(-280, -340, 'D', '#7fe3ff', 'Drag strip', 'A quarter mile from a standing start. Cross the start line and floor it: the clock and the speed trap at the quarter-mile line tell you how you did. Plenty of room to brake after.');
 
   // ---- south: the mega ramp ----
-  const MZ = 430;
-  S(-705, MZ, 1, 0, 235, 14, PROF.up(30, 235), { kind: 'mega', step: 5 });
-  S(-470, MZ, 1, 0, 30, 14, PROF.flat(30), { kind: 'mega', step: 5 });
-  S(-440, MZ, 1, 0, 76, 14, PROF.down(30, 76), { kind: 'mega', step: 2 });
-  S(-300, MZ, 1, 0, 24, 12, PROF.up(6, 24, 1.7), { kind: 'kicker', step: 0.8 });
-  W.waters = W.waters || []; W.waters.push({ x0: -270, x1: -196, z0: 414, z1: 446 });
-  S(-192, MZ, 1, 0, 150, 18, PROF.down(10, 150), { kind: 'land', step: 2.5 });
-  boost(-690, MZ, 1, 0); boost(-352, MZ, 1, 0);
-  hoop(-236, 16, MZ, 1, 0, 7);
-  poi(-450, MZ, 'M', '#ff6b4a', 'Mega ramp', 'Climb to the 30 m deck, drop in, hit the kicker and clear the water to the landing ramp. Fly through the hoop for a bonus. Fall off the sides and it is a long way down.');
+  const MZ = 340;
+  S(-530, MZ, 1, 0, 200, 14, PROF.up(30, 200), { kind: 'mega', step: 5 });
+  S(-330, MZ, 1, 0, 30, 14, PROF.flat(30), { kind: 'mega', step: 5 });
+  S(-300, MZ, 1, 0, 76, 14, PROF.down(30, 76), { kind: 'mega', step: 2 });
+  const mk = kicker(-160, MZ, 1, 0, 6, 24, 12, 1.7);
+  W.waters = W.waters || []; W.waters.push({ x0: mk.lipX + mk.back + 1, x1: mk.lipX + 80, z0: MZ - 16, z1: MZ + 16 });
+  S(mk.lipX + 84, MZ, 1, 0, 150, 18, PROF.down(10, 150), { kind: 'land', step: 2.5 });
+  boost(-515, MZ, 1, 0); boost(-212, MZ, 1, 0);
+  hoop(mk.lipX + 42, 16, MZ, 1, 0, 7);
+  poi(-280, MZ, 'M', '#ff6b4a', 'Mega ramp', 'Climb to the 30 m deck, drop in, hit the kicker and clear the water to the landing ramp. Fly through the hoop for a bonus. Fall off the sides and it is a long way down.');
 
-  // ---- west: loop-the-loops, the ramp park, the quarter pipe ----
-  tzLoop(W, -400, -240, 1, 0, 10, 10);
-  tzLoop(W, -430, -150, 1, 0, 7, 8);
-  boost(-470, -240, 1, 0); boost(-490, -150, 1, 0);
-  poi(-400, -195, 'L', '#ffd24a', 'Loop-the-loops', 'Two loops: a 20 m giant and a 14 m tight one. Hit them flat out (the boost pads help); too slow and you drop off the top.');
-  // kicker row
-  S(-560, -60, 1, 0, 8, 8, PROF.up(1.6, 8, 1.4), { kind: 'kicker', step: 0.7 });
-  S(-430, -60, 1, 0, 12, 9, PROF.up(3, 12, 1.8), { kind: 'kicker', step: 0.7 });
-  S(-392, -60, 1, 0, 22, 10, PROF.down(2.6, 22), { kind: 'land', step: 1.5 });
-  S(-300, -60, 1, 0, 16, 10, PROF.up(5, 16, 2), { kind: 'kicker', step: 0.7 });
-  S(-252, -60, 1, 0, 26, 12, PROF.down(3.5, 26), { kind: 'land', step: 1.5 });
-  hoop(-268, 11, -60, 1, 0, 5.5);
+  // ---- west: loop-the-loops, the ramp park, the sky ramp ----
+  tzLoop(W, -330, -210, 1, 0, 10, 10);
+  tzLoop(W, -360, -140, 1, 0, 7, 8);
+  boost(-400, -210, 1, 0); boost(-420, -140, 1, 0);
+  poi(-330, -175, 'L', '#ffd24a', 'Loop-the-loops', 'Two loops: a 20 m giant and a 14 m tight one. Hit them flat out (the boost pads help); too slow and you drop off the top.');
+  // kicker row: every kicker has a back slope and every landing a cliff edge, so the whole row works in both directions
+  kicker(-450, -70, 1, 0, 1.6, 8, 8, 1.4);
+  const k2 = kicker(-380, -70, 1, 0, 3, 12, 9, 1.8);
+  S(k2.lipX + 26, -70, 1, 0, 22, 10, PROF.down(2.6, 22), { kind: 'land', step: 1.5 });
+  const k3 = kicker(-290, -70, 1, 0, 5, 16, 10, 2);
+  S(k3.lipX + 32, -70, 1, 0, 26, 12, PROF.down(3.5, 26), { kind: 'land', step: 1.5 });
+  hoop(k3.lipX + 16, 11, -70, 1, 0, 5.5);
   // table-tops
-  S(-600, 20, 1, 0, 60, 12, PROF.table(4.5, 60, 15), { kind: 'table', step: 1.5 });
-  S(-480, 20, 1, 0, 48, 12, PROF.table(3, 48, 12), { kind: 'table', step: 1.5 });
+  S(-450, 10, 1, 0, 60, 12, PROF.table(4.5, 60, 15), { kind: 'table', step: 1.5 });
+  S(-360, 10, 1, 0, 48, 12, PROF.table(3, 48, 12), { kind: 'table', step: 1.5 });
   // gap jump over water
-  S(-610, 110, 1, 0, 14, 10, PROF.up(4.5, 14, 1.6), { kind: 'kicker', step: 0.7 });
-  W.waters.push({ x0: -594, x1: -522, z0: 100, z1: 120 });
-  S(-520, 110, 1, 0, 26, 12, PROF.down(4.2, 26), { kind: 'land', step: 1.5 });
-  hoop(-557, 13, 110, 1, 0, 5.5);
-  boost(-640 + 6, 110, 1, 0);
-  // quarter pipe at the west end of a long run: drive at it flat out and you go straight up
-  S(-420, 200, -1, 0, 22, 16, PROF.up(7, 22, 2.2), { kind: 'kicker', step: 0.5 });
-  S(-472, 200, -1, 0, 270, 26, PROF.down(12, 270), { kind: 'land', step: 3 });
-  boost(-300, 200, -1, 0);
-  W.tz.sky = { x0: -420, x1: -250, z0: 188, z1: 212 };
+  const gk = kicker(-460, 90, 1, 0, 4.5, 14, 10, 1.6);
+  W.waters.push({ x0: gk.lipX + gk.back + 0.5, x1: gk.lipX + 74, z0: 80, z1: 100 });
+  S(gk.lipX + 76, 90, 1, 0, 26, 12, PROF.down(4.2, 26), { kind: 'land', step: 1.5 });
+  hoop(gk.lipX + 39, 13, 90, 1, 0, 5.5);
+  boost(-484, 90, 1, 0);
+  // the sky ramp: a steep launcher at the west end of a long run, and a long landing hill
+  const sk = kicker(-150, 175, -1, 0, 7, 22, 16, 2.2);
+  S(sk.lipX - 30, 175, -1, 0, 270, 26, PROF.down(12, 270), { kind: 'land', step: 3 });
+  boost(-40, 175, -1, 0);
+  W.tz.sky = { x0: -150, x1: 20, z0: 163, z1: 187 };
   // a tall catch net at the far end, for anyone who launches off the sky ramp too fast
-  { const z0 = 140, z1 = 260, x = -756, H2 = 30;
+  { const z0 = 115, z1 = 235, x = -512, H2 = 30;
     W.custom.push(L => { for (let z = z0; z <= z1; z += 20) { const g = new THREE.BoxGeometry(0.6, H2 + 1, 0.6); colorize(g, C('#c6372b')); g.translate(x, (H2 + 1) / 2, z); L.roof.push(g); } });
     W.post.push(root => { const g = new THREE.PlaneGeometry(z1 - z0, H2), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (z1 - z0) / 2, uv.getY(i) * H2 / 2); g.rotateY(Math.PI / 2); g.translate(x, H2 / 2, (z0 + z1) / 2);
       root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: TEX.fence, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.4 }))); }); }
-  poi(-420, 30, 'R', '#e8b21c', 'Ramp park', 'Kickers from small to big, two table-tops, a gap jump over water and hoops to fly through.');
-  poi(-430, 200, 'Q', '#c38aff', 'Sky ramp', 'A steep launcher with a long landing hill behind it: the most air time in the Testing Zone. Best between about 170 and 220 km/h. Too slow and you slam into the front of the hill; too fast and you sail past it into the net.');
+  poi(-380, 20, 'R', '#e8b21c', 'Ramp park', 'Kickers from small to big, two table-tops, a gap jump over water and hoops to fly through. Every kicker has a back slope, so you can take the whole row in either direction.');
+  poi(-260, 175, 'Q', '#c38aff', 'Sky ramp', 'A steep launcher with a long landing hill behind it: the most air time in the Testing Zone. Best between about 170 and 220 km/h. Too slow and you slam into the front of the hill; too fast and you sail past it into the net.');
 
-  // ---- the hub: control tower, garage, the Roadster on its podium ----
+  // ---- the hub: control tower, garage, the Roadster and the Volt RR on their podiums ----
   W.bldgs.push({ x0: -70, z0: -70, x1: -54, z1: -54, y: 0, h: 22, col: '#cfd3d8', tex: 'glass' }); W.addBox(-70, -70, -54, -54, 22, 'b');
   W.details.push([18, 3.2, 18, -62, 23.6, -62, '#2a3e52'], [19, 0.5, 19, -62, 25.45, -62, '#d8dcdf']);
   W.bldgs.push({ x0: -120, z0: 30, x1: -60, z1: 62, y: 0, h: 8, col: '#e7e3da', tex: 'house' }); W.addBox(-120, 30, -60, 62, 8, 'b');
@@ -166,39 +171,99 @@ function genTest(W, rng, addNode, addEdge) {
   W.tz.giver = [-30, 22];
   poi(-31.5, -4, 'T', '#ff4f63', 'Tesla Roadster', 'On display, and locked: pass the Show Off trial in a car (the marker south of it) to unlock it.');
   W.parked.push({ x: -22, z: 30, h: Math.PI, cfg: { body: 'viper' } });   // a regular car for the car trial, in case you came on a bike
-  // ...and its two-wheeled sibling on a second podium, with bikes to borrow for its own trial
   shapePolar(W, { cx: -31.5, cz: -34, r0: 0, r1: 3.6, a0: -Math.PI, a1: Math.PI, kind: 'podium', ni: 32, nj: 2, prof: () => 0.45, col: (i, j) => tzc(j > 0.6 ? '#1f8fd6' : '#ecebe8') });
   W.parked.push({ x: -31.5, z: -34, h: Math.PI * 0.7, showroom: true, cfg: { body: 'voltbike', paint: '#eef1f4', finish: 'metallic', plate: 'VOLT RR' } });
   W.parked.push({ x: -22, z: -58, h: 0, cfg: { body: 'bike' } }, { x: -19, z: -58, h: 0, cfg: { body: 'mudslinger' } });
   poi(-31.5, -34, 'V', '#36c5ff', 'Volt RR', 'An electric superbike with the Roadster\'s thruster pack. On display, and locked: pass Show Off on Two Wheels on a motorbike (the marker south of it) to unlock it.');
+  // giant bowling: a lane from the road and ten 2.4 m pins; knock them all down for a strike
+  { const lz = -120, x0 = -10, hx = -98;
+    W.marks.push([hx - 8, lz - 5.2, x0, lz - 4.9, 0.012], [hx - 8, lz + 4.9, x0, lz + 5.2, 0.012]);   // gutter lines
+    for (let k = 0; k < 7; k++) W.marks.push([hx + 34 + k * 0.01, lz - 2.2 + k * 0.7, hx + 34.8, lz - 2 + k * 0.7, 0.012]);   // aiming arrows
+    W.tz.pins = []; for (let row = 0; row < 4; row++) for (let j = 0; j <= row; j++) { const p = { type: 'pin', x: hx - row * 1.7, z: lz + (j - row / 2) * 1.5, ry: 0, tzPin: true }; p.x0 = p.x; p.z0 = p.z; W.props.push(p); W.tz.pins.push(p); }
+    W.tz.bowl = { x0: hx - 10, x1: hx + 6, z0: lz - 6, z1: lz + 6, lz };
+    poi(hx + 20, lz, 'P', '#ffffff', 'Giant bowling', 'Ten giant pins at the end of a lane. Line up, floor it and knock them all down for a strike. They set themselves back up once you drive away.'); }
+  // car jump: a kicker, five parked cars, a landing ramp; best taken from the east with the boost pad
+  { const z = 115, k = kicker(-20, z, -1, 0, 3.2, 12, 9, 1.6);
+    const rp2 = a => a[(rng() * a.length) | 0]; W.tz.cj = { lipX: k.lipX, z };
+    for (let c = 0; c < 5; c++) W.parked.push({ x: k.lipX - 6 - c * 5.5, z, h: 0, cfg: { body: rp2(['viper', 'brute', 'bubble', 'ranger', 'comet']), paint: rp2(TRAFFIC_COLORS) }, tzJump: true });
+    S(k.lipX - 34, z, -1, 0, 26, 12, PROF.down(3.2, 26), { kind: 'land', step: 1.5 });
+    boost(30, z, -1, 0);
+    poi(-50, z, 'J', '#ff9d2e', 'Car jump', 'Hit the boost pad heading west, take the kicker at about 120 km/h and clear the row of five parked cars to the landing ramp.'); }
 
-  // ---- east: skid pad, slalom, precision stop, speed bumps, moguls, banked bowl ----
-  W.tz.skid = { x: 200, z: -160, r: 52 };
-  W.custom.push(L => { for (const r of [18, 34, 50]) { const g = new THREE.RingGeometry(r - 0.25, r + 0.25, 96); g.rotateX(-Math.PI / 2); g.translate(200, 0.012, -160); colorize(g, C('#f1efe9')); L.roof.push(g); } });
-  poi(200, -160, 'S', '#47d18c', 'Skid pad', 'Throw it sideways: drifts score style points anywhere, and this is the place to practise.');
-  for (let k = 0; k < 17; k++) W.props.push({ type: 'cone', x: 70 + k * 25, z: -40 + (k % 2 ? 4.5 : -4.5), ry: 0 });
-  W.tz.stop = { x0: 540, x1: 560, z0: -50, z1: -30 };
-  W.marks.push([540, -50, 560, -49.6, 0.012], [540, -30.4, 560, -30, 0.012], [540, -50, 540.4, -30, 0.012], [559.6, -50, 560, -30, 0.012]);
-  poi(300, -40, 'C', '#ffb21e', 'Slalom and stop box', 'Weave the cones, then stop dead inside the painted box at the end after a fast run for a precision-stop bonus.');
+  // ---- east: long jump, skid pad, half-pipe, slalom into a crash wall, speed bumps, moguls, banked bowl ----
+  { const lj = kicker(30, -225, 1, 0, 3.5, 14, 10, 1.6);
+    W.tz.long = { lipX: lj.lipX, z: -225 };
+    for (let d = 10; d <= 160; d += 10) W.marks.push([lj.lipX + d - 0.25, -233, lj.lipX + d + 0.25, -217, 0.012]);
+    W.marks.push([lj.lipX, -233.5, lj.lipX + 160, -233, 0.012], [lj.lipX, -217, lj.lipX + 160, -216.5, 0.012]);
+    poi(lj.lipX + 40, -225, 'W', '#6be3a5', 'Long jump', 'A kicker and a long flat run marked every 10 m. Launch, and the distance from the lip to where you land is measured.'); }
+  W.tz.skid = { x: 150, z: -150, r: 50 };
+  W.custom.push(L => { for (const r of [16, 32, 48]) { const g = new THREE.RingGeometry(r - 0.25, r + 0.25, 96); g.rotateX(-Math.PI / 2); g.translate(150, 0.012, -150); colorize(g, C('#f1efe9')); L.roof.push(g); } });
+  poi(150, -150, 'S', '#47d18c', 'Skid pad', 'Throw it sideways: drifts score style points anywhere, and this is the place to practise.');
+  // half-pipe: a U-shaped channel; ride up one wall, come back down and up the other
+  S(250, -150, 1, 0, 90, 28, PROF.pipe(6.5, 6, 8), { kind: 'pipe', step: 3, nv: 28, col: (u, v, h) => tzc(h > 6.2 ? '#d23a2e' : h > 0.05 ? ((u / 6 | 0) % 2 ? '#9a9da2' : '#8f9297') : '#6e7075') });
+  poi(295, -150, 'U', '#b48cff', 'Half-pipe', 'A 90 m U-shaped channel with 6.5 m walls. Carve up one side, drop back in, and pump across to the other.');
+  for (let k = 0; k < 13; k++) W.props.push({ type: 'cone', x: 60 + k * 25, z: -40 + (k % 2 ? 4.5 : -4.5), ry: 0 });
+  W.tz.stop = { x0: 380, x1: 400, z0: -50, z1: -30 };
+  W.marks.push([380, -50, 400, -49.6, 0.012], [380, -30.4, 400, -30, 0.012], [380, -50, 380.4, -30, 0.012], [399.6, -50, 400, -30, 0.012]);
+  // a brick wall built from blocks at the end of the lane: stop in the box, or smash through it
+  W.bldgs.push({ x0: 438, z0: -49, x1: 440, z1: -31, y: 0, h: 4.5, col: '#b4573f', tex: 'brick', plain: true, vs: 0.75, crashWall: true }); W.addBox(438, -49, 440, -31, 4.5, 'b');
+  poi(250, -40, 'C', '#ffb21e', 'Slalom, stop box and crash wall', 'Weave the cones and stop dead in the painted box after a fast run. Overshoot and you plough into a brick wall made of blocks; it builds itself again once you leave.');
   // speed bumps that get taller, then a washboard
-  for (let k = 0; k < 13; k++) S(100 + k * 30, 54, 1, 0, 2.4 + k * 0.15, 10, PROF.bump(0.12 + k * 0.03, 2.4 + k * 0.15), { kind: 'bump', step: 0.25, nv: 8 });
-  S(520, 54, 1, 0, 90, 10, PROF.rumble(0.07, 1.5), { kind: 'rumble', step: 0.25, col: (u, v, h) => tzc(h > 0.035 ? '#f1efe9' : '#d23a2e') });
-  poi(300, 54, 'B', '#f1c21b', 'Speed bumps', 'Thirteen bumps, each taller than the last, then a washboard. Take them slowly, or flat out and see what happens.');
+  for (let k = 0; k < 13; k++) S(30 + k * 22, 54, 1, 0, 2.4 + k * 0.15, 10, PROF.bump(0.12 + k * 0.03, 2.4 + k * 0.15), { kind: 'bump', step: 0.25, nv: 8 });
+  S(330, 54, 1, 0, 90, 10, PROF.rumble(0.07, 1.5), { kind: 'rumble', step: 0.25, col: (u, v, h) => tzc(h > 0.035 ? '#f1efe9' : '#d23a2e') });
+  poi(200, 54, 'B', '#f1c21b', 'Speed bumps', 'Thirteen bumps, each taller than the last, then a washboard. Take them slowly, or flat out and see what happens.');
   // moguls on the dirt
-  { const x0 = 60, len = 270, w = 160, A = 1.9, lam = 22;
-    S(x0, 200, 1, 0, len, w, (u, v) => { const e = Math.min(1, u / 14, (len - u) / 14, (w / 2 - Math.abs(v)) / 14); return Math.max(0, e) * A * (0.5 + 0.5 * Math.sin(TAU * u / lam) * Math.sin(TAU * v / lam + 0.7)); }, { kind: 'mogul', step: 2.2, nv: 72 }); }
-  poi(195, 200, 'O', '#9b7a55', 'Moguls', 'A dirt field of rolling bumps. Keep it straight, or catch air off the crests.');
+  { const x0 = 40, len = 220, w = 100, A = 1.9, lam = 22;
+    S(x0, 190, 1, 0, len, w, (u, v) => { const e = Math.min(1, u / 14, (len - u) / 14, (w / 2 - Math.abs(v)) / 14); return Math.max(0, e) * A * (0.5 + 0.5 * Math.sin(TAU * u / lam) * Math.sin(TAU * v / lam + 0.7)); }, { kind: 'mogul', step: 2.2, nv: 46 }); }
+  poi(150, 190, 'O', '#9b7a55', 'Moguls', 'A dirt field of rolling bumps. Keep it straight, or catch air off the crests.');
   // banked bowl: drive in from the north lane, round the east side, out along the south lane
-  shapePolar(W, { cx: 520, cz: 196, r0: 38, r1: 88, a0: -Math.PI / 2, a1: Math.PI / 2, kind: 'bank', ni: 64, nj: 16,
-    prof: (r, a) => { const t = (r - 38) / 50, f = Math.min(1, (a + Math.PI / 2) / 0.8, (Math.PI / 2 - a) / 0.8); return 16 * Math.pow(t, 1.7) * (f * f * (3 - 2 * f)); } });
-  { const N = 40, r = 89.5, top = 16 + 1.6;
-    for (let k = 0; k < N; k++) { const a = -Math.PI / 2 + (k + 0.5) / N * Math.PI, x = 520 + Math.cos(a) * r, z = 196 + Math.sin(a) * r; W.addBox(x - 3.6, z - 3.6, x + 3.6, z + 3.6, top, 'wall'); }
-    W.custom.push(L => { for (let k = 0; k < N; k++) { const a0 = -Math.PI / 2 + k / N * Math.PI, a1 = a0 + Math.PI / N, am = (a0 + a1) / 2, len = 2 * r * Math.sin(Math.PI / N / 2) + 0.2, g = new THREE.BoxGeometry(len, 1.3, 0.5); colorize(g, C(k % 2 ? '#d23a2e' : '#f1efe9')); g.rotateY(-am + Math.PI / 2); g.translate(520 + Math.cos(am) * r, 16.65 * Math.min(1, (am + Math.PI / 2) / 0.8, (Math.PI / 2 - am) / 0.8) ** 0.5, 196 + Math.sin(am) * r); L.roof.push(g); } }); }
-  poi(560, 200, 'K', '#7d8189', 'Banked bowl', 'A half circle banked up to 16 m at the rim. The banking helps you turn: the faster you go, the higher up the wall you can hold your line.');
+  { const BX = 372, BZ = 168, R0 = 30, R1 = 72, BH = 14;
+    shapePolar(W, { cx: BX, cz: BZ, r0: R0, r1: R1, a0: -Math.PI / 2, a1: Math.PI / 2, kind: 'bank', ni: 64, nj: 16,
+      prof: (r, a) => { const t = (r - R0) / (R1 - R0), f = Math.min(1, (a + Math.PI / 2) / 0.8, (Math.PI / 2 - a) / 0.8); return BH * Math.pow(t, 1.7) * (f * f * (3 - 2 * f)); } });
+    const N = 36, r = R1 + 1.5, top = BH + 1.6;
+    for (let k = 0; k < N; k++) { const a = -Math.PI / 2 + (k + 0.5) / N * Math.PI, x = BX + Math.cos(a) * r, z = BZ + Math.sin(a) * r; W.addBox(x - 3.2, z - 3.2, x + 3.2, z + 3.2, top, 'wall'); }
+    W.custom.push(L => { for (let k = 0; k < N; k++) { const a0 = -Math.PI / 2 + k / N * Math.PI, a1 = a0 + Math.PI / N, am = (a0 + a1) / 2, len = 2 * r * Math.sin(Math.PI / N / 2) + 0.2, g = new THREE.BoxGeometry(len, 1.3, 0.5); colorize(g, C(k % 2 ? '#d23a2e' : '#f1efe9')); g.rotateY(-am + Math.PI / 2); g.translate(BX + Math.cos(am) * r, top - 0.65, BZ + Math.sin(am) * r); L.roof.push(g); } });
+    poi(BX + 40, BZ, 'K', '#7d8189', 'Banked bowl', 'A half circle banked up to 14 m at the rim. The banking helps you turn: the faster you go, the higher up the wall you can hold your line.'); }
 
   // hub-side marker for the mission is added by missionsLoad from W.tz.giver
-  for (const t of [[-150, -270], [-200, 270], [300, -270], [620, 270], [-620, 270]]) addTree(W, 'palm', t[0], t[1], 1.1);
+  for (const t of [[-485, -285], [485, -285], [-485, 285], [485, 285], [-250, 290], [250, 290]]) addTree(W, 'palm', t[0], t[1], 1.1);
   W.custom.push(L => { for (const h of W.hoops) L.roof.push(tzHoopGeo(h)); for (const b of W.boosts) L.neon.push(tzBoostGeo(b)); });
+}
+
+// giant bowling: count the pins down once they've all stopped moving, then stand them back up when you drive away
+function tzBowling() {
+  const pins = W.tz.pins; if (!pins || !pins.length) return;
+  const P = PF(), B = W.tz.bowl, down = pins.filter(p => p.st !== 0).length, moving = pins.some(p => PROPS.active.includes(p));
+  if (down && !moving && !TZ.bowlScored) {
+    TZ.bowlScored = true;
+    if (down === pins.length) { mbanner('STRIKE!', 'All ten pins', 'passed', 2.8); addStyle('STRIKE', 2500); SFX.passed(); }
+    else { stylePop(`${down} PIN${down > 1 ? 'S' : ''}`); addStyle(`${down} PINS`, down * 150); }
+  }
+  const far = !P || Math.hypot(P.x - (B.x0 + B.x1) / 2, P.z - B.lz) > 45;
+  if (down && TZ.bowlScored && far && !moving) {   // set them up again
+    const rec = W.inst.props.pin;
+    for (const p of pins) { p.st = 0; p.hidden = false; p.x = p.x0; p.z = p.z0; p.y = heightAt(p.x, p.z); p.vx = p.vy = p.vz = 0; p.rest = 0; if (rec) rec.mesh.setMatrixAt(p.idx, propMatrix(p)); }
+    if (rec) rec.mesh.instanceMatrix.needsUpdate = true;
+    TZ.bowlScored = false;
+  }
+}
+// the brick crash wall at the end of the slalom lane: built from blocks, scores a smash, rebuilds itself once you leave
+function tzCrashWall() {
+  if (TZ.wall === undefined) { TZ.wall = STR.list.find(s => s.bldgs.length && s.bldgs[0].crashWall) || null; if (TZ.wall) { voxelize(TZ.wall); TZ.wallLeft = TZ.wall.vox && TZ.wall.vox.left; } }
+  const s = TZ.wall; if (!s) return;
+  const P = PF(), v = G.player;
+  if (s.vox && s.vox.left < TZ.wallLeft) {   // blocks came out: if you're driving, that was you
+    if (v && !G.onFoot && Math.hypot(v.x - (s.x0 + s.x1) / 2, v.z - (s.z0 + s.z1) / 2) < 14 && GT > (TZ.wallSmashT || 0)) {
+      TZ.wallSmashT = GT + 4; const kmh = Math.round(Math.hypot(v.vx, v.vz) * 3.6 / 0.75);
+      stylePop('WALL SMASH'); addStyle('WALL SMASH', 600 + (s.vox.total - s.vox.left) * 12);
+    }
+    TZ.wallLeft = s.vox.left; TZ.wallDirty = true;
+  }
+  if ((TZ.wallDirty || s.state) && P && Math.hypot(P.x - (s.x0 + s.x1) / 2, P.z - (s.z0 + s.z1) / 2) > 70 && !STR.active.includes(s)) {   // rebuild it out of sight
+    if (s.vox) voxDissolve(s, true);
+    if (s.state) restoreStruct(s); else s.vox = null;
+    voxelize(s); TZ.wallLeft = s.vox && s.vox.left; TZ.wallDirty = false;
+  }
 }
 
 // grandstand: stepped seats facing the strip, with a roof
@@ -291,6 +356,7 @@ function tzBoostGeo(b) {
 // ---------- runtime ----------
 const TZ = { tree: [], boostT: 0, hoopPrev: [], dragOn: false, dragT0: 0, prevX: null, fastT: -9, stopped: false, bestQ: 0 };
 // style points: every trick scores, tricks chained within a few seconds of each other build a multiplier, crashing ends the chain
+const TZ_RESET = () => { TZ.wall = undefined; TZ.bowlScored = false; TZ.wallDirty = false; };
 const STY = { pts: 0, chain: 0, mult: 1, lastT: -9, drift: 0, driftT: -9, runAir: 0, bestAir: 0, hud: null };
 function styleOn() { return !!(W && W.testZone) && APP.mode === 'game'; }
 function addStyle(name, pts) {
@@ -310,10 +376,26 @@ function stylePop(text, bad) {
 // called on every landing of the player's vehicle
 function styleLand(v) {
   if (!styleOn() || v !== G.player) return;
+  tzJumpScore(v);
   const a = v.airT; STY.runAir = Math.max(STY.runAir, a); STY.bestAir = Math.max(STY.bestAir, a);
   if (a < 0.6) return;
   const dist = Math.hypot(v.x - v.airX, v.z - v.airZ);
   addStyle(`${a >= 3 ? 'MEGA AIR' : a >= 2 ? 'HUGE AIR' : 'BIG AIR'} ${a.toFixed(1)} s`, a * 450 + dist * 4);
+}
+// jumps measured from a particular kicker: the long jump (how far past the lip you landed) and the car jump (did you clear the cars)
+function tzJumpScore(v) {
+  if (!W || !W.tz || v !== G.player || v.jetUsed) return;
+  const LJ = W.tz.long;
+  if (LJ && Math.abs(v.airZ - LJ.z) < 6 && v.airX > LJ.lipX - 10 && v.airX < LJ.lipX + 4 && v.x > LJ.lipX + 3 && Math.abs(v.z - LJ.z) < 12) {
+    const d = v.x - LJ.lipX, best = !TZ.longBest || d > TZ.longBest; if (best) TZ.longBest = d;
+    const u = settings.units === 'mph';
+    mbanner('Long jump', `${u ? Math.round(d * 3.281) + ' ft' : d.toFixed(1) + ' m'}${best ? '  ·  best' : ''}`, 'passed', 3);
+    addStyle('LONG JUMP ' + Math.round(d) + ' m', d * 45);
+  }
+  const CJ = W.tz.cj;
+  if (CJ && Math.abs(v.airZ - CJ.z) < 6 && v.airX < CJ.lipX + 10 && v.airX > CJ.lipX - 4 && Math.abs(v.z - CJ.z) < 9) {
+    if (v.x < CJ.lipX - 34) { addStyle('CLEARED THE CARS', 1500); SFX.ding(); } else if (v.x < CJ.lipX - 10) stylePop('SHORT! Faster next time', true);
+  }
 }
 function updateTestZone(dt) {
   const hud = STY.hud || (STY.hud = $('#styleHud'));
@@ -321,6 +403,7 @@ function updateTestZone(dt) {
   if (hud && hud.hidden) hud.hidden = false;
   if (hud) { const low = !el('obj').hidden; if (hud.classList.contains('low') !== low) hud.classList.toggle('low', low); }   // sit below the mission panel, never on top of it
   const v = G.player, live = !!v && !G.down && !v.wrecked && !G.onFoot;
+  tzBowling(); tzCrashWall();
   if (live) {
     const sp = Math.hypot(v.vx, v.vz), fx = Math.sin(v.h), fz = Math.cos(v.h);
     // boost pads

@@ -550,6 +550,7 @@ window.addEventListener('keydown', e => {
       else if (e.code === 'KeyL') toggleLock();
       else if (e.code === 'KeyK') showHelp();
       else if (e.code === 'KeyV') fireHoming();
+      else if (e.code === 'KeyZ') clearAllDebris();
       else if (e.code === 'Space' && G.onFoot && canDeploy()) deployChute();
       else if (e.code === 'KeyF' || e.code === 'KeyE') toggleVehicle();
     }
@@ -629,7 +630,7 @@ function readInput(P) {
 function loadWorld(id) {
   if (W && W.group) { scene.remove(W.group); W.group.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
   for (const v of [...VEH.list]) v.remove();
-  G.player = null; heroHide(); clearPeds(); clearDebris(); clearRubble(); clearSkids();
+  G.player = null; heroHide(); clearPeds(); clearDebris(); clearRubble(); voxReset(); TZ_RESET(); clearSkids();
   for (const k of ['smoke', 'blood', 'debris', 'fire']) FX[k].clear();
   PROPS.active.length = 0; PROPS.emitters.length = 0; clearBoom();
   W = genWorld(id);
@@ -762,7 +763,7 @@ function gameUpdate(rdt) {
   for (let s = 0; s < sub; s++) { for (const v of VEH.list) { stepVehicle(v, h); collideStatic(v); } collideVehicles(); }
   netUpdate(dt); updatePlanes(dt);
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt);
-  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateWeapons(dt);
+  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateVox(); updateWeapons(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt);
@@ -866,6 +867,7 @@ const SET_SCHEMA = [
   { k: 'slowmo', label: 'Crash slow-mo', sub: 'Cinematic slow motion on big crashes and rollovers', type: 'seg', opts: [['on', 'On'], ['off', 'Off']] },
   { k: 'time', label: 'Time of day', sub: 'Changes: a full day and night every 20 minutes', type: 'seg', opts: [['cycle', 'Changes'], ['day', 'Day'], ['sunset', 'Sunset'], ['night', 'Night']] },
   { k: 'weather', label: 'Weather', sub: 'Changes: sun, cloud, rain, thunderstorms with lightning, fog, and sun showers with rainbows', type: 'seg', opts: [['cycle', 'Changes'], ['clear', 'Clear'], ['rain', 'Rain'], ['storm', 'Storm'], ['fog', 'Fog'], ['shower', 'Rainbow']] },
+  { k: 'debris', label: 'Debris limit', sub: 'How many loose blocks and chunks can lie around at once. 0 turns debris off; high numbers look great but cost frame rate. Z clears it all', type: 'range', min: 0, max: 5000, step: 100, unit: '' },
   { k: 'quality', label: 'Graphics', sub: 'Shadows, resolution, draw distance', type: 'seg', opts: [['low', 'Low'], ['medium', 'Medium'], ['high', 'High']] },
   { k: 'bloom', label: 'Glow', sub: 'Neon, headlights and explosions glow (Medium and High graphics)', type: 'seg', opts: [['on', 'On'], ['off', 'Off']] },
   { k: 'units', label: 'Speed units', type: 'seg', opts: [['kmh', 'km/h'], ['mph', 'mph']] },
@@ -879,8 +881,8 @@ function renderSettings() {
     if (s.type === 'range') {
       const w = document.createElement('div'); w.className = 'range';
       const i = document.createElement('input'); i.type = 'range'; i.id = 'set-' + s.k; i.min = s.min; i.max = s.max; i.step = s.step; i.value = settings[s.k]; i.setAttribute('aria-labelledby', 'lbl-' + s.k);
-      const o = document.createElement('output'); o.textContent = settings[s.k] + '%';
-      i.oninput = () => { settings[s.k] = +i.value; o.textContent = i.value + '%'; saveSettings(); onSettingChange(s.k); };
+      const u = s.unit != null ? s.unit : '%', o = document.createElement('output'); o.textContent = settings[s.k] + u;
+      i.oninput = () => { settings[s.k] = +i.value; o.textContent = i.value + u; saveSettings(); onSettingChange(s.k); };
       w.append(i, o); row.appendChild(w);
     } else {
       const w = document.createElement('div'); w.className = 'seg'; w.setAttribute('role', 'group'); w.setAttribute('aria-labelledby', 'lbl-' + s.k);
@@ -895,6 +897,7 @@ function onSettingChange(k) {
   if (k === 'volume') SFX.setVolume(settings.volume);
   if ((k === 'time' || k === 'weather') && APP.worldId) applyTime();
   if (k === 'quality') applyQuality();
+  if (k === 'debris') resizeRubble();
   if (k === 'police' && settings.police === 'off') resetWanted();
   if (k === 'guns' && settings.guns === 'off') selectWeapon(0);
   if (k === 'gore' && settings.gore === 'off') { DECALS.clear(); FX.blood.clear(); }

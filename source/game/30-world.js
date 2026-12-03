@@ -548,6 +548,10 @@ function propGeo(type) {
   } else if (type === 'bin') {
     const b = new THREE.CylinderGeometry(0.3, 0.26, 0.95, 10); b.translate(0, 0.475, 0); P.push(colorize(b, C('#2e5a3a')));
     const l = new THREE.CylinderGeometry(0.33, 0.33, 0.07, 10); l.translate(0, 0.98, 0); P.push(colorize(l, C('#22252a')));
+  } else if (type === 'pin') {   // a 2.4 m bowling pin, white with two red neck stripes
+    const pts = [[0, 0], [0.3, 0.02], [0.4, 0.35], [0.43, 0.75], [0.36, 1.15], [0.22, 1.5], [0.19, 1.72], [0.23, 1.98], [0.25, 2.12], [0.2, 2.3], [0.1, 2.38], [0, 2.4]].map(p => new THREE.Vector2(p[0], p[1]));
+    P.push(colorize(new THREE.LatheGeometry(pts, 14), C('#f4f1ea')));
+    for (const y of [1.56, 1.68]) { const r = new THREE.CylinderGeometry(0.215, 0.215, 0.07, 14, 1, true); r.translate(0, y, 0); P.push(colorize(r, C('#d2232a'))); }
   } else if (type === 'cone') {
     const c = new THREE.ConeGeometry(0.22, 0.72, 10); c.translate(0, 0.4, 0); P.push(colorize(c, C('#ff6a10')));
     const s = new THREE.CylinderGeometry(0.165, 0.18, 0.12, 10); s.translate(0, 0.36, 0); P.push(colorize(s, C('#f4f4f4')));
@@ -565,7 +569,7 @@ function propGeo(type) {
   }
   return mergeGeos(P);
 }
-const PROP_CFG = { lamp: { r: 0.25, mass: 1 }, hydrant: { r: 0.25 }, bin: { r: 0.35 }, cone: { r: 0.25 }, pump: { r: 0.5 }, umbrella: { r: 0.4 } };
+const PROP_CFG = { lamp: { r: 0.25, mass: 1 }, hydrant: { r: 0.25 }, bin: { r: 0.35 }, cone: { r: 0.25 }, pump: { r: 0.5 }, umbrella: { r: 0.4 }, pin: { r: 0.5 } };
 function buildWorldMeshes(W) {
   const root = new THREE.Group(), rng = mulberry32(W.id === 'neon' ? 5 : 6), hw = W.hw;
   const L = { road: [], mark: [], side: [], grass: [], dirt: [], lot: [], sand: [], office: [], house: [], brick: [], glass: [], shopf: [], bill: [], screen: [], far: [], stand: [], roof: [], neon: [], ramp: [], pool: [], water: [] };
@@ -744,7 +748,7 @@ function buildWorldMeshes(W) {
     W.inst.trees[type] = list.length;
   }
   // ---- instanced props ----
-  for (const type of ['lamp', 'hydrant', 'bin', 'cone', 'pump', 'umbrella']) {
+  for (const type of ['lamp', 'hydrant', 'bin', 'cone', 'pump', 'umbrella', 'pin']) {
     const list = W.props.filter(p => p.type === type); if (!list.length) continue;
     const m = new THREE.InstancedMesh(propGeo(type), type === 'umbrella' ? WMAT.prop.clone() : WMAT.prop, list.length); m.castShadow = true; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     const rec = { mesh: m, list };
@@ -818,6 +822,7 @@ function knockProp(p, v, sp) {
   const rec = W.inst.props[p.type];
   if (p.type === 'lamp') {
     const l = Math.hypot(v.vx, v.vz) || 1; const fx = v.vx / l, fz = v.vz / l;
+    if (sp > 12) wrapAround(v, p.x, p.z, 0.18, sp, 0.45);   // a lamp post snaps, but a fast car still wraps round it a bit first
     p.st = 1; p.ax = fz; p.az = -fx; p.ang = 0; p.av = 0.4 + sp * 0.05;
     rec.pool.setMatrixAt(p.idx, _zeroM); rec.pool.instanceMatrix.needsUpdate = true;
     v.vx *= 0.82; v.vz *= 0.82; SFX.clank(0.8);

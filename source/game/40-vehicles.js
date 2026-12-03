@@ -96,7 +96,8 @@ function stepVehicle(v, dt) {
   if (v.loop) { loopStep(v, dt); return; }
   if (v.zapT > 0) { v.zapT -= dt; v.input.throttle = 0; v.input.nitro = 0; v.input.jet = 0; }   // struck by lightning: the electrics are out
   const TB = BODIES[v.cfg.body];
-  v.jetOn = !!(TB && TB.thrusters) && !v.wrecked && !v.sunk && !!v.input.jet && v.air > 0.01 && !v.tumble && !v.flipped;
+  v.jetOn = !!(TB && TB.thrusters) && !v.wrecked && !!v.input.jet && v.air > 0.01 && !v.tumble && !v.flipped;
+  if (v.jetOn && v.sunk) { v.sunk = false; v.wetT = 0; v.vy = Math.max(v.vy || 0, 4); if (v === G.player) feed('Thrusters! Up and out of the water', 'green'); }   // the thrusters still fire under water: blast back out
   if (v.onGround && !v.jetOn) v.jetUsed = false;
   if (v.jetOn && v.onGround) { v.onGround = false; v.airT = 0; v.airX = v.x; v.airZ = v.z; v.flipAcc = 0; v.pitV = 0; v.rollV = 0; v.vy = Math.max(v.vy || 0, 3); v.y += 0.05; }
   if (v.jetOn) { v.jetUsed = true; v.jetEndT = GT; }
@@ -147,7 +148,7 @@ function stepVehicle(v, dt) {
     if (v.jetOn) {   // SpaceX thruster pack: cold-gas jets lift you, W / S thrust forward and back, A / D turn
       v.vy += (34 + (v.vy < 0 ? 12 : 0)) * dt; v.vy = Math.min(v.vy, 14);
       let hf = v.vx * fx + v.vz * fz, hr = v.vx * rx + v.vz * rz;
-      hf = clamp(hf + (inp.throttle * 18 - inp.brake * 16) * dt, -15, 65); hr *= Math.exp(-2.5 * dt);
+      hf = clamp(hf + (inp.throttle * Math.max(18, st.acc) - inp.brake * 16) * dt, -15, st.top); hr *= Math.exp(-2.5 * dt);   // flies as fast as it drives
       v.vx = fx * hf + rx * hr; v.vz = fz * hf + rz * hr; vf = hf;
       v.av += (inp.steer * 1.5 - v.av) * Math.min(1, dt * 4);
     }
@@ -186,7 +187,19 @@ function stepVehicle(v, dt) {
     if (Math.abs(v.rollV) > 1.2) { v.flipped = false; v.tumble = true; v.vy = 2.5; }
   } else if (v.onGround) {
     const climb = W.liftOff ? Math.max(0.55, Math.hypot(v.vx, v.vz) * dt * 2.6) : 0.55;
-    if (gh > v.y + climb) {
+    // the Testing Zone's ramps: look at the ground just ahead of the bumper; a rise far steeper than any ramp is a wall
+    // (the back of a kicker, the front of a landing hill) and you hit it, instead of popping up onto the top
+    let face = false;
+    if (W.liftOff) {
+      const sp = Math.hypot(v.vx, v.vz);
+      if (sp > 0.5) {
+        const ux = v.vx / sp, uz = v.vz / sp, reach = Math.max(v.front, -v.rear) + 0.2, px = v.x + ux * reach, pz = v.z + uz * reach, ghf = heightAt(px, pz);
+        if (v.ghF != null && Math.hypot(px - v.ghFx, pz - v.ghFz) < sp * dt * 1.6 + 0.3 && ghf - v.ghF > Math.hypot(px - v.ghFx, pz - v.ghFz) * 2.2 + 0.15 && ghf > v.y + 0.35) face = true;
+        v.ghF = ghf; v.ghFx = px; v.ghFz = pz;
+      } else v.ghF = null;
+    }
+    if (face || gh > v.y + climb) {
+      v.ghF = null;
       v.x -= v.vx * dt; v.z -= v.vz * dt; const imp = Math.hypot(v.vx, v.vz); v.vx *= -0.2; v.vz *= -0.2;
       if (imp > 4) vehicleImpact(v, imp * 0.8, v.x + fx * v.front, v.y + 0.6, v.z + fz * v.front);
     } else if (gh < v.y - 0.35) { v.onGround = false; v.airT = 0; v.airX = v.x; v.airZ = v.z; v.flipAcc = 0; v.pitV = 0; }
@@ -208,6 +221,11 @@ function stepVehicle(v, dt) {
       v.pit += v.pitV * dt; v.flipAcc = (v.flipAcc || 0) + v.pitV * dt;
     }
     if (!flipper && (Math.abs(v.rollV) > 0.4 || Math.abs(v.pitV) > 0.6)) v.tumble = true;
+    else if (W.liftOff && v.y <= gh && gh - v.y > Math.max(0.9, (Math.abs(v.vy) + Math.hypot(v.vx, v.vz) * 0.7) * dt * 2 + 0.4)) {
+      // flew into the side of a ramp rather than onto its top: bounce off the face
+      const sp = Math.hypot(v.vx, v.vz); v.x -= v.vx * dt; v.z -= v.vz * dt; v.y = Math.min(v.y, gh - 0.01); v.vx *= -0.25; v.vz *= -0.25; v.av *= 0.5;
+      if (sp > 4) vehicleImpact(v, sp * 0.7, v.x + Math.sin(v.h) * v.front, v.y + 0.5, v.z + Math.cos(v.h) * v.front);
+    }
     else if (v.y <= gh) {
       let imp = -v.vy;
       if (W.liftOff) { const sp = Math.hypot(v.vx, v.vz) || 1, ux = v.vx / sp, uz = v.vz / sp, m = (heightAt(v.x + ux, v.z + uz) - heightAt(v.x - ux, v.z - uz)) / 2; imp = Math.max(0, -(v.vy - m * sp) / Math.sqrt(1 + m * m)); }
@@ -301,7 +319,7 @@ const _hash = (x, y, z) => { const s = Math.sin(x * 12.9898 + y * 78.233 + z * 3
 function deformLocal(v, lx, ly, lz, nx, ny, nz, e) {
   e *= dmgMult(); if (e < 3) return;
   ensureUniq(v);
-  const R = clamp(0.5 + e * 0.05, 0.55, 1.9), depth = clamp((e - 3) * 0.026, 0, 0.62), R2 = R * R, side = Math.abs(ny) < 0.5;
+  const R = clamp(0.5 + e * 0.05, 0.55, 2.1), depth = clamp((e - 3) * 0.03, 0, 0.85), R2 = R * R, side = Math.abs(ny) < 0.5;
   const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
   for (const mesh of v.model.deformables) {
     if (!mesh.userData.orig || mesh.parent !== v.model.body) continue;
@@ -315,7 +333,8 @@ function deformLocal(v, lx, ly, lz, nx, ny, nz, e) {
       let px = a[i] + nx * amt, py = a[i + 1] + ny * amt + (h - 0.5) * amt * 0.6, pz = a[i + 2] + nz * amt;
       if (side && o[i + 1] > ly + 0.12) py += amt * (0.2 + h * 0.3); // panels buckle upward
       const ex = px - o[i], ey = py - o[i + 1], ez = pz - o[i + 2], el = Math.hypot(ex, ey, ez);
-      if (el > 0.95) { px = o[i] + ex / el * 0.95; py = o[i + 1] + ey / el * 0.95; pz = o[i + 2] + ez / el * 0.95; }
+      const cap = v.wrapped ? 2.6 : 1.3;   // a car already wrapped round a pole keeps its deep dents
+      if (el > cap) { px = o[i] + ex / el * cap; py = o[i + 1] + ey / el * cap; pz = o[i + 2] + ez / el * cap; }
       a[i] = px; a[i + 1] = Math.max(0.02, py); a[i + 2] = pz; dirty = true;
     }
     if (dirty) { g.attributes.position.needsUpdate = true; if (mesh.userData.crease) creaseNormals(g); else g.computeVertexNormals(); }
@@ -329,6 +348,43 @@ function deformAt(v, wx, wy, wz, e) {
   if (dS < dF && dS < dR) nx = -Math.sign(lx || 1); else if (dF < dR) nz = -1; else nz = 1;
   deformLocal(v, lx, ly, lz, nx, -0.1, nz, e);
   damageParts(v, lx, ly, lz, e * dmgMult());
+}
+// BeamNG-style wrap: a tree, pole or post driven into at speed punches into the body and the metal folds round it.
+// The obstacle (a vertical cylinder of radius r) is pushed in along the side it hit by a depth that grows with the impact
+// speed; panels in its path end up wrapped round its leading edge, panels beside it get dragged in, so you get a U-shaped notch.
+function wrapAround(v, wx, wz, r, sp, give) {
+  if (v.tank || v.bike || v.remote) return;
+  const D = clamp((sp * Math.sqrt(dmgMult()) - 8) * 0.075, 0, 2.4) * (give || 1); if (D < 0.08) return;
+  ensureUniq(v); v.wrapped = true;
+  const c = Math.cos(v.h), s = Math.sin(v.h), dx = wx - v.x, dz = wz - v.z;
+  const ox = dx * c - dz * s, oz = dx * s + dz * c;   // obstacle centre in body space
+  // which face it hit decides the direction it pushes in (front: towards the back of the car, and so on)
+  const dS = v.halfW - Math.abs(ox), dF = v.front - oz, dR = oz - v.rear;
+  let ix = 0, iz = 0; if (dS < dF && dS < dR) ix = -Math.sign(ox || 1); else if (dF < dR) iz = -1; else iz = 1;
+  const px = -iz, pz = ix, fall = 0.55 + D * 0.35;   // across the push direction, and how far to the side the metal gets dragged
+  for (const mesh of v.model.deformables) {
+    if (!mesh.userData.orig || mesh.parent !== v.model.body) continue;
+    const g = mesh.geometry, a = g.attributes.position.array, o = mesh.userData.orig; let dirty = false;
+    for (let i = 0; i < a.length; i += 3) {
+      const rx = a[i] - ox, rz = a[i + 2] - oz, sd = rx * ix + rz * iz, t = rx * px + rz * pz, at = Math.abs(t);
+      if (at > r + fall) continue;
+      const lead = D + Math.sqrt(Math.max(0, r * r - Math.min(at, r) ** 2));   // the pole's leading surface at this offset, once it's pushed in
+      if (sd >= lead) continue;
+      const h = _hash(o[i], o[i + 1], o[i + 2]);
+      let push = lead - sd;
+      if (at > r) { const w = 1 - (at - r) / fall; push *= w * w * 0.75; }     // beside the pole: dragged in part of the way
+      push *= 0.97 + h * 0.06;
+      a[i] += ix * push; a[i + 2] += iz * push;
+      if (at < r * 1.3) { const sg = Math.sign(t || (h - 0.5)); a[i] += px * sg * Math.min(0.2, push * 0.06); a[i + 2] += pz * sg * Math.min(0.2, push * 0.06); }   // folds round the sides of the pole
+      a[i + 1] += (h - 0.5) * Math.min(0.08, push * 0.05) + (o[i + 1] > 0.9 ? Math.min(0.3, push * 0.1) : 0);   // a little crumple, and the bonnet buckles up
+      dirty = true;
+    }
+    if (dirty) { g.attributes.position.needsUpdate = true; if (mesh.userData.crease) creaseNormals(g); else g.computeVertexNormals(); }
+  }
+  const e = sp * 2;
+  damageParts(v, ox, 0.6, oz, e * dmgMult());
+  if (D > 0.7) breakGlass(v);
+  if (v === G.player) { G.shake = Math.max(G.shake, Math.min(1, D * 0.5)); if (D > 1) SFX.play('metal', clamp(D / 2, 0.4, 1), SFX.vary(0.1)); }
 }
 function localToWorld(v, lx, ly, lz) { const c = Math.cos(v.h), s = Math.sin(v.h); return { x: v.x + lx * c + lz * s, y: v.y + ly, z: v.z - lx * s + lz * c }; }
 function glassFX(v, lx, ly, lz, n) {
@@ -422,7 +478,10 @@ function vehicleWater(v, dt) {
     if (v === G.player) feed('Your car is sinking', 'blue');
   }
   if (v.wetT < 5 && Math.random() < 0.5) FX.smoke.emit(v.x + rand(-1, 1), 0.05, v.z + rand(-1.5, 1.5), 0, rand(0.3, 0.8), 0, 0.8, rand(0.15, 0.3), COL.water, 0.5, -1, 0.5, 0.1, 4);
-  if (v === G.player && v.sunk && v.wetT > 1.2 && !G.down) swimOut(v);
+  const thr = (BODIES[v.cfg.body] || {}).thrusters;   // a car with thrusters stays put on the bottom so you can fly it back out
+  if (v === G.player && v.sunk && v.wetT > 1.2 && !G.down && !thr) swimOut(v);
+  if (v === G.player && v.sunk && thr && !v.sinkTip) { v.sinkTip = true; feed(APP.touch ? 'Sunk! Hold JET to fly out, or tap CAR to swim' : 'Sunk! Hold J to fly back out of the water, or press F to swim', 'blue'); }
+  if (!v.sunk) v.sinkTip = false;
 }
 const DEBRIS = [];
 const _eul = new THREE.Euler();
@@ -469,7 +528,7 @@ function collideStatic(v) {
   const fx = Math.sin(v.h), fz = Math.cos(v.h), R = Math.max(v.front, -v.rear) + 1;
   W.boxGrid.query(v.x - R, v.z - R, v.x + R, v.z + R, _bx);
   for (const b of _bx) {
-    if (v.y > b.h - 0.15) continue;
+    if (b.gone || v.y > b.h - 0.15 || (b.y0 != null && v.y + (v.height || 1.4) < b.y0)) continue;   // gone, over it, or under a stretch of wall with a hole below
     for (let k = 0; k < 3; k++) {
       const r = v.cr, cx = v.x + fx * v.co[k], cz = v.z + fz * v.co[k];
       if (cx < b.x0 - r || cx > b.x1 + r || cz < b.z0 - r || cz > b.z1 + r) continue;
@@ -481,6 +540,19 @@ function collideStatic(v) {
         const l = cx - b.x0, rr = b.x1 - cx, t = cz - b.z0, bt = b.z1 - cz, m = Math.min(l, rr, t, bt);
         if (m === l) { nx = -1; nz = 0; pen = l + r; } else if (m === rr) { nx = 1; nz = 0; pen = rr + r; } else if (m === t) { nx = 0; nz = -1; pen = t + r; } else { nx = 0; nz = 1; pen = bt + r; }
       } else { const d = Math.sqrt(d2); nx = dx / d; nz = dz / d; pen = r - d; }
+      // ramming a building (Teardown style): the blocks in the way get knocked out and the car keeps going, slower
+      const S = b.struct;
+      if (S && S.kind === 'bldg' && !S.state) {
+        const vin = -(v.vx * nx + v.vz * nz);
+        if (vin > 9) {
+          const n = voxCarve(S, px, v.y + 0.95, pz, clamp((vin - 5) * 0.11 * Math.sqrt(v.mass / 1400), 1.0, 3.6), vin * 0.3, v === G.player);
+          if (n > 0) {
+            const k = clamp(1 - n * 0.012 * 1400 / v.mass, 0.3, 0.93), lost = vin * (1 - k); v.vx *= k; v.vz *= k;   // every block soaks up some speed
+            if (v.hitCd <= 0) { vehicleImpact(v, Math.min(lost * 1.2, 16), px, v.y + 0.6, pz); if (v === G.player && lost > 8) crashCam(lost, px, pz); }
+          }
+        }
+        if (b.gone) break;   // this stretch of wall is gone: drive on through
+      }
       v.x += nx * pen; v.z += nz * pen;
       const ox = px - v.x, oz = pz - v.z;
       const vcx = v.vx + v.av * oz, vcz = v.vz - v.av * ox;
@@ -492,6 +564,7 @@ function collideStatic(v) {
         v.vx += nx * j; v.vz += nz * j; v.av += clamp(rn * j / Im * 0.6, -4, 4);
         const tx = -nz, tz = nx, vt = v.vx * tx + v.vz * tz; v.vx -= tx * vt * 0.1; v.vz -= tz * vt * 0.1;
         if (j > 3) vehicleImpact(v, j, px, v.y + 0.5, pz);
+        if (j > 9 && b.x1 - b.x0 < 1.8 && b.z1 - b.z0 < 1.8 && b.kind !== 'rail') wrapAround(v, (b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, Math.min(b.x1 - b.x0, b.z1 - b.z0) / 2, j);   // trees and posts: the car folds round them
         if (b.trig && j > 3) b.trig(v);
         if (b.struct && j > 14) hitStruct(b.struct, (j - 14) * 2.4 * v.mass / 1400, px, v.y + 0.8, pz, v === G.player ? 'hero' : null);
         else if (Math.abs(vt) > 6 && v === G.player && Math.random() < 0.5) sparks(px, v.y + 0.4, pz, 2);
@@ -605,7 +678,8 @@ function explode(x, y, z, power, src, self, big, remote) {
     else if (d < 6 * power) knockProp(p, { vx: (p.x - x) * 2, vz: (p.z - z) * 2, kind: 'x' }, 10);
   }
   if (!remote && !BOOM.pug) damageStructsAt(x, y, z, power * (big ? 1.6 : 1), src);
-  rubbleBlast(x, y, z, big ? 40 : 10 * power, power);   // a pug bomb levels everything in reach on its own (pugLevel)
+  rubbleBlast(x, y, z, big ? 40 : 10 * power, power);
+  if (!BOOM.pug) voxBlast(x, y, z, big ? 7 : clamp(1.6 + power * 1.5, 2, 6), power);   // and a crater in any building it touches (remote blasts too: every player carves the same hole)   // a pug bomb levels everything in reach on its own (pugLevel)
   damagePlanesAt(x, y, z, big ? 30 : 7 * power, power, src);
   if (HELI.active && !HELI.down) { const d = Math.hypot(HELI.x - x, HELI.y - y, HELI.z - z), R2 = (big ? 30 : 9 * power); if (d < R2) heliDamage((1 - d / R2) * 260 * power, isPlayerSrc(src)); }
 }

@@ -83,7 +83,7 @@ function rayCast(ox, oy, oz, dx, dy, dz, range, ignoreV, ignoreHero) {
   let best = range, type = 'none', obj = null;
   const ex = ox + dx * range, ez = oz + dz * range;
   W.boxGrid.query(Math.min(ox, ex) - 1, Math.min(oz, ez) - 1, Math.max(ox, ex) + 1, Math.max(oz, ez) + 1, _rb);
-  for (const b of _rb) { const t = rayAABB(ox, oy, oz, dx, dy, dz, b.x0, -2, b.z0, b.x1, b.h, b.z1); if (t >= 0 && t < best) { best = t; type = 'world'; obj = b; } }
+  for (const b of _rb) { const t = rayAABB(ox, oy, oz, dx, dy, dz, b.x0, b.y0 != null ? b.y0 : -2, b.z0, b.x1, b.h, b.z1); if (t >= 0 && t < best) { best = t; type = 'world'; obj = b; } }
   if (dy < -1e-4) { let t = (heightAt(ox, oz) - oy) / dy; if (t > 0) { const g = heightAt(ox + dx * t, oz + dz * t); t = (g - oy) / dy; if (t > 0 && t < best) { best = t; type = 'ground'; obj = null; } } }
   for (const v of VEH.list) {
     if (v === ignoreV) continue;

@@ -173,7 +173,7 @@ function pedPushOut(p) {
   W.boxGrid.query(p.x - 1, p.z - 1, p.x + 1, p.z + 1, _pb);
   let hit = false;
   for (const b of _pb) {
-    if (p.y > b.h - 0.3) continue;
+    if (p.y > b.h - 0.3 || (b.y0 != null && p.y + 1.8 < b.y0)) continue;
     const r = 0.3, cx = clamp(p.x, b.x0, b.x1), cz = clamp(p.z, b.z0, b.z1), dx = p.x - cx, dz = p.z - cz, d2 = dx * dx + dz * dz;
     if (d2 >= r * r) continue;
     hit = true;

@@ -164,7 +164,7 @@ function pugHit(r) {
   if (y <= heightAt(x, z) + 0.12) return true;
   if (W.waters && y < 0.2 && waterAt(x, z)) return true;
   W.boxGrid.query(x - 0.3, z - 0.3, x + 0.3, z + 0.3, _pugB);
-  for (const b of _pugB) if (x > b.x0 - 0.2 && x < b.x1 + 0.2 && z > b.z0 - 0.2 && z < b.z1 + 0.2 && y < b.h + 0.2) return true;
+  for (const b of _pugB) if (x > b.x0 - 0.2 && x < b.x1 + 0.2 && z > b.z0 - 0.2 && z < b.z1 + 0.2 && y < b.h + 0.2 && (b.y0 == null || y > b.y0 - 0.2)) return true;
   for (const v of VEH.list) {
     const ex = x - v.x, ez = z - v.z; if (ex * ex + ez * ez > 16 || v.sunk) continue;
     const fx = Math.sin(v.h), fz = Math.cos(v.h), lf = ex * fx + ez * fz, lr = ex * fz - ez * fx;

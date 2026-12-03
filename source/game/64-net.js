@@ -145,6 +145,9 @@ function netApplyFx(N, e) {
     try { explode(nnum(e[2]), nnum(e[3]), nnum(e[4]), clamp(nnum(e[5], 1), 0.2, 6), 'remote', null, !!e[6], true); } finally { BOOM.pug = false; }
     if (pug) pugLevel(nnum(e[2]), nnum(e[4]), true);
     if (!wasDown && G.down) netKilledBy(N, 'blew you up');
+  } else if (t === 'vx') {   // another player rammed a wall: knock out the same blocks here
+    const s = STR.list[nnum(e[2], -1)];
+    if (s && !s.state) voxCarve(s, nnum(e[3]), nnum(e[4]), nnum(e[5]), clamp(nnum(e[6], 1), 0.5, 4), 4, false);
   } else if (t === 'c') {
     const s = STR.list[nnum(e[2], -1)];
     if (s && !s.state) { s.netRemote = true; s.byPlayer = false; collapseStruct(s, (s.x0 + s.x1) / 2 + rand(-5, 5), (s.z0 + s.z1) / 2 + rand(-5, 5)); }

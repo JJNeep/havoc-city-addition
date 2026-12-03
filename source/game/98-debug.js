@@ -16,3 +16,6 @@ Object.assign(window.__havoc, { stepVehicle, collideStatic });
 Object.assign(window.__havoc, { pugRain, pugToggle, throwPug, pugNear, pugBlast, PUG_SITES });
 Object.assign(window.__havoc, { ENV, envCompute, lightningStrike, lightningHitCar, TNOW, timeKey, clockU, wxPick, WX });
 Object.assign(window.__havoc, { RUB, rubbleChunk, rubbleBlast, structChunks, collapseStruct, hitStruct, damageStructsAt });
+Object.assign(window.__havoc, { VOX, voxelize, voxCarve, voxBlast, clearAllDebris, wrapAround });
+Object.assign(window.__havoc, { resizeRubble });
+Object.assign(window.__havoc, { PROPS, TZ });

@@ -72,10 +72,10 @@ const BODIES = {
   },
   // angular stainless-steel electric pickup: one sharp triangle from nose to tailgate, flush glass, full-width light bars, square-cut wheel arches
   cybertruck: {
-    name: 'Tesla Cybertruck', blurb: 'Angular stainless-steel electric pickup. Built like a bank vault: heavy, shockingly quick for its size, and it shrugs off crashes that would fold a normal car.', L: 5.7, W: 2.1, wb: 3.6, wr: 0.43, track: 1.78, base: 0.5, electric: true, cyber: true,
+    name: 'Tesla Cybertruck', blurb: 'Angular stainless-steel electric pickup. Built like a bank vault: 250 km/h, shockingly quick for its size, and the toughest thing on wheels after the army tank.', L: 5.7, W: 2.1, wb: 3.6, wr: 0.43, track: 1.78, base: 0.5, electric: true, cyber: true,
     top: [[-2.82, 0.56], [-2.86, 1.24], [-0.15, 1.8], [2.84, 1.04], [2.86, 0.58]],
     cabin: [[-1.32, 1.36], [-1.32, 1.565], [-0.15, 1.812], [1.2, 1.475], [1.0, 1.3]], hl: [2.8, 0.99], tl: [-2.84, 1.17], deck: [-2.7, 1.23],
-    stats: { top: 58, acc: 16.5, grip: 0.98, mass: 3000, hp: 230 }
+    stats: { top: 69.4, acc: 17.5, grip: 1.0, mass: 3100, hp: 950 }   // 250 km/h; the toughest thing on wheels after the army tank (even fully armoured it stays just below the tank's 2600)
   }
 };
 const bodyLocked = k => { const B = BODIES[k]; return !!(B && B.unlock && !(typeof MIS !== 'undefined' && MIS.unlocked && MIS.unlocked[B.unlock])); };
@@ -117,8 +117,8 @@ function creaseNormals(g, deg = 38) {
   g.setAttribute('normal', new THREE.BufferAttribute(N, 3));
   return g;
 }
-function extrudeX(shape, depth, bv) {
-  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bv > 0, bevelThickness: bv, bevelSize: bv, bevelSegments: 2, curveSegments: 3, steps: 1 });
+function extrudeX(shape, depth, bv, steps) {   // steps: rings of vertices across the width, so a crash can fold the middle of a panel
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bv > 0, bevelThickness: bv, bevelSize: bv, bevelSegments: 2, curveSegments: 3, steps: steps || 1 });
   g.rotateY(-Math.PI / 2); g.translate(depth / 2, 0, 0); return g;
 }
 function carGeometry(cfg, police) {
@@ -142,7 +142,7 @@ function carGeometry(cfg, police) {
       sh.lineTo(ax - R * Math.cos(a0), base);
     }
     sh.lineTo(top[0][0], base);
-    const paint = [extrudeX(sh, Wd - 2 * bv, bv)];
+    const paint = [extrudeX(sh, Wd - 2 * bv, bv, 9)];
     let stripe = null;
     if (cfg.stripes) {
       const s1 = extrudeX(sh, 0.2, bv); s1.scale(1, 1.006, 1.003); const s2 = s1.clone();
@@ -151,7 +151,7 @@ function carGeometry(cfg, police) {
     const cab = B.cabin.map(p => [p[0], p[1] + hOff]);
     const cs = new THREE.Shape(); cs.moveTo(cab[0][0], cab[0][1]); for (let i = 1; i < cab.length; i++) cs.lineTo(cab[i][0], cab[i][1]); cs.lineTo(cab[0][0], cab[0][1]);
     const cw = cy ? Wd + 0.1 : Wd * 0.82;   // the Cybertruck's glass sits flush in the body sides, so it spans the full width
-    const cabin = extrudeX(cs, cw - 0.08, cy ? 0.02 : 0.04);
+    const cabin = extrudeX(cs, cw - 0.08, cy ? 0.02 : 0.04, 6);
     let roofY, roofZ;
     if (cy) { roofY = cab[2][1] + 0.01; roofZ = cab[2][0]; }
     else {
@@ -206,8 +206,9 @@ function carGeometry(cfg, police) {
       door = mergeGeos([d1, d2]);
     }
     const by = base + 0.17;
-    const bumperF = boxG(Wd * 0.94, 0.22, 0.16, 0, by, surfX(top, by, true) + bv - 0.02);
-    const bumperR = boxG(Wd * 0.94, 0.22, 0.16, 0, by, surfX(top, by, false) - bv + 0.02);
+    const bumpG = (z) => { const g = new THREE.BoxGeometry(Wd * 0.94, 0.22, 0.16, 10, 1, 1); g.translate(0, by, z); return g; };   // split along its length so it can bend round a pole
+    const bumperF = bumpG(surfX(top, by, true) + bv - 0.02);
+    const bumperR = bumpG(surfX(top, by, false) - bv + 0.02);
     const front = Math.max(...top.map(p => p[0])) + bv, rear = Math.min(...top.map(p => p[0])) - bv;
     const tw = 0.27 * ws;
     return {
