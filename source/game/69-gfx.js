@@ -99,7 +99,11 @@ function initClouds() {
     for (const [ox, oy] of [[0, 0], [512, 0], [-512, 0], [0, 512], [0, -512]]) { const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r); gr.addColorStop(0, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x + ox, y + oy, r, 0, TAU); g.fill(); }
   }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(5, 5);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.85, depthWrite: false, fog: false }));
+  // fade out towards the edge: a hard-edged sheet gets sliced by the camera's far plane and leaves a straight line across the sky
+  const geo = new THREE.PlaneGeometry(3000, 3000, 30, 30), P = geo.attributes.position, A = new Float32Array(P.count * 4);
+  for (let i = 0; i < P.count; i++) { const r = Math.hypot(P.getX(i), P.getY(i)), a = clamp((1420 - r) / 700, 0, 1); A[i * 4] = A[i * 4 + 1] = A[i * 4 + 2] = 1; A[i * 4 + 3] = a * a * (3 - 2 * a); }
+  geo.setAttribute('color', new THREE.BufferAttribute(A, 4)); t.repeat.set(2.5, 2.5);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.85, depthWrite: false, fog: false, vertexColors: true }));
   m.rotation.x = Math.PI / 2; m.position.y = 360; m.renderOrder = -5; m.frustumCulled = false;
   POST.clouds = m; scene.add(m);
 }

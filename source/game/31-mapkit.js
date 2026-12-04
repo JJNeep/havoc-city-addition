@@ -105,6 +105,7 @@ function discG(x, z, r, y, uvConst) {
 // ---------- water from a mask ----------
 // m: { f: Uint8Array w*h (0 land .. 255 water, softened), w, h, x0, z0, s (metres per texel) }
 function maskWater(m, x, z) {
+  if (m.oceanX != null && x >= m.oceanX && (x < m.x0 || z < m.z0 || x > m.x0 + m.w * m.s || z > m.z0 + m.h * m.s)) return false;
   let u = (x - m.x0) / m.s - 0.5, v = (z - m.z0) / m.s - 0.5;
   u = u < 0 ? 0 : u > m.w - 1.001 ? m.w - 1.001 : u; v = v < 0 ? 0 : v > m.h - 1.001 ? m.h - 1.001 : v;
   const i = u | 0, j = v | 0, fu = u - i, fv = v - j, f = m.f, k = j * m.w + i;
@@ -205,14 +206,14 @@ const _lpq = [];
 function lanePool(cx, cz, R) {
   W.edgeGrid.query(cx - R, cz - R, cx + R, cz + R, _lpq);
   const es = [], cum = []; let t = 0;
-  for (const e of _lpq) { if (e.len < W.hw * 2 + 20 || e.noSpawn) continue; t += TR_W[trIdx(e)] * e.len; es.push(e); cum.push(t); }
+  for (const e of _lpq) { if ((e.len < W.hw * 2 + 20 && !e.hill) || e.noSpawn) continue; t += TR_W[trIdx(e)] * e.len; es.push(e); cum.push(t); }
   return { es, cum, n: es.length, t };
 }
 function poolPick(p) { const r = Math.random() * p.t; let lo = 0, hi = p.n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (p.cum[m] < r) lo = m + 1; else hi = m; } return p.es[lo]; }
 // how many cars an area gets next to the usual number: more where the roads around you were red, fewer out in
 // quiet back streets (measured against the whole map, so the map as a whole keeps the traffic setting)
 function trafficMul(x, z) {
-  if (W._trAvg == null) { let t = 0, L = 0; for (const e of W.edges) { if (e.len < W.hw * 2 + 20 || e.noSpawn) continue; t += TR_W[trIdx(e)] * e.len; L += e.len; } W._trAvg = L ? t / L : 1; }
+  if (W._trAvg == null) { let t = 0, L = 0; for (const e of W.edges) { if ((e.len < W.hw * 2 + 20 && !e.hill) || e.noSpawn) continue; t += TR_W[trIdx(e)] * e.len; L += e.len; } W._trAvg = L ? t / L : 1; }
   const c = W._tm || (W._tm = { x: 1e9, z: 0, v: 1 });
   if (Math.hypot(x - c.x, z - c.z) > 30) { const p = lanePool(x, z, 200); let L = 0; for (const e of p.es) L += e.len; c.v = clamp(L ? p.t / L / W._trAvg : 1, 0.5, 1.8); c.x = x; c.z = z; }
   return c.v;

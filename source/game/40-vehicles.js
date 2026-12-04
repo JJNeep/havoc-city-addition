@@ -76,7 +76,7 @@ class Vehicle {
     }
     this.bank = lerp(this.bank || 0, bk, dt ? damp(30, dt) : 1);
     if (blo <= bhi && bhi < 1e8) this.bank = Math.atan(clamp(Math.tan(this.bank), Math.max(blo, -4), Math.min(bhi, 4)));
-    if (W.liftOff && !this.tumble && !this.flipped && !this.loop && (upright || this.y - Math.max(hf, hr) < 3)) {   // the four corners too (diagonally across a bowl or a half-pipe)
+    if (W.slope && !this.tumble && !this.flipped && !this.loop && (upright || this.y - Math.max(hf, hr) < 3)) {   // the four corners too (diagonally across a bowl or a half-pipe)
       const tp = Math.tan(-clamp(this.pitch + this.pit, -1.3, 1.3)), tb = Math.tan(this.bank || 0), tr = this.bike ? 0.05 : (this.trk || 0.8), rx = -fz, rz = fx;
       for (const a of [1, -1]) for (const b of [1, -1]) { const need = heightAt(this.x + fx * hb * a - rx * tr * b, this.z + fz * hb * a - rz * tr * b) - (this.y + hb * a * tp + tr * b * tb); if (need > lift) lift = Math.min(need, 1.5); }
     }
@@ -180,13 +180,13 @@ function stepVehicle(v, dt) {
     yaw = clamp(yaw, -yawMax, yawMax);
     if (v.tank) yaw = yaw * 0.4 + v.steer * 0.8 * clamp(1 - Math.abs(vf) / 14, 0.3, 1);
     if (inp.hand && Math.abs(vf) > 5) yaw *= 1.4;
-    if (W.liftOff && Math.abs(vf) > 1) {   // banked ground: gravity pulls you towards the low side, so a fast car holds a line high on the wall
+    if (W.slope && Math.abs(vf) > 1) {   // banked ground: gravity pulls you towards the low side, so a fast car holds a line high on the wall
       const sr = (heightAt(v.x + rx * 0.9, v.z + rz * 0.9) - heightAt(v.x - rx * 0.9, v.z - rz * 0.9)) / 1.8;
       if (Math.abs(sr) > 0.04) yaw += GRAV * sr / Math.sqrt(1 + sr * sr) / Math.max(4, Math.abs(vf)) * Math.sign(vf) * 0.9;
     }
     yaw += v.drag * clamp(vf, -14, 14) * 0.03;
     v.av += (yaw - v.av) * Math.min(1, dt * 9);
-    if (W.liftOff) { const hb = st.wb / 2, sl = (heightAt(v.x + fx * hb, v.z + fz * hb) - heightAt(v.x - fx * hb, v.z - fz * hb)) / st.wb; vf -= GRAV * sl / Math.sqrt(1 + sl * sl) * dt; }   // gravity along the slope
+    if (W.slope) { const hb = st.wb / 2, sl = (heightAt(v.x + fx * hb, v.z + fz * hb) - heightAt(v.x - fx * hb, v.z - fz * hb)) / st.wb; vf -= GRAV * sl / Math.sqrt(1 + sl * sl) * dt; }   // gravity along the slope
     v.vx = fx * vf + rx * vr; v.vz = fz * vf + rz * vr;
   } else if (v.flipped) {
     const k = Math.exp(-2.4 * dt); v.vx *= k; v.vz *= k; v.av *= Math.exp(-3 * dt); v.boosting = false;
@@ -233,11 +233,11 @@ function stepVehicle(v, dt) {
     if (Math.hypot(v.vx, v.vz) > 3) scrapeFX(v);
     if (Math.abs(v.rollV) > 1.2) { v.flipped = false; v.tumble = true; v.vy = 2.5; }
   } else if (v.onGround) {
-    const climb = W.liftOff ? Math.max(0.55, Math.hypot(v.vx, v.vz) * dt * 2.6) : 0.55;
+    const climb = W.slope ? Math.max(0.55, Math.hypot(v.vx, v.vz) * dt * 2.6) : 0.55;
     // the Testing Zone's ramps: look at the ground just ahead of the bumper; a rise far steeper than any ramp is a wall
     // (the back of a kicker, the front of a landing hill) and you hit it, instead of popping up onto the top
     let face = false;
-    if (W.liftOff) {
+    if (W.slope) {
       const sp = Math.hypot(v.vx, v.vz);
       if (sp > 0.5) {
         const ux = v.vx / sp, uz = v.vz / sp, reach = Math.max(v.front, -v.rear) + 0.2, px = v.x + ux * reach, pz = v.z + uz * reach, ghf = heightAt(px, pz);
@@ -251,8 +251,8 @@ function stepVehicle(v, dt) {
       if (imp > 4) vehicleImpact(v, imp * 0.8, v.x + fx * v.front, v.y + 0.6, v.z + fz * v.front);
     } else if (gh < v.y - 0.35) { v.onGround = false; v.airT = 0; v.airX = v.x; v.airZ = v.z; v.flipAcc = 0; v.pitV = 0; }
     else if (gh > v.y + 0.07 && v.slip > 12.5 && settings.damage !== 'arcade' && Math.random() < 0.35) startTumble(v, Math.sign(vr || 1) * (v.slip - 9) * 0.45, rand(-0.2, 0.2), 3);
-    else if (W.liftOff && (v.svy || 0) > 3 && gh < v.y + ((v.svy || 0) - GRAV * dt) * dt - 0.02) { v.onGround = false; v.vy = v.svy; v.svy = 0; v.airT = 0; v.airX = v.x; v.airZ = v.z; v.flipAcc = 0; v.pitV = 0; v.y += v.vy * dt; }
-    else { v.vy = clamp((gh - v.y) / dt, -15, W.liftOff ? 45 : 25); v.y = gh; if (W.liftOff) v.svy = lerp(v.svy || 0, v.vy, Math.min(1, dt * 8)); }
+    else if (W.slope && (v.svy || 0) > 3 && gh < v.y + ((v.svy || 0) - GRAV * dt) * dt - 0.02) { v.onGround = false; v.vy = v.svy; v.svy = 0; v.airT = 0; v.airX = v.x; v.airZ = v.z; v.flipAcc = 0; v.pitV = 0; v.y += v.vy * dt; }
+    else { v.vy = clamp((gh - v.y) / dt, -15, W.slope ? 45 : 25); v.y = gh; if (W.slope) v.svy = lerp(v.svy || 0, v.vy, Math.min(1, dt * 8)); }
     v.roll *= Math.exp(-8 * dt); v.pit *= Math.exp(-8 * dt);
   } else {
     v.y += v.vy * dt; v.airT += dt;
@@ -276,16 +276,16 @@ function stepVehicle(v, dt) {
     }
     // the bumper reaching a ramp's cliff face before the middle of the car gets there (a face is far steeper than any slope you can land on)
     let airFace = false;
-    if (W.liftOff) { const sp = Math.hypot(v.vx, v.vz); if (sp > 1) { const ux = v.vx / sp, uz = v.vz / sp, reach = Math.max(v.front, -v.rear) + 0.1, gb = heightAt(v.x + ux * reach, v.z + uz * reach); airFace = gb > v.y + 0.45 && gb - gh > reach * 2.2; } }
+    if (W.slope) { const sp = Math.hypot(v.vx, v.vz); if (sp > 1) { const ux = v.vx / sp, uz = v.vz / sp, reach = Math.max(v.front, -v.rear) + 0.1, gb = heightAt(v.x + ux * reach, v.z + uz * reach); airFace = gb > v.y + 0.45 && gb - gh > reach * 2.2; } }
     if (!flipper && (Math.abs(v.rollV) > 0.4 || Math.abs(v.pitV) > 0.6)) v.tumble = true;
-    else if (W.liftOff && (airFace || (v.y <= gh && gh - v.y > Math.max(0.9, (Math.abs(v.vy) + Math.hypot(v.vx, v.vz) * 0.7) * dt * 2 + 0.4)))) {
+    else if (W.slope && (airFace || (v.y <= gh && gh - v.y > Math.max(0.9, (Math.abs(v.vy) + Math.hypot(v.vx, v.vz) * 0.7) * dt * 2 + 0.4)))) {
       // flew into the side of a ramp rather than onto its top: bounce off the face
       const sp = Math.hypot(v.vx, v.vz); v.x -= v.vx * dt; v.z -= v.vz * dt; if (!airFace) v.y = Math.min(v.y, gh - 0.01); else if (sp > 0.1) { v.x -= v.vx / sp * 0.3; v.z -= v.vz / sp * 0.3; } v.vx *= -0.25; v.vz *= -0.25; v.av *= 0.5;
       if (sp > 4) vehicleImpact(v, sp * 0.7, v.x + Math.sin(v.h) * v.front, v.y + 0.5, v.z + Math.cos(v.h) * v.front);
     }
     else if (v.y <= gh && !(roofB && roofSmash(v, roofB, gh, -v.vy))) {
       let imp = -v.vy;
-      if (W.liftOff) { const sp = Math.hypot(v.vx, v.vz) || 1, ux = v.vx / sp, uz = v.vz / sp, m = (heightAt(v.x + ux, v.z + uz) - heightAt(v.x - ux, v.z - uz)) / 2; imp = Math.max(0, -(v.vy - m * sp) / Math.sqrt(1 + m * m)); }
+      if (W.slope) { const sp = Math.hypot(v.vx, v.vz) || 1, ux = v.vx / sp, uz = v.vz / sp, m = (heightAt(v.x + ux, v.z + uz) - heightAt(v.x - ux, v.z - uz)) / 2; imp = Math.max(0, -(v.vy - m * sp) / Math.sqrt(1 + m * m)); }
       v.y = gh; v.vy = 0; v.onGround = true; v.bump = -Math.min(0.25, imp * 0.02); v.rollV = 0;
       let crashed = false;
       if (flipper) {

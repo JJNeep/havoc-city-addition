@@ -122,7 +122,7 @@ function genPerthOSM(W, rng, addNode, addEdge) {
       for (let x = 0; x < MW; x++) { const s9 = (y ? prev[x] : cur[x]) + cur[x] + f[no + x]; f[o + x] = (s9 * 255 / 9 + 0.5) | 0; }
       prev.set(cur);
     }
-    W.wmask = { f, w: MW, h: MH, x0: X0, z0: Z0, s: RES };
+    W.wmask = { f, w: MW, h: MH, x0: X0, z0: Z0, s: RES, oceanX: X0 + 560 };   // past the edges only the Indian Ocean goes on
     // which 64 m cells hold any water, so the road and tree passes can skip the dry ones quickly
     const C = 64 / RES, CW = Math.ceil(MW / C), CH = Math.ceil(MH / C), any = new Uint8Array(CW * CH);
     for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) if (f[y * MW + x]) any[((y / C) | 0) * CW + ((x / C) | 0)] = 1;
@@ -138,8 +138,9 @@ function genPerthOSM(W, rng, addNode, addEdge) {
     if (e.cls >= 2) e.major = true;
     if (e.cls >= 5) e.noPed = true;
   }
+  hillsSetup(W, addNode, addEdge);   // the Darling Scarp beyond the east edge, and the roads up it (35h-hills.js)
   for (const nd of W.nodes) nd.major = nd.edges.some(id => W.edges[id].major);
-  W.litNode = nd => { if (nd.edges.length < 3) return false; let m = 0, big = false; for (const id of nd.edges) { const c = W.edges[id].cls; if (c >= 1 && c <= 4) m++; if (c >= 2 && c <= 4) big = true; if (c === 5) return false; } return m >= 2 && big; };
+  W.litNode = nd => { if (nd.hill || nd.edges.length < 3) return false; let m = 0, big = false; for (const id of nd.edges) { const c = W.edges[id].cls; if (c >= 1 && c <= 4) m++; if (c >= 2 && c <= 4) big = true; if (c === 5) return false; } return m >= 2 && big; };
   // bridges: a deck wherever a road runs over the water
   W.bridges = [];
   for (const e of W.edges) {
@@ -157,6 +158,7 @@ function genPerthOSM(W, rng, addNode, addEdge) {
   }
   osmPlaces(W, rng);
   osmTrees(W, rng);
+  hillsTrees(W, rng);
   // the player starts in the city
   const near = (x, z) => { let best = null, bd = 1e9; for (const e of W.edges) { if (e.len < 50 || e.cls < 1 || e.cls > 3) continue; const A = W.nodes[e.a], Bn = W.nodes[e.b], d = Math.hypot((A.x + Bn.x) / 2 - x, (A.z + Bn.z) / 2 - z); if (d < bd) { bd = d; best = e; } } return [best.one ? best.a : best.b, best.one ? best.b : best.a]; };
   W.spawnEdges = [near(60, 40), near(-420, -260), near(380, 250)];
@@ -364,6 +366,7 @@ function osmGroundMeshes(W, L, add) {
   }
   // road strips
   for (const e of E) {
+    if (e.hill) continue;
     const a = N[e.a], b = N[e.b], [ux, uz] = nrm(e), nx = -uz, nz = ux, o = e.id * 4;
     let ap = trim[o], am = trim[o + 1], bp = trim[o + 2], bm = trim[o + 3];
     const room = e.len - 0.2;
@@ -375,7 +378,7 @@ function osmGroundMeshes(W, L, add) {
   }
   // junction patches, and the zebra crossings and stop lines where there are lights
   for (const nd of N) {
-    if (!patch[nd.id]) continue;
+    if (!patch[nd.id] || nd.hill) continue;
     const cap = caps[nd.id], pts = [];
     for (const id of nd.edges) { const e = E[id], O = N[e.a === nd.id ? e.b : e.a], l = Math.hypot(O.x - nd.x, O.z - nd.z) || 1, ux = (O.x - nd.x) / l, uz = (O.z - nd.z) / l, t = Math.min(cap, l), px = -uz * hw, pz = ux * hw; pts.push([nd.x + ux * t + px, nd.z + uz * t + pz], [nd.x + ux * t - px, nd.z + uz * t - pz], [nd.x + px, nd.z + pz], [nd.x - px, nd.z - pz]); }
     const H = hull2(pts); if (H.length < 3) continue;
@@ -395,7 +398,7 @@ function osmGroundMeshes(W, L, add) {
   }
   // footpaths beside the streets (not the freeways)
   for (const e of E) {
-    if (e.cls >= 4 || e.br || e.len < 8) continue;
+    if (e.cls >= 4 || e.br || e.hill || e.len < 8) continue;
     const a = N[e.a], b = N[e.b], [ux, uz] = nrm(e), nx = -uz, nz = ux, B = A.get('side', (a.x + b.x) / 2, (a.z + b.z) / 2), x0 = a.x - ux * 2, z0 = a.z - uz * 2, x1 = b.x + ux * 2, z1 = b.z + uz * 2;
     for (const s of [1, -1]) {
       const i0 = hw * s, i1 = (hw + 2.4) * s, p = [[x0 + nx * i0, z0 + nz * i0], [x1 + nx * i0, z1 + nz * i0], [x1 + nx * i1, z1 + nz * i1], [x0 + nx * i1, z0 + nz * i1]];
@@ -423,7 +426,7 @@ function osmGroundMeshes(W, L, add) {
 function osmEdgeLoops(W, loops) {
   const hw = W.hw, N = W.nodes;
   for (const e of W.edges) {
-    if (e.cls > 3 || e.br || e.len < 26) continue;
+    if (e.cls > 3 || e.br || e.hill || e.len < 26) continue;
     const a = N[e.a], b = N[e.b], ux = (b.x - a.x) / e.len, uz = (b.z - a.z) / e.len, nx = -uz, nz = ux, s0 = hw + 3, s1 = e.len - hw - 3;
     for (const sd of [1, -1]) {
       const o = (hw + 1.1) * sd, o2 = (hw + 1.7) * sd, P = (s, q) => [a.x + ux * s + nx * q, a.z + uz * s + nz * q];
@@ -440,13 +443,15 @@ function osmWater(W, root) {
   const m = W.wmask, B = W.bounds, half = Math.ceil(m.w / 2 / 4) * 4, pad = 6000;
   for (let c = 0; c < 2; c++) {
     const i0 = c * half, w = Math.min(half, m.w - i0); if (w <= 0) continue;
-    const data = new Uint8Array(w * m.h); for (let j = 0; j < m.h; j++) data.set(m.f.subarray(j * m.w + i0, j * m.w + i0 + w), j * w);
-    const tex = new THREE.DataTexture(data, w, m.h, THREE.LuminanceFormat, THREE.UnsignedByteType);
+    const tw = w + c, th = m.h + 2, data = new Uint8Array(tw * th), oc = Math.max(0, Math.round((m.oceanX - m.x0) / m.s) - i0);
+    for (let j = 0; j < m.h; j++) data.set(m.f.subarray(j * m.w + i0, j * m.w + i0 + w), (j + 1) * tw);
+    for (let i = 0; i < Math.min(oc, w); i++) { data[i] = m.f[i0 + i]; data[(th - 1) * tw + i] = m.f[(m.h - 1) * m.w + i0 + i]; }   // the sea carries on north and south
+    const tex = new THREE.DataTexture(data, tw, th, THREE.LuminanceFormat, THREE.UnsignedByteType);
     tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.unpackAlignment = 1; tex.needsUpdate = true;
     const xa = m.x0 + i0 * m.s, xb = xa + w * m.s, gx0 = c ? xa : B.x0 - pad, gx1 = c ? B.x1 + pad : xb, gz0 = B.z0 - pad, gz1 = B.z1 + pad;
     const g = new THREE.PlaneGeometry(gx1 - gx0, gz1 - gz0, 1, 1); g.rotateX(-Math.PI / 2); g.translate((gx0 + gx1) / 2, -0.015, (gz0 + gz1) / 2);
     const p = g.attributes.position, uv = g.attributes.uv;
-    for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - xa) / (w * m.s), (p.getZ(i) - m.z0) / (m.h * m.s));
+    for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - xa) / (tw * m.s), ((p.getZ(i) - m.z0) / m.s + 1) / th);
     const mat = WMAT.water.clone(); mat.alphaMap = tex; mat.alphaTest = 0.5;
     const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh);
   }
@@ -468,8 +473,10 @@ function osmMapTile(W, lv, i, j) {
   const m = W.wmask, im = g.createImageData(256, 256), d = im.data, land = [61, 76, 49], sea = [27, 74, 99];
   for (let py = 0; py < 256; py++) {
     const mj = clamp(Math.floor((z0 + (py + 0.5) * mpp - m.z0) / m.s), 0, m.h - 1);
-    for (let px = 0; px < 256; px++) { const mi = clamp(Math.floor((x0 + (px + 0.5) * mpp - m.x0) / m.s), 0, m.w - 1), wv = m.f[mj * m.w + mi] > 127 ? sea : land, o = (py * 256 + px) * 4; d[o] = wv[0]; d[o + 1] = wv[1]; d[o + 2] = wv[2]; d[o + 3] = 255; }
+    const zo = z0 + (py + 0.5) * mpp, zout = zo < m.z0 || zo > m.z0 + m.h * m.s;
+    for (let px = 0; px < 256; px++) { const xw = x0 + (px + 0.5) * mpp, mi = clamp(Math.floor((xw - m.x0) / m.s), 0, m.w - 1), out = xw >= m.oceanX && (zout || xw > m.x0 + m.w * m.s), wv = !out && m.f[mj * m.w + mi] > 127 ? sea : land, o = (py * 256 + px) * 4; d[o] = wv[0]; d[o + 1] = wv[1]; d[o + 2] = wv[2]; d[o + 3] = 255; }
   }
+  hillsMapShade(d, x0, z0, mpp);
   g.putImageData(im, 0, 0);
   g.setTransform(1 / mpp, 0, 0, 1 / mpp, -x0 / mpp, -z0 / mpp);
   const x1 = x0 + T, z1 = z0 + T, poly = (p, n) => { g.moveTo(p[0], p[1]); for (let k = 1; k < n; k++) g.lineTo(p[k * 2], p[k * 2 + 1]); g.closePath(); };

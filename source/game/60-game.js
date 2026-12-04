@@ -327,12 +327,13 @@ function updateCamera(dt) {
   if (!CAM.drag && GT - CAM.lookT > 1.4) { CAM.ly = lerp(CAM.ly, 0, damp(2.5, dt)); if (!CAM.fpFoot) CAM.lp = lerp(CAM.lp, 0, damp(2.5, dt)); }
   const sh = G.shake; G.shake *= Math.exp(-5 * dt); const tt = performance.now() / 1000;
   camera.position.set(px + (Math.sin(tt * 41) + Math.sin(tt * 27.3)) * 0.5 * sh, py + (Math.sin(tt * 37.7) + Math.sin(tt * 19.1)) * 0.5 * sh, pz + Math.sin(tt * 33.1) * sh);
+  if (W.hills) { const gq = heightAt(camera.position.x, camera.position.z) + 0.8; if (camera.position.y < gq) camera.position.y = gq; }   // never inside a hillside
   camera.lookAt(lx, ly, lz);
   if (CAM.roll) camera.rotateZ(CAM.roll);
   // depth precision: the higher the camera, the further out the near clip plane can go. Without this, surfaces a few
   // millimetres apart (runways on sand, pads, road markings) shimmer and flicker when seen from the air
   { const alt = camera.position.y - heightAt(camera.position.x, camera.position.z), fp = CAM.fpFoot || CAM.fpBike || (G.plane && CAM.mode === 2) || (!G.onFoot && !G.plane && CAM.mode === 2);
-    const toF = Math.hypot(camera.position.x - F.x, camera.position.y - F.y, camera.position.z - F.z), nr = fp ? 0.1 : clamp(Math.min(alt * 0.022, toF * 0.3), 0.1, 2.6); camera.near = lerp(camera.near, nr, nr < camera.near ? 1 : damp(4, dt)); }
+    const toF = Math.hypot(camera.position.x - F.x, camera.position.y - F.y, camera.position.z - F.z), nr = fp ? 0.1 : clamp(Math.min(Math.max(0.35, alt * 0.022), toF * 0.12), 0.1, 2.6); camera.near = lerp(camera.near, nr, nr < camera.near ? 1 : damp(4, dt)); }
   const fov = (CAM.fpBike ? 8 : 0) + (G.plane ? 60 + clamp(G.plane.speed / 120, 0, 1) * 16 : (car ? 62 + clamp(sp / 55, 0, 1) * 14 + (car.boosting ? 6 : 0) : G.onFoot && HERO.chute ? (HERO.chute.free ? 70 : 68) : 58) - sc * 10);
   camera.fov = lerp(camera.fov, fov, damp(3, dt)); camera.updateProjectionMatrix();
   const scale = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
@@ -665,7 +666,7 @@ function loadWorld(id) {
   PROPS.active.length = 0; PROPS.emitters.length = 0; clearBoom();
   W = genWorld(id);
   DECALS.clear();
-  W.group = buildWorldMeshes(W); scene.add(W.group); buildShops(); initStructs(); osmbInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
+  W.group = buildWorldMeshes(W); scene.add(W.group); buildShops(); initStructs(); osmbInit(); hillsInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
   for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } VEH.list.push(v); }
   spawnForSale(); clearThieves();
   APP.worldId = id;
@@ -794,6 +795,7 @@ function gameUpdate(rdt) {
   netUpdate(dt); updatePlanes(dt);
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt); updateGunship(dt);
   if (OSMB.on) { const F = PF(); osmbStream(dt, camera.position.x, camera.position.z, 0, F ? F.x : camera.position.x, F ? F.z : camera.position.z); }
+  if (HILL.on) hillsStream(camera.position.x, camera.position.z);
   updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }

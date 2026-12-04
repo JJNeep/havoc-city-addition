@@ -49,6 +49,7 @@ function heightAt(x, z) {
   }
   const sg = W.shapeGrid;   // smooth terrain pieces (Testing Zone)
   if (sg) { const sa = sg.m.get(sg.k(Math.floor(x / sg.c), Math.floor(z / sg.c))); if (sa) for (const s of sa) if (x >= s.bx0 && x <= s.bx1 && z >= s.bz0 && z <= s.bz1) { const y = s.h(x, z); if (y > h) h = y; } }
+  if (W.hills && x > HILL.X0) { const y = hillsAt(x, z); if (y > h) h = y; }   // the hills east of Perth (35h-hills.js)
   return h;
 }
 function lightState(n, axis) {
@@ -168,8 +169,9 @@ function genWorld(id) {
 function addTree(W, type, x, z, s) {
   { const ps = PUG_SITES[W.id]; if (ps && Math.hypot(x - ps[0], z - ps[1]) < 6) return; }   // keep the secret pug in the open
   const t = { type, x, z, s: s || 1, r: W.rng() * TAU }; W.trees.push(t);
-  const r = type === 'oak' ? 0.4 : 0.32;
-  W.addBox(x - r, z - r, x + r, z + r, type === 'cactus' ? 3 : 6, 'tree').tree = t;   // 61t-breakables.js knocks it over
+  const r = type === 'oak' ? 0.4 : 0.32, gy = W.hills && x > HILL.X0 ? hillsAt(x, z) : 0;
+  const bx = W.addBox(x - r, z - r, x + r, z + r, gy + (type === 'cactus' ? 3 : 6), 'tree'); bx.tree = t;   // 61t-breakables.js knocks it over
+  if (gy > 0.5) bx.y0 = gy - 1;   // up in the hills the trunk starts at the ground, not at sea level
 }
 function cityBlock(W, b, rng) {
   const ix0 = b.x0 + 3.4, ix1 = b.x1 - 3.4, iz0 = b.z0 + 3.4, iz1 = b.z1 - 3.4;
@@ -349,6 +351,7 @@ function sideProps(W, b, rng) {
 
 function finalizeWorld(W) {
   const n = W.nodes.length, rng = W.rng;
+  W.slope = !!(W.liftOff || W.hills);   // cars feel the slope: they roll back down hills and take off over crests
   for (const nd of W.nodes) { nd.deg = nd.edges.length; nd.lit = W.litNode ? W.litNode(nd) : nd.deg >= 3; nd.lightOff = rng() * 18; nd.lastState = ''; }
   roadPhases(W);
   W.routes = new Map();

@@ -265,7 +265,7 @@ function buildJobs() {
   // the big ones: right across the map
   if (W.osm) for (const S of JOB_SPECIALS) {
     const r = jobRng(jobHash('sp:' + S.id)), g = jobRoad(S.at[0], S.at[1], 2); if (!g) continue;
-    add(S.make(r, g), g, 3, jobPlaceAt(g.x, g.z), S.id);
+    const d = S.make(r, g); if (d) add(d, g, 3, jobPlaceAt(g.x, g.z), S.id);
   }
   return out;
 }
@@ -292,6 +292,17 @@ const JOB_SPECIALS = [
     return { kind: 'cops', name: 'Most Wanted', reward: 26000, time: 420,
       blurb: 'Five stars over Burswood. Wreck 10 police cruisers, then stay alive another two minutes.',
       steps: [{ t: 'wanted', stars: 5 }, { t: 'copwreck', n: 10, stars: 5, text: 'Wreck police cruisers' }, { t: 'survive', dur: 120, stars: 5, text: 'Survive' }] }; } },
+  { id: 'jxzigzag', at: [12300, -3000], make(r, g) {
+    if (!W.hills) return null;
+    const via = [[g.x, g.z], [14700, -3050], [16900, -1500], [15900, -1800], [14650, -2300], [13300, -2600]];
+    return { kind: 'race', name: 'The Zig Zag', reward: 18000, time: 600,
+      blurb: 'Up Kalamunda Road into the hills, then back down the Zig Zag, every hairpin of it, to Roe Highway. Against the clock, and the edge is a long way down.',
+      steps: [{ t: 'cps', route: via, gap: 260, pace: 17, slack: 45, text: 'Checkpoint' }] }; } },
+  { id: 'jxhills', at: [11000, -5900], make(r, g) {
+    if (!W.hills) return null;
+    return { kind: 'getaway', name: 'Head for the Hills', reward: 16000,
+      blurb: 'Four stars in Guildford, then up the Great Eastern Highway onto the scarp, all the way to Mundaring Weir Road. Lose the police up there among the trees.',
+      steps: [{ t: 'wanted', stars: 4 }, { t: 'goto', car: true, at: [18600, -5350], r: 14, text: 'Get up into the hills' }, { t: 'evade', text: 'Lose the police' }] }; } },
   { id: 'jxairport', at: [9649, -2078], make(r, g) {
     const T = []; for (let k = 0; k < 8 && T.length < 6; k++) { const s = jobSpotAt(r, 9800, -2600, 200, 1600, 2); if (s && !T.some(t => Math.hypot(t.at[0] - s.px, t.at[1] - s.pz) < 200)) { const { car } = jobCar(r, 3); car.armor = 4; T.push({ at: [s.px, s.pz, s.ph], car, moving: k % 2 === 1 }); } }
     return T.length >= 4 && { kind: 'hitlist', name: 'Departure Lounge', reward: 25000, time: 480,
