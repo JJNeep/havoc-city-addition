@@ -150,6 +150,9 @@ function netApplyFx(N, e) {
   } else if (t === 'vx') {   // another player rammed a wall: knock out the same blocks here
     const s = STR.list[nnum(e[2], -1)];
     if (s && !s.state) voxCarve(s, nnum(e[3]), nnum(e[4]), nnum(e[5]), clamp(nnum(e[6], 1), 0.5, 9), 4, false, clamp(nnum(e[7], 0), 0, 4));
+  } else if (t === 'vxo') {   // the same, for a real Perth building (when it's loaded here)
+    const s = OSMB.on ? OSMB.byBid.get(nnum(e[2], NaN)) : null;
+    if (s && !s.state) voxCarve(s, nnum(e[3]), nnum(e[4]), nnum(e[5]), clamp(nnum(e[6], 1), 0.5, 9), 4, false, clamp(nnum(e[7], 0), 0, 4));
   } else if (t === 'bk') {   // another player smashed a tree or a crate
     brkNet(e);
   } else if (t === 'ac' || t === 'np' || t === 'nk') {   // another player's gunship: where it's circling, its napalm, its nuke

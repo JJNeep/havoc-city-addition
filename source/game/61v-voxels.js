@@ -60,7 +60,7 @@ function voxMaterial(s, tex, rest) {
 function hideStructVisual(s, which) {
   const dirty = new Set();
   for (const p of s.parts) {
-    if (p.hid || !which(p)) continue; p.hid = true;
+    if (p.hid || !which(p)) continue; p.hid = true; if (p.roofPart) s.roofHid = true;
     const a = p.mesh.geometry.attributes.position.array;
     if (!p.home) p.home = a.slice(p.start * 3, (p.start + p.count) * 3);
     for (let i = p.start * 3, e = (p.start + p.count) * 3; i < e; i += 3) a[i + 1] = -500;
@@ -73,7 +73,7 @@ function hideStructVisual(s, which) {
 // block size: the setting, made bigger on huge buildings so the block count stays playable
 function voxSize(s) {
   const b0 = s.bldgs[0]; if (b0.vs) return b0.vs;
-  const H = s.top - s.y0, w = s.x1 - s.x0, d = s.z1 - s.z0, est = vs => (2 * (w + d) * H + w * d * (H / 3.6 + 1) + (w + d) * H * 0.7) / (vs * vs);
+  const H = (s.voxTop || s.top) - s.y0, w = s.x1 - s.x0, d = s.z1 - s.z0, est = vs => (2 * (w + d) * H + w * d * (H / 3.6 + 1) + (w + d) * H * 0.7) / (vs * vs);
   let vs = clamp(+settings.voxel || 1, 0.4, 3);
   while (est(vs) > 42000) vs *= 1.1;
   return vs;
@@ -87,14 +87,15 @@ const hexN = h => parseInt(h.slice(1), 16);
 function voxelize(s) {
   if (s.vox) return s.vox;
   if (s.state || s.kind !== 'bldg' || !s.bldgs.length) return null;
-  const vs = voxSize(s), H = s.top - s.y0, w = s.x1 - s.x0, d = s.z1 - s.z0;
+  const vs = voxSize(s), H = (s.voxTop || s.top) - s.y0, w = s.x1 - s.x0, d = s.z1 - s.z0;   // voxTop: under a pitched roof, only up to the eaves
   const nx = Math.max(2, Math.round(w / vs)), nz = Math.max(2, Math.round(d / vs)), ny = Math.max(2, Math.round(H / vs));
   const sx = w / nx, sz = d / nz, sy = H / ny, N = nx * ny * nz, L = nx * nz;
   const occ = new Uint8Array(N), kind = new Uint8Array(N), sec = new Uint8Array(N), mask = new Uint8Array(N), col = new Uint32Array(N);
   const id = (ix, iy, iz) => iy * L + iz * nx + ix, fh = Math.max(2, Math.round(3.6 / sy)), rng = mulberry32(Math.round(s.x0 * 7.3 + s.z0 * 13.1 + s.top * 3.7));
   const put = (k, kd, c, si, m) => { occ[k] = 1; kind[k] = kd; col[k] = c; sec[k] = si; mask[k] = m || 0; };
   const tex = s.bldgs[0].tex || 'office';
-  s.bldgs.slice(0, 4).forEach((b, si) => {
+  const inside = s.osm != null ? voxFoot(s, { nx, ny, nz, sx, sy, sz, fh, put, id, occ, rng }) : null;   // a real Perth building: its own footprint
+  if (!inside) s.bldgs.slice(0, 4).forEach((b, si) => {
     const ix0 = clamp(Math.round((b.x0 - s.x0) / sx), 0, nx - 1), ix1 = clamp(Math.round((b.x1 - s.x0) / sx) - 1, ix0, nx - 1);
     const iz0 = clamp(Math.round((b.z0 - s.z0) / sz), 0, nz - 1), iz1 = clamp(Math.round((b.z1 - s.z0) / sz) - 1, iz0, nz - 1);
     const iy0 = clamp(Math.round((b.y - s.y0) / sy), 0, ny - 1), iy1 = clamp(Math.round((b.y + b.h - s.y0) / sy) - 1, iy0, ny - 1);
@@ -146,7 +147,8 @@ function voxelize(s) {
   let n = 0; for (let k = 0; k < N; k++) if (occ[k]) n++;
   const geo = new THREE.BoxGeometry(1, 1, 1), aVx = new Float32Array(Math.max(1, n) * 2), aHide = new Float32Array(Math.max(1, n));
   const mesh = new THREE.InstancedMesh(geo, voxMaterial(s, tex), Math.max(1, n));
-  mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3((s.x0 + s.x1) / 2, s.y0 + H / 2, (s.z0 + s.z1) / 2), Math.hypot(w, H, d) / 2 + 1);   // the blocks never leave the building's own box, so it can be culled off screen
   const inst = new Int32Array(N).fill(-1);
   let ii = 0;
   for (let k = 0; k < N; k++) {
@@ -166,7 +168,7 @@ function voxelize(s) {
   W.group.add(mesh);
   hideStructVisual(s, p => p.facade); clearStructBoxes(s);
   let ground = 0; for (let k = 0; k < L; k++) if (occ[k] && (kind[k] === VK.WALL || kind[k] === VK.PART)) ground++;
-  s.vox = { nx, ny, nz, sx, sy, sz, fh, occ, kind, col, inst, mesh, tex, hide: hideAttr, cols: new Map(), slabs: new Map(), total: n, left: n, ground, groundLeft: ground, id };
+  s.vox = { nx, ny, nz, sx, sy, sz, fh, occ, kind, col, inst, mesh, tex, hide: hideAttr, cols: new Map(), slabs: new Map(), total: n, left: n, ground, groundLeft: ground, id, inside };
   for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) voxColumn(s, ix, iz);
   for (let iy = 0; iy < ny; iy++) voxLayer(s, iy);
   // every block weighs something, and can carry a few times what it carried standing up
@@ -177,6 +179,57 @@ function voxelize(s) {
   for (let k = 0; k < N; k++) if (occ[k]) V.cap[k] = st0[k] * sf + V.w[k] * 3;
   VOX.list.push(s);
   return s.vox;
+}
+// A real building (35b-osmbldg.js) can be any shape: blocks where the footprint is, walls round its edge (wearing the
+// facade on the outward faces), the roof on top, and inside, a floor every storey, a partition and furniture.
+function voxFoot(s, c) {
+  const { nx, ny, nz, sx, sy, sz, fh, put, id, occ, rng } = c, L = nx * nz, b = s.bldgs[0], P = osmbFoot(s), n = P.length >> 1;
+  const inside = new Uint8Array(L);
+  for (let iz = 0; iz < nz; iz++) {
+    const zc = s.z0 + (iz + 0.5) * sz;
+    for (let ix = 0; ix < nx; ix++) {
+      const xc = s.x0 + (ix + 0.5) * sx; let k = false;
+      for (let i = 0, j = n - 1; i < n; j = i++) { const zi = P[i * 2 + 1], zj = P[j * 2 + 1]; if ((zi > zc) !== (zj > zc) && xc < P[i * 2] + (zc - zi) / (zj - zi) * (P[j * 2] - P[i * 2])) k = !k; }
+      if (k) inside[iz * nx + ix] = 1;
+    }
+  }
+  let cnt = 0; for (let q = 0; q < L; q++) cnt += inside[q];
+  if (cnt < 4) { inside.fill(1); cnt = L; }   // a sliver thinner than a block: the whole box
+  const ins = (ix, iz) => ix >= 0 && iz >= 0 && ix < nx && iz < nz && inside[iz * nx + ix] === 1;
+  const tint = hexN(b.col || '#9a958c'), top = ny - 1;
+  for (let iz = 0; iz < nz; iz++) for (let ix = 0; ix < nx; ix++) {
+    if (!ins(ix, iz)) continue;
+    const m = (ins(ix + 1, iz) ? 0 : 1) | (ins(ix - 1, iz) ? 0 : 2) | (ins(ix, iz + 1) ? 0 : 4) | (ins(ix, iz - 1) ? 0 : 8);
+    if (m) for (let iy = 0; iy <= top; iy++) put(id(ix, iy, iz), VK.WALL, tint, 0, m | (iy === top ? 16 : 0));
+    else put(id(ix, top, iz), VK.ROOF, tint, 0, 16);
+  }
+  if (nx < 5 || nz < 5) return inside;   // too small to furnish
+  const inner = (ix, iz) => ins(ix, iz) && ins(ix + 1, iz) && ins(ix - 1, iz) && ins(ix, iz + 1) && ins(ix, iz - 1);
+  const slabs = []; for (let iy = fh; iy < top; iy += fh) slabs.push(iy);
+  for (const iy of slabs) for (let iz = 1; iz < nz - 1; iz++) for (let ix = 1; ix < nx - 1; ix++) if (inner(ix, iz)) put(id(ix, iy, iz), VK.FLOOR, rng() < 0.5 ? 0x8e8a83 : 0x948f87, 0);
+  const floors = [0, ...slabs.map(y => y + 1)], free = (x, y, z) => !occ[id(x, y, z)];
+  floors.forEach((fy, fi) => {
+    const ceil = fi < slabs.length ? slabs[fi] : top, room = ceil - fy; if (room < 1) return;
+    // a partition across the middle, with a doorway in it
+    const plaster = rng() < 0.5 ? 0xe6e0d4 : 0xd8d2c6, door = Math.max(1, Math.round(2.1 / sy)), dw = Math.max(1, Math.round(1.2 / sz));
+    if (nx >= 10) {
+      const px = Math.round(nx * (0.35 + rng() * 0.3)), dz = 1 + ((rng() * Math.max(1, nz - 2 - dw)) | 0);
+      for (let iz = 1; iz < nz - 1; iz++) if (inner(px, iz)) for (let y = fy; y < ceil; y++) if (free(px, y, iz) && !(iz >= dz && iz < dz + dw && y < fy + door)) put(id(px, y, iz), VK.PART, plaster, 0);
+    }
+    // furniture standing on the floor (shelves in a shop downstairs)
+    const types = fi === 0 && b.street ? ['shelf', 'shelf', 'cabinet', 'table'] : FURN_BY[b.tex] || FURN_BY.office;
+    const many = Math.min(26, Math.round(cnt * sx * sz / 20));
+    for (let k = 0; k < many; k++) {
+      const t = FURN[types[(rng() * types.length) | 0]], rot = rng() < 0.5;
+      const fx = Math.max(1, Math.round((rot ? t[1] : t[0]) / sx)), fz = Math.max(1, Math.round((rot ? t[0] : t[1]) / sz)), fyh = Math.min(room, Math.max(1, Math.round(t[2] / sy)));
+      const x0 = 1 + ((rng() * Math.max(1, nx - 2 - fx)) | 0), z0 = 1 + ((rng() * Math.max(1, nz - 2 - fz)) | 0), cc = hexN(t[3][(rng() * t[3].length) | 0]);
+      let ok = true;
+      for (let z = z0; z < z0 + fz && ok; z++) for (let x = x0; x < x0 + fx && ok; x++) { if (!inner(x, z)) ok = false; else for (let y = fy; y < fy + fyh; y++) if (!free(x, y, z)) { ok = false; break; } }
+      if (!ok) continue;
+      for (let y = fy; y < fy + fyh; y++) for (let z = z0; z < z0 + fz; z++) for (let x = x0; x < x0 + fx; x++) put(id(x, y, z), VK.FURN, cc, 0);
+    }
+  });
+  return inside;
 }
 // colliders. Walls (and anything on the ground storey) get one box per solid stretch of a column, with a bottom (y0)
 // when it doesn't reach the ground; floors and roofs get as few boxes per layer as cover what's left of them.
@@ -257,7 +310,7 @@ function voxCarve(s, x, y, z, r, fling, net, shock) {
   V.mesh.instanceMatrix.needsUpdate = true; if (V.hideDirty) { V.hide.needsUpdate = true; V.hideDirty = false; }
   const camD = Math.hypot(x - camera.position.x, z - camera.position.z);
   if (camD < 160) SFX.play(fell > 30 ? 'collapseS' : 'thud', clamp(0.25 + n * 0.02 + fell * 0.004, 0.2, 1) * clamp(1.1 - camD / 160, 0.1, 1), SFX.vary(0.12));
-  if (net) netFx(['vx', STR.list.indexOf(s), nr1(x), nr1(y), nr1(z), nr1(r), shock ? nr1(shock) : 0]);
+  if (net) netFx([s.osm != null ? 'vxo' : 'vx', s.osm != null ? s.osm : STR.list.indexOf(s), nr1(x), nr1(y), nr1(z), nr1(r), shock ? nr1(shock) : 0]);
   if (V.groundLeft < V.ground * 0.18 || V.left < V.total * 0.12) { collapseStruct(s, x, z); return n; }   // knocked off its feet, or mostly gone
   voxQueueSettle(s, x, y, z, 0.12);   // then the weight above finds out what's left to stand on
   return n;
@@ -576,6 +629,7 @@ function updateVox(dt) {
     const V = s.vox, base = WMAT[V.tex];
     if (base && V.mesh.material.emissiveIntensity !== base.emissiveIntensity) V.mesh.material.emissiveIntensity = base.emissiveIntensity;   // lit windows at night, like the building's normal material
     if (V.settleAt != null && GT >= V.settleAt) voxSettle(s);
+    if (s.osm != null) { const c = camera.position, vis = Math.hypot((s.x0 + s.x1) / 2 - c.x, (s.z0 + s.z1) / 2 - c.z) - Math.max(s.x1 - s.x0, s.z1 - s.z0) < scene.fog.far + 40; if (V.mesh.visible !== vis) V.mesh.visible = vis; }
   }
   if (dt) updateVoxGroups(dt);
   for (const g of VOX.groups) { const base = WMAT[g.tex]; if (base) g.mesh.material.emissiveIntensity = base.emissiveIntensity; }

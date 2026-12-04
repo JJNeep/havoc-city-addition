@@ -801,7 +801,7 @@ function buildWorldMeshes(W) {
         const w = new THREE.BufferGeometry(); for (const a in g.attributes) w.setAttribute(a, g.attributes[a]); if (g.index) w.setIndex(g.index); w.boundingSphere = sphere;
         const m = new THREE.InstancedMesh(w, WMAT.tree, cl.length); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = true; return m;   // InstancedMesh turns culling off by default; these bounds are right
       };
-      const hi = mk(hiG, true), lo = mk(loG, false); lo.visible = false;
+      const hi = mk(hiG, true), lo = mk(loG, false); lo.visible = false; hi.matrixAutoUpdate = lo.matrixAutoUpdate = false;
       cl.forEach((t, i) => { _v1.set(t.x, t.y, t.z); _q.setFromAxisAngle(UP, t.r); _s.setScalar(t.s); _m.compose(_v1, _q, _s); hi.setMatrixAt(i, _m); lo.setMatrixAt(i, _m); _c1.setScalar(t.tint); hi.setColorAt(i, _c1); lo.setColorAt(i, _c1); t.im = [hi, lo]; t.ii = i; });
       _s.set(1, 1, 1); root.add(hi, lo); W.inst.treeTiles.push({ hi, lo, x: cx, y: cy, z: cz, r });
     }
@@ -837,17 +837,29 @@ function buildWorldMeshes(W) {
     }
   }
   if (heads.length) {
-    const pm = new THREE.InstancedMesh(propGeo('tl'), WMAT.prop, heads.length); pm.castShadow = true;
-    const lg = new THREE.BoxGeometry(0.22, 0.22, 0.06);
-    const lm = new THREE.InstancedMesh(lg, WMAT.tlLamp, heads.length * 3);
-    heads.forEach((h, i) => {
-      h.y = heightAt(h.x, h.z); _v1.set(h.x, h.y, h.z); _q.setFromAxisAngle(UP, h.ry); _m.compose(_v1, _q, _s); pm.setMatrixAt(i, _m);
-      for (let k = 0; k < 3; k++) {
-        _v2.set(0, 5.02 - k * 0.32, -0.17).applyQuaternion(_q).add(_v1); _m.compose(_v2, _q, _s); lm.setMatrixAt(i * 3 + k, _m); lm.setColorAt(i * 3 + k, C('#202020'));
-        if (k === 0) { h.gx = _v2.x; h.gz = _v2.z; }
-      }
-    });
-    root.add(pm, lm); W.inst.tl = { pm, lm, heads };
+    // one pole mesh and one lamp mesh per map tile: a 1:1 city has tens of thousands of lights, and only the ones
+    // near the camera are drawn (and have their colours worked out)
+    const TT = 320, cells = new Map(), tg = propGeo('tl'), lg = new THREE.BoxGeometry(0.22, 0.22, 0.06), off = C('#202020'), tiles = [];
+    heads.forEach((h, i) => { h.y = heightAt(h.x, h.z); const k = Math.floor(h.x / TT) + ',' + Math.floor(h.z / TT); let c = cells.get(k); if (!c) cells.set(k, c = []); c.push(i); });
+    for (const ids of cells.values()) {
+      let cx = 0, cy = 0, cz = 0; for (const i of ids) { cx += heads[i].x; cy += heads[i].y; cz += heads[i].z; }
+      cx /= ids.length; cy = cy / ids.length + 3; cz /= ids.length;
+      let r = 0; for (const i of ids) r = Math.max(r, Math.hypot(heads[i].x - cx, heads[i].y - cy, heads[i].z - cz) + 7);
+      const sphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), r);
+      const wrap = g => { const w = new THREE.BufferGeometry(); for (const a in g.attributes) w.setAttribute(a, g.attributes[a]); if (g.index) w.setIndex(g.index); w.boundingSphere = sphere; return w; };
+      const pm = new THREE.InstancedMesh(wrap(tg), WMAT.prop, ids.length), lm = new THREE.InstancedMesh(wrap(lg), WMAT.tlLamp, ids.length * 3);
+      pm.castShadow = true;
+      ids.forEach((i, j) => {
+        const h = heads[i]; h.j = j; _v1.set(h.x, h.y, h.z); _q.setFromAxisAngle(UP, h.ry); _m.compose(_v1, _q, _s); pm.setMatrixAt(j, _m);
+        for (let k = 0; k < 3; k++) {
+          _v2.set(0, 5.02 - k * 0.32, -0.17).applyQuaternion(_q).add(_v1); _m.compose(_v2, _q, _s); lm.setMatrixAt(j * 3 + k, _m); lm.setColorAt(j * 3 + k, off);
+          if (k === 0) { h.gx = _v2.x; h.gz = _v2.z; }
+        }
+      });
+      for (const m of [pm, lm]) { m.frustumCulled = true; m.matrixAutoUpdate = false; m.visible = false; root.add(m); }   // InstancedMesh turns culling off by default; these bounds are right
+      tiles.push({ pm, lm, ids, x: cx, y: cy, z: cz, r, vis: false });
+    }
+    W.inst.tl = { heads, tiles };
   }
   return root;
 }
@@ -860,17 +872,24 @@ function propMatrix(p) {
   _m.compose(_v1, _q, _s); return _m;
 }
 const TL_DIM = { R: null };
+const TL_DRAW = { low: 230, medium: 300, high: 380 };   // past this a traffic light is a pixel or two: not drawn
 function updateTrafficLights() {
   const T = W.inst.tl; if (!T) return;
-  let dirty = false;
-  for (let i = 0; i < T.heads.length; i++) {
-    const h = T.heads[i], s = lightState(h.node, h.axis);
-    if (h.s === s) continue; h.s = s; dirty = true;
-    T.lm.setColorAt(i * 3, s === 'R' ? COL.tlR : TL_OFF);
-    T.lm.setColorAt(i * 3 + 1, s === 'Y' ? COL.tlY : TL_OFF);
-    T.lm.setColorAt(i * 3 + 2, s === 'G' ? COL.tlG : TL_OFF);
+  const c = camera.position, far = Math.min(scene.fog.far + 30, TL_DRAW[settings.quality] || 300);
+  for (const t of T.tiles) {
+    const vis = Math.hypot(t.x - c.x, t.y - c.y, t.z - c.z) - t.r < far;
+    if (vis !== t.vis) { t.vis = vis; t.pm.visible = vis; t.lm.visible = vis; }
+    if (!vis) continue;
+    let dirty = false;
+    for (const i of t.ids) {
+      const h = T.heads[i], s = lightState(h.node, h.axis);
+      if (h.s === s) continue; h.s = s; dirty = true; const j = h.j * 3;
+      t.lm.setColorAt(j, s === 'R' ? COL.tlR : TL_OFF);
+      t.lm.setColorAt(j + 1, s === 'Y' ? COL.tlY : TL_OFF);
+      t.lm.setColorAt(j + 2, s === 'G' ? COL.tlG : TL_OFF);
+    }
+    if (dirty) t.lm.instanceColor.needsUpdate = true;
   }
-  if (dirty) T.lm.instanceColor.needsUpdate = true;
 }
 const TL_OFF = new THREE.Color(0.03, 0.03, 0.03);
 

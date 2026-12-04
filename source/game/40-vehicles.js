@@ -127,7 +127,7 @@ function vehGround(v) {
 }
 // a car coming down hard on a building goes through the roof (and the floors under it, while it's still falling fast enough)
 function roofSmash(v, b, gh, imp) {
-  const S = b && b.struct; if (S && S.kind === 'osm' && !S.state && !v.remote && imp > 12) { hitStruct(S, (imp - 8) * 14 * Math.sqrt(v.mass / 1400), v.x, gh, v.z, v === G.player ? 'hero' : null); return false; }   // a real Perth building: a hard landing shakes it, enough and it falls
+  const S = b && b.struct;
   if (!S || S.kind !== 'bldg' || S.state || v.remote) return false;
   const need = 12 * Math.sqrt(1400 / v.mass); if (imp < need) return false;
   const r = clamp(Math.max(v.front, -v.rear) + 0.6 + (imp - need) * 0.05, 2.2, 4.6);

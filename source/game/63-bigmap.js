@@ -88,6 +88,7 @@ function drawBigMap() {
     if (M.runway) { g.fillStyle = '#9aa1ab'; g.fill(M.runway); }
   }
   g.setTransform(1, 0, 0, 1, 0, 0);
+  bmNames(g, s, tx, ty, w, h, u);   // suburbs, and street names when zoomed in (35n-names.js)
   const toS = (x, z) => [x * s + tx, z * s + ty];
   const P = BM.pois = [], poi = (x, y, r, o) => { P.push(Object.assign({ sx: x, sy: y, r }, o)); };
   // landmarks that don't have their own marker: a labelled badge you can click

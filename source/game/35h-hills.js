@@ -199,7 +199,7 @@ function hillsChunk(ci, cj) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(hillsIndex()); g.computeBoundingSphere();
-  const m = new THREE.Mesh(g, hillsMat()); m.receiveShadow = true; return m;
+  const m = new THREE.Mesh(g, hillsMat()); m.receiveShadow = true; m.matrixAutoUpdate = false; return m;
 }
 // the roads: a strip along each road at its own height, gravel shoulders easing down to the cut either side
 function hillsRoadMeshes(W) {

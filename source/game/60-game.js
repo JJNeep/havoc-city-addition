@@ -373,7 +373,7 @@ function updateGlow() {
   }
   if (T.lamps > 0) {
     const L = W.inst.props.lamp; if (L) for (const p of L.list) { if (p.st !== 0) continue; if ((p.hx - cx) ** 2 + (p.hz - cz) ** 2 > 180 * 180) continue; gl.add(p.hx, p.y + 6.9, p.hz, COL.sodium, 2.6, 0.55 * T.lamps); }
-    const TL = W.inst.tl; if (TL) for (const h of TL.heads) { if ((h.gx - cx) ** 2 + (h.gz - cz) ** 2 > 110 * 110) continue; const s = h.s || 'R'; const k = s === 'R' ? 0 : s === 'Y' ? 1 : 2; gl.add(h.gx, h.y + 5.02 - k * 0.32, h.gz, s === 'R' ? COL.tlR : s === 'Y' ? COL.tlY : COL.tlG, 1.1, 0.7 * T.lamps); }
+    const TL = W.inst.tl; if (TL) for (const t of TL.tiles) if (t.vis) for (const i of t.ids) { const h = TL.heads[i]; if ((h.gx - cx) ** 2 + (h.gz - cz) ** 2 > 110 * 110) continue; const s = h.s || 'R'; const k = s === 'R' ? 0 : s === 'Y' ? 1 : 2; gl.add(h.gx, h.y + 5.02 - k * 0.32, h.gz, s === 'R' ? COL.tlR : s === 'Y' ? COL.tlY : COL.tlG, 1.1, 0.7 * T.lamps); }
   }
   if (T.lamps > 0 && W.stadium && W.stadium.lights) for (const [x, y, z] of W.stadium.lights) if ((x - cx) ** 2 + (z - cz) ** 2 < 600 * 600) gl.add(x, y, z, COL.head, 9, 0.7 * T.lamps);
   weaponGlow(gl);
@@ -415,6 +415,7 @@ function hudS(id, prop, v) { const k = id + '.' + prop; if (_hudC[k] !== v) { _h
 function hudH(id, v) { v = !!v; const k = id + '.h'; if (_hudC[k] !== v) { _hudC[k] = v; el(id).hidden = v; } }
 function updateHUD(dt) {
   const P = G.player, F = PF(); if (!F) return;
+  updateNames(dt);   // the street and suburb you're in, on the real map (35n-names.js)
   const mph = settings.units === 'mph', PL = G.plane, foot = !PL && (G.onFoot || !P);
   hudH('spdrow', foot); hudH('n2oLabel', foot); hudH('n2oBar', foot);
   hudT('hpLabel', PL ? 'Hull' : foot ? 'Health' : 'Body');
@@ -666,7 +667,8 @@ function loadWorld(id) {
   PROPS.active.length = 0; PROPS.emitters.length = 0; clearBoom();
   W = genWorld(id);
   DECALS.clear();
-  W.group = buildWorldMeshes(W); scene.add(W.group); buildShops(); initStructs(); osmbInit(); hillsInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
+  W.group = buildWorldMeshes(W); W.group.matrixAutoUpdate = false; scene.matrixAutoUpdate = false; scene.add(W.group);   // neither ever moves: then the thousands of static tiles inside skip their matrix sums each frame
+  buildShops(); initStructs(); osmbInit(); hillsInit(); namesInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
   for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } VEH.list.push(v); }
   spawnForSale(); clearThieves();
   APP.worldId = id;

@@ -9,6 +9,7 @@ function indoorCount() { let n = 0; for (const p of PED.list) if (p.active && p.
 // the storey a standing person on block layer iy is on: the ground, or a floor slab right under them
 function indoorStand(V, ix, iy, iz) {
   if (ix < 0 || iz < 0 || ix >= V.nx || iz >= V.nz || iy < 0 || iy >= V.ny) return false;
+  if (V.inside && !V.inside[iz * V.nx + ix]) return false;   // a real building's box takes in some of the yard
   if (iy > 0 && !(V.occ[V.id(ix, iy - 1, iz)] && V.kind[V.id(ix, iy - 1, iz)] !== VK.ROOF)) return false;
   const head = Math.max(2, Math.ceil(1.7 / V.sy));
   for (let k = 0; k < head; k++) { if (iy + k >= V.ny) return false; if (V.occ[V.id(ix, iy + k, iz)]) return false; }

@@ -491,8 +491,8 @@ function osmMapTile(W, lv, i, j) {
     const live = new Path2D(), dead = new Path2D();
     for (let b = ja; b <= jb; b++) for (let a = ia; a <= ib; a++) {
       const k = b * t.NX + a;
-      for (let q = t.start[k]; q < t.start[k + 1]; q++) { const id = t.list[q]; if (osmBldHidden(W, id)) continue; const P = OSM_MAP.gone.has(id) ? dead : live, o = B.off[id] * 2, n = B.cnt[id]; P.moveTo(B.v[o], B.v[o + 1]); for (let s = 1; s < n; s++) P.lineTo(B.v[o + s * 2], B.v[o + s * 2 + 1]); P.closePath(); }
-      for (let q = D.ft.start[k]; q < D.ft.start[k + 1]; q++) { const id = D.ft.list[q]; if (osmFillHidden(W, id)) continue; const P = OSM_MAP.gone.has(-1 - id) ? dead : live, c2 = Math.cos(F.a[id]), s2 = Math.sin(F.a[id]), hx = F.w[id] / 2, hz = F.d[id] / 2;
+      for (let q = t.start[k]; q < t.start[k + 1]; q++) { const id = t.list[q]; if (osmBldHidden(W, id)) continue; const P = OSM_MAP.gone.has(id) ? dead : live; if (lv) { const q4 = id * 4; P.rect(B.bx[q4], B.bx[q4 + 1], Math.max(B.bx[q4 + 2] - B.bx[q4], 4), Math.max(B.bx[q4 + 3] - B.bx[q4 + 1], 4)); continue; } const o = B.off[id] * 2, n = B.cnt[id]; P.moveTo(B.v[o], B.v[o + 1]); for (let s = 1; s < n; s++) P.lineTo(B.v[o + s * 2], B.v[o + s * 2 + 1]); P.closePath(); }
+      for (let q = D.ft.start[k]; q < D.ft.start[k + 1]; q++) { const id = D.ft.list[q]; if (osmFillHidden(W, id)) continue; const P = OSM_MAP.gone.has(-1 - id) ? dead : live, c2 = Math.cos(F.a[id]), s2 = Math.sin(F.a[id]), hx = F.w[id] / 2, hz = F.d[id] / 2; if (lv) { P.rect(F.x[id] - hx, F.z[id] - hz, hx * 2, hz * 2); continue; }
         for (let s = 0; s < 4; s++) { const u = s === 0 || s === 3 ? -hx : hx, v = s < 2 ? -hz : hz, x = F.x[id] + u * c2 - v * s2, z = F.z[id] + u * s2 + v * c2; s ? P.lineTo(x, z) : P.moveTo(x, z); } P.closePath(); }
     }
     g.fillStyle = '#48505f'; g.fill(live); g.fillStyle = '#6b5640'; g.fill(dead);
@@ -514,9 +514,9 @@ function osmMapDirty(x, z) { for (const key of [...OSM_MAP.cache.keys()]) { cons
 // g already maps world metres to the screen; ppm is screen pixels per metre. Draws at most `budget` new tiles,
 // standing in coarser ones for the rest (the next frame carries on).
 function osmMapDraw(g, x0, z0, x1, z1, ppm, budget) {
-  const lv = ppm > 0.22 ? 0 : ppm > 0.05 ? 1 : 2;
-  let made = 0;
-  const draw = (l, i, j, tryOnly) => { const T = 256 * OSM_MAP.mpp[l], key = l + ':' + i + ':' + j; if (!OSM_MAP.cache.has(key)) { if (tryOnly || made >= (budget || 99)) return false; made++; } g.drawImage(osmMapTile(W, l, i, j), i * T, j * T, T, T); return true; };
+  const lv = ppm > 0.22 ? 0 : ppm > 0.05 ? 1 : 2, tEnd = performance.now() + 10;
+  let made = 0, left = false;
+  const draw = (l, i, j, tryOnly) => { const T = 256 * OSM_MAP.mpp[l], key = l + ':' + i + ':' + j; if (!OSM_MAP.cache.has(key)) { if (tryOnly) return false; if (made >= (budget || 99) || (made && performance.now() > tEnd)) { left = true; return false; } made++; } g.drawImage(osmMapTile(W, l, i, j), i * T, j * T, T, T); return true; };
   const T = 256 * OSM_MAP.mpp[lv];
   g.imageSmoothingEnabled = true;
   for (let j = Math.floor(z0 / T); j * T < z1; j++) for (let i = Math.floor(x0 / T); i * T < x1; i++) {
@@ -524,7 +524,7 @@ function osmMapDraw(g, x0, z0, x1, z1, ppm, budget) {
     // not drawn yet: the coarser picture of the same spot
     for (let l = lv + 1; l <= 2; l++) { const T2 = 256 * OSM_MAP.mpp[l], i2 = Math.floor(i * T / T2), j2 = Math.floor(j * T / T2); g.save(); g.beginPath(); g.rect(i * T, j * T, T, T); g.clip(); const ok = draw(l, i2, j2, l < 2); g.restore(); if (ok) break; }
   }
-  return made;
+  return left ? Math.max(made, budget || 1) : made;   // left over: the caller draws again next frame
 }
 // the menu's little map, straight from the data (the full map isn't built until you play it)
 function osmPreview(canvas) {

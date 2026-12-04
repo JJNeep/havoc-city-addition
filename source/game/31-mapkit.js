@@ -185,7 +185,7 @@ function tileViews(geo, keys, order, mat, cast, root, out) {
     const bb = new THREE.Box3(); for (let v = start; v < end; v++) { const y = pos.getY(v); if (y < -100) continue; _v1.set(pos.getX(v), y, pos.getZ(v)); bb.expandByPoint(_v1); }
     if (bb.isEmpty()) continue;
     g.boundingBox = bb; g.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 2;
-    const m = new THREE.Mesh(g, mat); m.castShadow = !!cast; m.receiveShadow = true; root.add(m);
+    const m = new THREE.Mesh(g, mat); m.castShadow = !!cast; m.receiveShadow = true; m.matrixAutoUpdate = false; root.add(m);
     out.push(m);
   }
 }

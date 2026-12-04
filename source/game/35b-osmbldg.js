@@ -3,7 +3,7 @@
 //  Real footprints with walls, hip roofs on the houses, flat roofs on the rest, shopfronts on the shops.
 //  The ones near you get colliders (the footprint cut into boxes) and can be knocked down; what falls stays down.
 // =====================================================================
-const OSMB = { on: false, RT: 512, tiles: new Map(), col: new Map(), gone: new Set(), byBid: new Map(), bufs: null, sky: [], busy: null, stats: { built: 0, ms: 0 } };
+const OSMB = { on: false, RT: 512, tiles: new Map(), col: new Map(), gone: new Set(), byBid: new Map(), bufs: null, sky: [], busy: null, stats: { built: 0, ms: 0 }, wrecked: new Set(), WRECKS: 48, WRECK_BLOCKS: 260000 };
 const OSMB_MATS = ['house', 'brick', 'office', 'glass', 'shopf', 'roof'];
 const OSMB_FAC = { office: [32, 28.8], house: [27.2, 27.2], brick: [28, 28.8], glass: [24, 28.8], shopf: [64, 4.4] };
 const OSMB_COL = {
@@ -151,22 +151,51 @@ function osmbEmit(D, id, bufs) {
   if (S.hip) osmbHipRoof(bufs, S.obb, S.wallH, S.rise, _ocol); else osmbFlatRoof(bufs, n, S.wallH, _ocol);
   for (const m of used) if (bufs[m].v > st[m]) seg.push([m, st[m], bufs[m].v - st[m]]);
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < n; i++) { if (_ox[i] < x0) x0 = _ox[i]; if (_ox[i] > x1) x1 = _ox[i]; if (_oz[i] < z0) z0 = _oz[i]; if (_oz[i] > z1) z1 = _oz[i]; }
-  return { id, seg, x0, z0, x1, z1, top: S.top, col: S.col };
+  return { id, seg, x0, z0, x1, z1, top: S.top, col: S.col, wall: S.wall, wallH: S.wallH, hip: S.hip, rise: S.rise, shop: S.shop };
 }
 // ---------- knocking them down: each building is a structure (61-destruct.js), made when it first streams in ----------
+// The same as the game's own buildings: the first real hit turns it into blocks (61v-voxels.js, in its own footprint's
+// shape), which explosions, rams and planes knock out; it falls when its footing goes.
 function osmbStruct(D, id, box) {
   let s = OSMB.byBid.get(id); if (s) return s;
-  const b = box || osmbBox(D, id); if (!b) return null;
-  s = newStruct(b.x0, b.z0, b.x1, b.z1, 0, b.top, b.col, 'osm'); s.osm = id; s.refs = 0;
-  if (b.top > 60) s.hp = s.maxHp = 1800;   // the towers take some doing
+  const b = box && box.wall ? box : osmbBox(D, id); if (!b) return null;
+  s = newStruct(b.x0, b.z0, b.x1, b.z1, 0, b.top, b.col, 'bldg'); s.osm = id; s.refs = 0;
+  const pitched = b.hip && b.wall !== 'roof'; if (pitched) s.voxTop = b.wallH;   // blocks up to the eaves; the roof stays a roof
+  const [tu, tv] = OSMB_FAC[b.wall] || [8, 8], ov = ((osmbRand(id, 8) * 8) | 0) / 8;   // the blocks' windows line up with the walls' rows
+  s.bldgs.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, y: 0, h: pitched ? b.wallH : b.top, tex: b.wall, col: b.col, street: !!b.shop, _uvp: [tu, tv, 0, ov], osm: true });
   OSMB.byBid.set(id, s); STR.grid.insert(s, s.x0, s.z0, s.x1, s.z1);
   return s;
 }
-function osmbBox(D, id) { const n = osmbRing(D, id); if (n < 3) return null; const S = osmbShape(D, id, n); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < n; i++) { if (_ox[i] < x0) x0 = _ox[i]; if (_ox[i] > x1) x1 = _ox[i]; if (_oz[i] < z0) z0 = _oz[i]; if (_oz[i] > z1) z1 = _oz[i]; } return { x0, z0, x1, z1, top: S.top, col: S.col }; }
+function osmbBox(D, id) { const n = osmbRing(D, id); if (n < 3) return null; const S = osmbShape(D, id, n); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < n; i++) { if (_ox[i] < x0) x0 = _ox[i]; if (_ox[i] > x1) x1 = _ox[i]; if (_oz[i] < z0) z0 = _oz[i]; if (_oz[i] > z1) z1 = _oz[i]; } return { x0, z0, x1, z1, top: S.top, col: S.col, wall: S.wall, wallH: S.wallH, hip: S.hip, rise: S.rise, shop: S.shop }; }
+// the footprint, for the blocks
+function osmbFoot(s) { const n = osmbRing(W.osm, s.osm), P = new Float32Array(n * 2); for (let i = 0; i < n; i++) { P[i * 2] = _ox[i]; P[i * 2 + 1] = _oz[i]; } return P; }
 function osmbRelease(s) {
   if (--s.refs > 0 || STR.active.includes(s)) return;
+  if (s.vox && !s.state) {   // in blocks, and nothing near it is loaded any more
+    if (s.vox.left < s.vox.total) { OSMB.wrecked.add(s); osmbWreckCap(); return; }   // knocked about: kept as it is, holes and all, for when you come back
+    voxDissolve(s, true); s.vox = null;   // not a block gone: it's a whole building again
+  }
+  osmbForget(s);
+}
+function osmbForget(s) {
+  OSMB.wrecked.delete(s);
   if (s.rubbleM) { const rm = s.rubbleM; W.group.remove(rm); rm.geometry.dispose(); const i = STR.rubble.indexOf(rm); if (i >= 0) STR.rubble.splice(i, 1); s.rubbleM = null; }
   OSMB.byBid.delete(s.osm); STR.grid.remove(s, s.x0, s.z0, s.x1, s.z1);
+}
+// Too many wrecks kept out of sight (or too many blocks in them): the one furthest away is dealt with. Badly
+// smashed, it has come down by the time you get back; a few holes, and they've been patched up.
+function osmbWreckCap() {
+  for (let k = 0; k < 8; k++) {
+    let blocks = 0; for (const s of OSMB.wrecked) blocks += s.vox ? s.vox.total : 0;
+    if (OSMB.wrecked.size <= OSMB.WRECKS && blocks <= OSMB.WRECK_BLOCKS) return;
+    const c = camera.position; let far = null, fd = -1;
+    for (const s of OSMB.wrecked) { if (s.refs > 0) continue; const d = Math.hypot((s.x0 + s.x1) / 2 - c.x, (s.z0 + s.z1) / 2 - c.z); if (d > fd) { fd = d; far = s; } }
+    if (!far) return;
+    const fell = far.vox && far.vox.left < far.vox.total * 0.6;
+    voxDissolve(far, true); far.vox = null;
+    if (fell) { far.state = 2; osmbCollapsed(far); }   // remembered, on the map, and the other players hear
+    osmbForget(far);
+  }
 }
 // collapseStruct (61-destruct.js) calls this: remember it, update the map, tell the other players
 function osmbCollapsed(s) {
@@ -195,7 +224,7 @@ function osmbClear() {
   for (const T of OSMB.tiles.values()) osmbDropTile(T, true);
   for (const C of OSMB.col.values()) osmbDropCol(C, true);
   for (const m of OSMB.sky) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); }
-  OSMB.tiles.clear(); OSMB.col.clear(); OSMB.byBid.clear(); OSMB.sky = []; OSMB.busy = null;
+  OSMB.tiles.clear(); OSMB.col.clear(); OSMB.byBid.clear(); OSMB.sky = []; OSMB.busy = null; OSMB.wrecked = new Set();
 }
 // the city towers, drawn simply, so the skyline is there from right across the map
 function osmbSkyline() {
@@ -282,7 +311,9 @@ function osmbStep(T, n) {
   for (const r of T.recs) {
     const s = osmbStruct(D, r.id, r); if (!s) continue;
     s.refs++; T.structs.push(s);
-    for (const [m, start, count] of r.seg) s.parts.push({ mesh: M[m], start, count, cx: (r.x0 + r.x1) / 2, cy: r.top / 2, cz: (r.z0 + r.z1) / 2, h: r.top, top: r.top, used: true, facade: m !== 'roof', osmT: T });
+    const pitched = r.hip && r.wall !== 'roof';   // a pitched roof is its own part: it comes off when a blast reaches it
+    for (const [m, start, count] of r.seg) { const rp = pitched && m === 'roof'; s.parts.push({ mesh: M[m], start, count, cx: (r.x0 + r.x1) / 2, cy: rp ? r.wallH + r.rise / 2 : r.top / 2, cz: (r.z0 + r.z1) / 2, h: rp ? Math.max(2, r.rise) : r.top, top: r.top, used: true, facade: !rp, roofPart: rp, osmT: T }); }
+    if (s.vox) hideStructVisual(s, p => p.osmT === T && (p.facade || (p.roofPart && s.roofHid)));   // already in blocks: only the blocks show
   }
   // rubble where buildings have already come down
   for (const id of OSMB.gone) {
@@ -332,8 +363,9 @@ function osmbMakeCol(k) {
     const n = osmbRing(D, id); if (n < 3) return;
     const S = osmbShape(D, id, n), h = S.hip ? S.wallH + S.rise * 0.6 : S.top;
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let q = 0; q < n; q++) { if (_ox[q] < x0) x0 = _ox[q]; if (_ox[q] > x1) x1 = _ox[q]; if (_oz[q] < z0) z0 = _oz[q]; if (_oz[q] > z1) z1 = _oz[q]; }
-    const s = osmbStruct(D, id, { x0, z0, x1, z1, top: S.top, col: S.col }); if (!s || s.state) return;
+    const s = osmbStruct(D, id, { x0, z0, x1, z1, top: S.top, col: S.col, wall: S.wall, wallH: S.wallH, hip: S.hip, rise: S.rise, shop: S.shop }); if (!s || s.state) return;
     s.refs++; C.structs.push(s);
+    if (s.vox) return;   // in blocks already: the blocks are its colliders
     strips.length = 0; osmbRaster(n, h, strips);
     for (const o of strips) {
       const b = { x0: o.mx0, z0: o.z0, x1: o.mx1, z1: o.z1, h, kind: 'b', struct: s, osm: true };
