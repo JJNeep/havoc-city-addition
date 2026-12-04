@@ -23,7 +23,7 @@ function beachPoint(B, r) {
 function setupBeach() {
   for (const B of BEACH.polys) if (B.spots) for (const s of B.spots) s.ped = null;
   if (BEACH.grp) { scene.remove(BEACH.grp); BEACH.grp.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-  BEACH.polys = []; BEACH.grp = null; BEACH.main = null; BEACH.umbs = []; BEACH.dirty = true; BEACH.t = 0;
+  BEACH.polys = []; BEACH.grp = null; BEACH.main = null; BEACH.allUmb = false; BEACH.umbs = []; BEACH.dirty = true; BEACH.t = 0;
   if (!W.osm || !W.osm.G) return;
   const pyl = W.osm.poi.find(p => p.n === 'Cottesloe Pylon'), cx = pyl ? pyl.x : -10186, cz = pyl ? pyl.z : 4752;
   W.osm.G.forEach((g, i) => {
@@ -116,7 +116,7 @@ function beachDraw() {
   for (const B of BEACH.polys) {
     if (!B.on || !B.spots) continue;
     for (const s of B.spots) {
-      if (s.r >= BEACH.frac || s.kind === 'stand' || s.kind === 'stroll' || s.kind === 'swim') continue;
+      if ((s.r >= BEACH.frac && !(BEACH.allUmb && s.kind === 'umb')) || s.kind === 'stand' || s.kind === 'stroll' || s.kind === 'swim') continue;
       if (nt < BEACH.CAP * 2) { _be.set(0, s.h, 0); _q.setFromEuler(_be); _v1.set(s.tx, heightAt(s.tx, s.tz), s.tz); _s.set(1, 1, 1); _m.compose(_v1, _q, _s); BEACH.towel.setMatrixAt(nt, _m); _c1.set(s.col).multiplyScalar(0.78); BEACH.towel.setColorAt(nt, _c1); nt++; }
       if (s.kind !== 'umb' || nu >= BEACH.CAP) continue;
       // standing, or knocked flat on the sand
@@ -188,7 +188,7 @@ function updateBeach(dt) {
   const V = G.player;
   if (V && BEACH.umbs.length && Math.abs(V.speed || 0) > 3) for (const s of BEACH.umbs) {
     if ((s.x - V.x) ** 2 + (s.z - V.z) ** 2 > 2.6) continue;
-    s.down = rand(-0.6, 0.6); BEACH.dirty = true; G.stats.props++; SFX.clank(0.35);
+    s.down = rand(-0.6, 0.6); BEACH.dirty = true; G.stats.props++; SFX.clank(0.35); jobBrolly(s.x, s.z);
     if (s.ped && s.ped.active && !s.ped.rag) panic(s.ped, V.x, V.z, 4);
   }
   if (BEACH.dirty) { BEACH.dirty = false; beachDraw(); }

@@ -265,7 +265,7 @@ function buildJobs() {
   // the big ones: right across the map
   if (W.osm) for (const S of JOB_SPECIALS) {
     const r = jobRng(jobHash('sp:' + S.id)), g = jobRoad(S.at[0], S.at[1], 2); if (!g) continue;
-    const d = S.make(r, g); if (d) add(d, g, 3, jobPlaceAt(g.x, g.z), S.id);
+    const d = S.make(r, g); if (d) add(d, g, S.tier != null ? S.tier : 3, jobPlaceAt(g.x, g.z), S.id);
   }
   return out;
 }
