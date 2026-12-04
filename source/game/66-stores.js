@@ -277,6 +277,7 @@ function storeMenuItems(st) {
   }
   if (st.kind === 'dealer') return dealerMenu(st);
   if (st.kind === 'gas') return gasMenu();
+  if (st.kind === 'food') return foodMenu(st);
   if (st.kind === 'disguise') return [
     { label: 'New outfit', sub: wanted.stars ? 'Police lose track of you' : 'A fresh look', price: DISGUISE_COST, can: () => true, buy: () => disguise(false) },
     { label: 'Your usual look', sub: 'Back to normal', price: 0, can: () => true, buy: () => disguise(true) }
@@ -443,7 +444,7 @@ function updateStores(dt) {
   // armour on the HUD
   const ar = Math.round((HERO.armor || 0) / (HERO.armorMax || 100) * 100), atier = HERO.armorTier || 0;
   if (MECH.ar !== ar || MECH.atier !== atier) { MECH.ar = ar; MECH.atier = atier; const a = $('#arFill'); if (a) { a.style.width = ar + '%'; a.style.background = atier ? RAR[ARMOR[atier].rar] : ''; $('#arRow').hidden = ar <= 0; $('#arLabel').hidden = ar <= 0; $('#arLabel').textContent = 'Armour' + (atier ? ' ' + ['', 'I', 'II', 'III', 'IV'][atier] : ''); } }
-  if (MENU.st && SHOP.menu !== MENU.st) closeMenu();
+  if (MENU.st && SHOP.menu !== MENU.st && MENU.st.kind !== 'food') closeMenu();   // food counters close their own menu (66f-food.js)
   else if (MENU.st && ((GT * 4) | 0) !== MENU.tick) { MENU.tick = (GT * 4) | 0; refreshMenu(); }
 }
 function storeIcon(st) { return STORE_LOOK[st.kind] || null; }

@@ -81,6 +81,7 @@ function toggleVehicle() {
     if (HERO.chute) return;
     if (pugToggle()) return;
     if (LOOT.bench) { if (BENCH.open) closeBench(); else openBench(); return; }
+    if (FOOD.near) { if (MENU.st === FOOD.near.st) closeMenu(); else openMenu(FOOD.near.st); return; }
     if (QST.near) { openQuests(); return; }
     const pl = nearPlane(); if (pl) { enterPlane(pl); return; }
     const v = findEnterable();
@@ -210,7 +211,7 @@ function heroUpdate(dt) {
   if (swim && !HERO.swim) { splash(p.x, p.z, 2 + Math.abs(HERO.vy)); feed('Swimming. Head for the shore', 'blue'); }
   HERO.swim = swim;
   if (swim) HERO.chute = null;
-  const target = HERO.chute ? (HERO.chute.free ? (fwd > 0 ? 14 : 4) : fwd > 0 ? 8 : fwd < 0 ? 2.5 : 5) : swim ? (fwd > 0 ? (sprint ? 2.8 : 1.8) : fwd < 0 ? -1 : 0) : fwd > 0 ? (sprint ? 6.4 : 2.6) : fwd < 0 ? -1.8 : 0;
+  const target = HERO.chute ? (HERO.chute.free ? (fwd > 0 ? 14 : 4) : fwd > 0 ? 8 : fwd < 0 ? 2.5 : 5) : swim ? (fwd > 0 ? (sprint ? 2.8 : 1.8) : fwd < 0 ? -1 : 0) : fwd > 0 ? (sprint ? 6.4 : 2.6) * (HERO.rushT > GT ? 1.4 : 1) : fwd < 0 ? -1.8 : 0;
   p.sp = lerp(p.sp, HERO.rbx ? target * Math.max(0.35, rbxMag) : target, damp(swim ? 4 : 9, dt));
   const mvH = HERO.rbx && HERO.mvYaw !== undefined ? HERO.mvYaw : p.h;
   p.x += Math.sin(mvH) * p.sp * dt; p.z += Math.cos(mvH) * p.sp * dt;

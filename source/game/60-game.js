@@ -468,6 +468,7 @@ function updateHUD(dt) {
   }
   if (HUD.exitHintT > 0) HUD.exitHintT -= dt;
   if (SHOP.prompt && !G.down && (G.onFoot || SHOP.carPrompt)) pr = SHOP.prompt;
+  if (G.onFoot && !G.down && FOOD.near && !SHOP.inside) pr = MENU.st === FOOD.near.st ? (APP.touch ? 'Tap CAR to close the menu' : `${key('F')}Close the menu · ${key('1')}–${key(String(FOOD_KINDS[FOOD.near.k].menu.length))} order`) : (APP.touch ? `Tap CAR to order at the ${FOOD_KINDS[FOOD.near.k].label.toLowerCase()}` : `${key('F')}Order at the ${FOOD_KINDS[FOOD.near.k].label.toLowerCase()}`);
   if (G.onFoot && !G.down && QST.near && !SHOP.inside) pr = APP.touch ? 'Tap CAR to read the quest board' : `${key('F')}Read the quest board: Easy to Absolute Legend`;
   if (G.onFoot && !G.down && LOOT.bench && !SHOP.inside) pr = BENCH.open ? (APP.touch ? 'Tap CAR to close the workbench' : `${key('F')}Close the workbench`) : (APP.touch ? 'Tap CAR to use the workbench: fit scopes, mags, suppressors and lasers' : `${key('F')}Use the workbench: fit scopes, mags, suppressors and lasers`);
   if (G.onFoot && !G.down && ARMS.scoped) pr = 'Move the mouse to aim · let go to fire';
@@ -537,7 +538,7 @@ function drawMinimap() {
     g.fillStyle = '#ffe14a'; g.strokeStyle = '#0c0e13'; g.lineWidth = 2; g.beginPath(); g.arc(sx, sy, size * (0.04 + (flash ? 0.01 : 0)), 0, TAU); g.fill(); g.stroke();
   }
   drawShopIcons(g, toS, size);
-  lootMinimap(g, toS, size, R); questMinimap(g, toS, size, R);
+  lootMinimap(g, toS, size, R); questMinimap(g, toS, size, R); foodMinimap(g, toS, size, R);
   netMarkers(g, toS, size * 0.04, true);
   for (const pl of PLANES.list) { if (pl.wreck || pl === G.plane) continue; const [sx, sy] = toS(pl.x, pl.z); drawPlaneGlyph(g, sx, sy, -wrapA(pl.yaw - CAM.h), size * 0.024, '#cfd6e0'); }
   for (const v of VEH.list) {
@@ -692,7 +693,7 @@ function loadWorld(id) {
   for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } if (pk.plate) plateQuiet(v, pk.plate); VEH.list.push(v); }
   spawnForSale(); clearThieves();
   APP.worldId = id;
-  missionsLoad(); setupPickups(); setupMedkits(); clearWeapons(); setupLoot(); setupQuests();
+  missionsLoad(); setupPickups(); setupMedkits(); clearWeapons(); setupLoot(); setupQuests(); setupFood();
   $('#mapLabel').textContent = W.name;
   netWorldLoaded();
 }
@@ -818,7 +819,7 @@ function gameUpdate(rdt) {
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt); updateGunship(dt);
   if (OSMB.on) { const F = PF(); osmbStream(dt, camera.position.x, camera.position.z, 0, F ? F.x : camera.position.x, F ? F.z : camera.position.z); }
   if (HILL.on) hillsStream(camera.position.x, camera.position.z);
-  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt); updateLoot(dt); invUpdate(dt); updateQuests(dt);
+  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt); updateLoot(dt); invUpdate(dt); updateQuests(dt); updateFood(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt);
