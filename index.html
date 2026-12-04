@@ -71,6 +71,12 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--ink);color:var(-
 #hud:has(#help.force) #styleHud{opacity:.12}
 @keyframes stypop{0%{opacity:0;transform:translateY(6px) scale(.9)}10%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0;transform:translateY(-8px)}}
 #xhair{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.45);pointer-events:none;z-index:2}
+#hookret{position:fixed;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;border:2px solid rgba(255,255,255,.7);border-radius:50%;pointer-events:none;z-index:2;box-shadow:0 0 0 1px rgba(0,0,0,.35),inset 0 0 0 1px rgba(0,0,0,.25);transition:border-color .12s,width .12s,height .12s,margin .12s}
+#hookret::after{content:'';position:absolute;left:50%;top:50%;width:4px;height:4px;margin:-2px 0 0 -2px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+#hookret i{position:absolute;top:100%;left:50%;margin-top:4px;transform:translateX(-50%);font:800 10px/1 var(--ui);font-style:normal;letter-spacing:.08em;color:#fff;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.8)}
+#hookret[data-k=edge]{border-color:#7fe3ff}#hookret[data-k=car]{border-color:#ffd23e}#hookret[data-k=ped]{border-color:#ff6b5a}
+#hookret.hot{width:18px;height:18px;margin:-9px 0 0 -9px;border-width:3px}
+body.acmode #hookret{display:none!important}
 #touch [data-k=hook]{left:calc(var(--gutter-l) + 250px);bottom:calc(var(--bottom) + 104px);width:56px;height:56px;font-size:10px;background:rgba(240,240,240,.18)}
 #ui{position:fixed;inset:0;pointer-events:none;padding-left:var(--gutter-l);padding-right:var(--gutter-r);padding-block:var(--top) var(--bottom)}
 #ui > *{pointer-events:auto}
@@ -458,8 +464,9 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
     <div id="vignette" aria-hidden="true" hidden></div>
     <div id="chat" hidden><div id="chatLog" aria-live="polite"></div><form id="chatForm" hidden><input id="chatIn" maxlength="120" autocomplete="off" enterkeyhint="send" placeholder="Say something to everyone here" aria-label="Chat message"><button type="submit">Send</button></form><div id="chatQuick" hidden></div><button id="chatBtn" type="button">💬 Chat <kbd>T</kbd></button></div>
     <div id="xhair" hidden></div>
+    <div id="hookret" hidden><i></i></div>
     <div id="fps" hidden></div>
-    <div id="help"><kbd>WASD</kbd> move · <kbd>F</kbd> get in/out · <kbd>Q</kbd> or click shoot · <kbd>1</kbd>–<kbd>5</kbd> weapons · <kbd>R</kbd> reload/flip · <kbd>Space</kbd> drift/jump · <kbd>Shift</kbd> nitro/sprint · <kbd>M</kbd> map · <kbd>B</kbd> bomb · <kbd>H</kbd> hold to swing · <kbd>X</kbd> medkit · <kbd>L</kbd> lock car · <kbd>V</kbd> missile at the police chopper · <kbd>N</kbd> AC-130 gunship · <kbd>J</kbd> thrusters (Roadster, Volt RR) · <kbd>Z</kbd> clear debris · <kbd>C</kbd> camera / first person · right-drag look · <kbd>Ctrl</kbd> shift-lock · scroll zoom · <kbd>K</kbd> show these keys · <kbd>Esc</kbd> pause</div>
+    <div id="help"><kbd>WASD</kbd> move · <kbd>F</kbd> get in/out · <kbd>Q</kbd> or click shoot · <kbd>1</kbd>–<kbd>5</kbd> weapons · <kbd>R</kbd> reload/flip · <kbd>Space</kbd> drift/jump · <kbd>Shift</kbd> nitro/sprint · <kbd>M</kbd> map · <kbd>B</kbd> bomb · <kbd>H</kbd> hook: hold to swing, tap to zip (aim with the camera) · <kbd>X</kbd> medkit · <kbd>L</kbd> lock car · <kbd>V</kbd> missile at the police chopper · <kbd>N</kbd> AC-130 gunship · <kbd>J</kbd> thrusters (Roadster, Volt RR) · <kbd>Z</kbd> clear debris · <kbd>C</kbd> camera / first person · right-drag look · <kbd>Ctrl</kbd> shift-lock · scroll zoom · <kbd>K</kbd> show these keys · <kbd>Esc</kbd> pause</div>
     <button id="pauseBtn" aria-label="Pause">II</button>
   </div>
   <div id="mbanner" hidden><h2 id="mbTitle"></h2><p id="mbSub"></p></div>
@@ -1110,6 +1117,14 @@ function hdTextures() {
   TEX.fence = canvasTex(64, 64, (g, w, h) => {   // chain-link diamonds on a transparent background
     g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(190,196,202,1)'; g.lineWidth = 2.2;
     for (let k = -2; k < 3; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32 + 64, 64); g.stroke(); g.beginPath(); g.moveTo(k * 32 + 64, 0); g.lineTo(k * 32, 64); g.stroke(); }
+  });
+  // ---------- plain asphalt for junctions: the road's own surface without the lane paint ----------
+  TEX.asph = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#3b3c3f'; g.fillRect(0, 0, w, h);
+    blotches(g, w, h, 16, '255,255,255', 30, 90, 0.015, 0.04); blotches(g, w, h, 14, '0,0,0', 20, 80, 0.04, 0.09);
+    specks(g, w, h, 8000, 25, 150, 0.22, 1, 2);
+    for (let k = 0; k < 10; k++) wrapDraw(w, h, R() * w, R() * h, 8, (x, y) => { g.fillStyle = `rgba(10,8,6,${0.05 + R() * 0.08})`; g.beginPath(); g.ellipse(x, y, 2 + R() * 5, 2 + R() * 6, R() * 3, 0, TAU); g.fill(); });
+    cracks(g, w, h, 3, 0.3);
   });
 }
 // 8 x 8 tiles; each tile is one window bay of one storey. The bottom strip doubles as the roof colour.
@@ -2231,6 +2246,7 @@ function initWorldMats() {
   WMAT.bill = new THREE.MeshStandardMaterial({ map: TEX.bill, emissive: new THREE.Color(1, 1, 1), emissiveMap: TEX.bill, emissiveIntensity: 0, roughness: 0.7, side: THREE.DoubleSide });
   WMAT.roof = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
   WMAT.road = new THREE.MeshStandardMaterial({ map: TEX.road, roughness: 0.9 });
+  WMAT.asph = new THREE.MeshStandardMaterial({ map: TEX.asph, roughness: 0.9 });
   WMAT.side = new THREE.MeshStandardMaterial({ map: TEX.side, roughness: 0.92 });
   WMAT.grass = new THREE.MeshStandardMaterial({ map: TEX.grass, roughness: 1 });
   WMAT.dirt = new THREE.MeshStandardMaterial({ map: TEX.dirt, roughness: 1 });
@@ -2394,7 +2410,7 @@ function propGeo(type) {
 const PROP_CFG = { lamp: { r: 0.25, mass: 1 }, hydrant: { r: 0.25 }, bin: { r: 0.35 }, cone: { r: 0.25 }, pump: { r: 0.5 }, umbrella: { r: 0.4 }, pin: { r: 0.5 } };
 function buildWorldMeshes(W) {
   const root = new THREE.Group(), rng = mulberry32(W.id === 'neon' ? 5 : 6), hw = W.hw;
-  const L = { road: [], mark: [], side: [], grass: [], dirt: [], lot: [], sand: [], office: [], house: [], brick: [], glass: [], shopf: [], bill: [], screen: [], far: [], stand: [], roof: [], neon: [], ramp: [], pool: [], water: [] };
+  const L = { road: [], asph: [], mark: [], side: [], grass: [], dirt: [], lot: [], sand: [], office: [], house: [], brick: [], glass: [], shopf: [], bill: [], screen: [], far: [], stand: [], roof: [], neon: [], ramp: [], pool: [], water: [] };
   // ground
   const gsize = W.big ? 10000 : 6000, gg = new THREE.PlaneGeometry(gsize, gsize); gg.rotateX(-Math.PI / 2);
   gg.translate(W.big ? (W.bounds.x0 + W.bounds.x1) / 2 : 0, -0.03, W.big ? (W.bounds.z0 + W.bounds.z1) / 2 : 0);
@@ -2427,8 +2443,8 @@ function buildWorldMeshes(W) {
   }
   for (const nd of W.nodes) {
     if (!nd.deg) continue;
-    if (nd.round) L.road.push(discG(nd.x, nd.z, nd.cap, 0.016, [0.25, 0.35]));
-    else L.road.push(quadF(nd.x - hw, nd.z - hw, nd.x + hw, nd.z + hw, 0.012, () => [0.25, 0.35]));
+    if (nd.round) junctionG(W, nd, L);
+    else L.asph.push(quadF(nd.x - hw, nd.z - hw, nd.x + hw, nd.z + hw, 0.012, tile(16)));
     if (!nd.lit) continue;
     for (const eid of nd.edges) {
       const e = W.edges[eid], O = W.nodes[e.a === nd.id ? e.b : e.a];
@@ -2564,7 +2580,7 @@ function buildWorldMeshes(W) {
     }
     const m = new THREE.Mesh(mergeGeos(list), mat); m.castShadow = !!cast; m.receiveShadow = true; root.add(m); return m;
   };
-  add(L.road, WMAT.road); add(L.mark, WMAT.mark); add(L.side, WMAT.side); add(L.grass, WMAT.grass); add(L.dirt, WMAT.dirt); add(L.lot, WMAT.lot); add(L.sand, WMAT.sand);
+  add(L.road, WMAT.road); add(L.asph, WMAT.asph); add(L.mark, WMAT.mark); add(L.side, WMAT.side); add(L.grass, WMAT.grass); add(L.dirt, WMAT.dirt); add(L.lot, WMAT.lot); add(L.sand, WMAT.sand);
   W.meshes = { office: add(L.office, WMAT.office, true), house: add(L.house, WMAT.house, true), brick: add(L.brick, WMAT.brick, true), glass: add(L.glass, WMAT.glass, true), shopf: add(L.shopf, WMAT.shopf, true), bill: add(L.bill, WMAT.bill, true), screen: add(L.screen, WMAT.screen), roof: add(L.roof, WMAT.roof, true), neon: add(L.neon, WMAT.neon) }; add(L.ramp, WMAT.roof, true); add(L.pool, WMAT.pool); add(L.far, WMAT.far, false, true); add(L.stand, WMAT.stand, true);
   if (W.wmask) root.add(waterMaskMesh(W));
   else if (W.waters) { const wl = []; for (const r of W.waters) for (const q of subtractRects(r, W.dry)) wl.push(quadF(q.x0, q.z0, q.x1, q.z1, -0.015, () => [0, 0])); const wm = new THREE.Mesh(mergeGeos(wl), WMAT.water); wm.receiveShadow = true; root.add(wm); }
@@ -2775,6 +2791,56 @@ function quadO(ax, az, bx, bz, hw, y, uvConst) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g;
+}
+// triangles lying flat at height y: tris = [[x, z, u, v] x 3, ...], each turned to face up
+function flatTris(tris, y) {
+  const pos = [], uv = [], nor = [];
+  for (let [p0, p1, p2] of tris) {
+    if ((p1[1] - p0[1]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[1] - p0[1]) < 0) [p1, p2] = [p2, p1];
+    for (const p of [p0, p1, p2]) { pos.push(p[0], y, p[1]); nor.push(0, 1, 0); uv.push(p[2], p[3]); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+// how a road's strip is laid out: where its texture starts (a), which way it runs (dir), which way is across (uax),
+// how far short of each end node it stops (s), and its height. UVs anywhere along it: v = (P-a)·dir / 8, u = 0.5 + (P-a)·uax / 2hw
+function stripParam(Wd, e) {
+  const A = Wd.nodes[e.a], B = Wd.nodes[e.b], hw = Wd.hw;
+  if (e.ang) { const ux = (B.x - A.x) / e.len, uz = (B.z - A.z) / e.len, s = Math.min(hw, e.len / 2 - 0.1); return { ax: A.x + ux * s, az: A.z + uz * s, dx: ux, dz: uz, ux: -uz, uz: ux, s, y: 0.01 + (e.id % 3) * 0.002 }; }
+  if (e.axis === 'z') return { ax: A.x, az: Math.min(A.z, B.z) + hw, dx: 0, dz: 1, ux: 1, uz: 0, s: hw, y: 0.01 };
+  return { ax: Math.min(A.x, B.x) + hw, az: A.z, dx: 1, dz: 0, ux: 0, uz: 1, s: hw, y: 0.01 };
+}
+// Where angled roads meet. A plain bend joins its two roads with a mitred corner that carries on their lane paint;
+// a junction (or a hairpin, or a dead end) gets a patch of plain asphalt the shape of the roads' ends.
+function junctionG(Wd, nd, L) {
+  const hw = Wd.hw, E = nd.edges.map(eid => { const e = Wd.edges[eid], O = Wd.nodes[e.a === nd.id ? e.b : e.a], l = Math.hypot(O.x - nd.x, O.z - nd.z) || 1; return { e, p: stripParam(Wd, e), ux: (O.x - nd.x) / l, uz: (O.z - nd.z) / l }; });
+  if (E.length === 2) {
+    const [a, b] = E, cosPhi = -(a.ux * b.ux + a.uz * b.uz);   // 1 when the road runs straight through
+    if (cosPhi > 0.26) {   // turns by less than about 75 degrees
+      let mx = a.uz - b.uz, mz = -a.ux + b.ux; const ml = Math.hypot(mx, mz); mx /= ml; mz /= ml;   // across the road at the corner
+      const k = hw / Math.sqrt((1 + cosPhi) / 2);
+      for (const q of E) {
+        const P = q.p, s = P.s, cx = nd.x + q.ux * s, cz = nd.z + q.uz * s, sg = Math.sign(mx * P.ux + mz * P.uz) || 1;
+        const uv = (x, z) => [x, z, 0.5 + ((x - P.ax) * P.ux + (z - P.az) * P.uz) / (2 * hw), ((x - P.ax) * P.dx + (z - P.az) * P.dz) / 8];
+        const c0 = uv(cx - P.ux * hw, cz - P.uz * hw), c1 = uv(cx + P.ux * hw, cz + P.uz * hw), m1 = uv(nd.x + sg * mx * k, nd.z + sg * mz * k), m0 = uv(nd.x - sg * mx * k, nd.z - sg * mz * k);
+        L.road.push(flatTris([[c0, c1, m1], [c0, m1, m0]], P.y));
+      }
+      return;
+    }
+  }
+  const pts = [];
+  for (const q of E) { const s = q.p.s, px = -q.uz * hw, pz = q.ux * hw; for (const t of [0, s]) { const cx = nd.x + q.ux * t, cz = nd.z + q.uz * t; pts.push([cx + px, cz + pz], [cx - px, cz - pz]); } }
+  const H = hull2(pts); if (H.length < 3) return;
+  const tris = []; for (let i = 1; i + 1 < H.length; i++) tris.push([H[0], H[i], H[i + 1]].map(p => [p[0], p[1], p[0] / 16, p[1] / 16]));
+  L.asph.push(flatTris(tris, 0.015));
+}
+function hull2(P) {   // convex hull, monotone chain
+  const p = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 1e-9) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 1e-9) up.pop(); up.push(q); }
+  lo.pop(); up.pop(); return lo.concat(up);
 }
 function discG(x, z, r, y, uvConst) {
   const g = new THREE.CircleGeometry(r, 18); g.rotateX(-Math.PI / 2); g.translate(x, y, z);
@@ -7581,7 +7647,7 @@ function callGunship() {
 function acView(on) {
   if (on && AC.state !== 'station') return;
   AC.view = !!on; AC.firing = false; AC.drag = null; acInit();
-  AC.hud.hidden = !on; renderer.domElement.style.filter = on ? 'grayscale(1) contrast(1.35) brightness(1.08)' : '';
+  AC.hud.hidden = !on; renderer.domElement.style.filter = '';   // the thermal look is drawn by acRender
   renderer.domElement.classList.toggle('acaim', !!on); document.body.classList.toggle('acmode', !!on);
   if (on) for (const k in TOUCH) TOUCH[k] = false;   // the driving buttons hide while you look through the sight
   if (on) {
@@ -7622,6 +7688,70 @@ function updateGunship(dt) {
   AC.x = P.x; AC.y = P.y; AC.z = P.z; AC.h = P.h;
   if (AC.model) { acPose(AC.model, P.x, P.y, P.z, P.h, bank, GT); if (AC.view) AC.model.visible = false; }
   if (AC.view) acHud(false);
+}
+// ---------- the thermal sight ----------
+// The scene is drawn into a texture, then everything warm (people, cars, planes) is drawn again on top in pure green,
+// and a last pass turns the picture into a white-hot thermal image: warm bodies glow white, sun-baked roads are
+// light, grass and trees are cooler, water is cold and dark, with sensor grain and a vignette.
+const ACFX = { rt: null, w: 0, h: 0, mat: null, qs: null, qc: null, hot: null, lit: false };
+const _acSz = new THREE.Vector2();
+function acFxInit() {
+  ACFX.hot = new THREE.MeshLambertMaterial({ color: 0x00ff00, emissive: 0x008c00, fog: false });
+  ACFX.hot.toneMapped = false;
+  ACFX.mat = new THREE.ShaderMaterial({
+    uniforms: { tex: { value: null }, px: { value: new THREE.Vector2(1, 1) }, t: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D tex; uniform vec2 px; uniform float t; varying vec2 vUv;
+      float heat(vec2 uv){ vec3 c = texture2D(tex, uv).rgb; return smoothstep(0.38, 0.5, c.g - max(c.r, c.b)); }
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){
+        vec3 c = texture2D(tex, vUv).rgb;
+        float l = dot(c, vec3(0.299, 0.587, 0.114)), sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+        float veg = smoothstep(0.02, 0.1, c.g - max(c.r, c.b)) * (1.0 - smoothstep(0.38, 0.45, c.g - max(c.r, c.b)));
+        float wat = smoothstep(0.04, 0.14, c.b - max(c.r, c.g));
+        float v = 0.2 + 0.46 * l;
+        v += 0.14 * (1.0 - smoothstep(0.1, 0.34, l)) * (1.0 - smoothstep(0.05, 0.14, sat));
+        v = mix(v, v * 0.6, veg); v = mix(v, 0.07 + 0.08 * l, wat);
+        float h = heat(vUv), g = 0.0, m = 0.0;
+        for (int i = 0; i < 8; i++) { float a = float(i) * 0.785398; vec2 o = vec2(cos(a), sin(a)) * px;
+          g += heat(vUv + o * 2.5) + heat(vUv + o * 6.0) * 0.6; m += dot(texture2D(tex, vUv + o * 3.0).rgb, vec3(0.299, 0.587, 0.114)); }
+        g /= 12.8; m /= 8.0;
+        v += (l - m) * 1.1;   // detail enhancement, like a real thermal sight: edges and roofs stand out
+        v = mix(v, 0.8 + 0.2 * clamp((c.g - 0.5) / 0.5, 0.0, 1.0), h); v += g * 0.45 * (1.0 - h);
+        vec2 d = vUv - 0.5; v *= 1.0 - dot(d, d) * 0.85;
+        v += (hash(floor(vUv / px) + fract(t * 7.13) * 91.7) - 0.5) * 0.05;
+        gl_FragColor = vec4(vec3(clamp(v, 0.0, 1.0)), 1.0);
+      }`,
+    depthTest: false, depthWrite: false
+  });
+  ACFX.qs = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ACFX.mat); q.frustumCulled = false; ACFX.qs.add(q);
+  ACFX.qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+}
+function acHotLayer(o) { if (o) o.traverse(m => { if (m.isMesh) m.layers.enable(1); }); }
+function acRender() {
+  if (!ACFX.mat) acFxInit();
+  renderer.getDrawingBufferSize(_acSz); const w = Math.max(2, _acSz.x | 0), h = Math.max(2, _acSz.y | 0);
+  if (!ACFX.rt || ACFX.w !== w || ACFX.h !== h) {
+    if (ACFX.rt) ACFX.rt.dispose();
+    const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, encoding: THREE.sRGBEncoding };
+    ACFX.rt = renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(w, h, o) : new THREE.WebGLRenderTarget(w, h, o);
+    ACFX.w = w; ACFX.h = h; ACFX.mat.uniforms.tex.value = ACFX.rt.texture; ACFX.mat.uniforms.px.value.set(1 / w, 1 / h);
+  }
+  if (!ACFX.lit) { ACFX.lit = true; scene.traverse(o => { if (o.isLight) o.layers.enable(1); }); }
+  renderer.setRenderTarget(ACFX.rt); renderer.render(scene, camera);
+  // the warm things, again, in the marker colour (the depth from the first pass keeps walls in front of them)
+  for (const v of VEH.list) acHotLayer(v.obj);
+  for (const p of PLANES.list) acHotLayer(p.m && p.m.root);
+  for (const k in PED.mesh) PED.mesh[k].layers.enable(1);
+  if (typeof KIDS !== 'undefined') for (const k in KIDS.mesh) KIDS.mesh[k].layers.enable(1);
+  if (HELI.obj) acHotLayer(HELI.obj);
+  const ac = renderer.autoClear, sm = renderer.shadowMap.autoUpdate, lm = camera.layers.mask, bg = scene.background;
+  renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; scene.background = null; scene.overrideMaterial = ACFX.hot; camera.layers.set(1);
+  renderer.render(scene, camera);
+  camera.layers.mask = lm; scene.overrideMaterial = null; scene.background = bg; renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sm;
+  renderer.setRenderTarget(null);
+  ACFX.mat.uniforms.t.value = GT;
+  renderer.render(ACFX.qs, ACFX.qc);
 }
 // the camera rides under the left wing, looking at the middle of the circle
 function acCamera() {
@@ -7778,7 +7908,7 @@ function acInit() {
 #acExit{position:absolute;right:14px;top:58px;pointer-events:auto;font:inherit;color:#fff;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.4);padding:7px 12px;border-radius:2px;cursor:pointer}
 #acFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:31}
 canvas.acaim{cursor:crosshair}
-body.acmode #hud .hud-tr,body.acmode #hud .hud-br,body.acmode #help,body.acmode #xhair,body.acmode #stunt,body.acmode #prompt,body.acmode #tags,body.acmode #styleHud,body.acmode #touch{display:none!important}
+body.acmode #hud .hud-tr,body.acmode #hud .hud-br,body.acmode #hud .hud-bl,body.acmode #help,body.acmode #xhair,body.acmode #stunt,body.acmode #prompt,body.acmode #tags,body.acmode #styleHud,body.acmode #touch{display:none!important}
 body.acmode #hud .hud-tl{top:64px}
 @media (max-width:600px){#acGuns button{padding:5px 6px 8px;font-size:11px}#acHelp{bottom:96px}}`;
   document.head.appendChild(st);
@@ -12614,84 +12744,254 @@ function pugRain(n, F) {
   }
 }
 
-// ---------- grappling hook: swing between buildings, or hijack the police helicopter ----------
-const WEB = { held: false, line: null };
-function webLine() {
-  if (!WEB.line) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(6), 3)); WEB.line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xf4f4f2 })); WEB.line.frustumCulled = false; scene.add(WEB.line); }
-  return WEB.line;
+// ---------- grappling hook: aim it, swing on it, zip along it, take cars and the police chopper with it ----------
+// The ring on screen shows what the hook will catch: a roof edge, a wall, a tree, a lamp post, a car or a person.
+// Hold the hook key to swing from it and let go to fling yourself on. Tap it to be reeled straight there, up and over
+// onto the roof if it's an edge. Hook a car to zip onto it and take it; hook someone to yank them off their feet.
+const WEB = { held: false, pressT: -9, rope: null, hook: null, shot: null, tgt: null, tgtT: 0, ret: null, yank: null, miss: null, attachT: -9 };
+const WEB_RANGE = 120, WEB_SEG = 18, WEB_SIDES = 4, WEB_SHOT = 240, _wd = new THREE.Vector3(), _wq = new THREE.Quaternion(), _wu = new THREE.Vector3();
+function webMeshes() {
+  if (WEB.rope) return;
+  const n = (WEB_SEG + 1) * WEB_SIDES, g = new THREE.BufferGeometry(), idx = [];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+  for (let i = 0; i < WEB_SEG; i++) for (let k = 0; k < WEB_SIDES; k++) { const a = i * WEB_SIDES + k, b = i * WEB_SIDES + (k + 1) % WEB_SIDES, c = a + WEB_SIDES, d = b + WEB_SIDES; idx.push(a, c, b, b, c, d); }
+  g.setIndex(idx);
+  WEB.rope = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: C('#3a3d42'), roughness: 0.55, metalness: 0.35 })); WEB.rope.frustumCulled = false; WEB.rope.castShadow = true;
+  // the hook: a shaft and three prongs, pointing along +y
+  const parts = [boxG(0.05, 0.3, 0.05, 0, 0.15, 0, C('#4a4f56'))];
+  for (let k = 0; k < 3; k++) { const a = k * TAU / 3, pr = new THREE.BoxGeometry(0.035, 0.16, 0.035); pr.translate(0, 0.08, 0); pr.rotateX(2.3); pr.rotateY(a); pr.translate(0, 0.28, 0); parts.push(colorize(pr, C('#6d737b'))); }
+  WEB.hook = new THREE.Mesh(mergeGeos(parts), WMAT.prop); WEB.hook.castShadow = true;
+  WEB.rope.visible = WEB.hook.visible = false; scene.add(WEB.rope, WEB.hook);
 }
-function webAnchor(p) {
-  const fx = Math.sin(CAM.h + CAM.ly), fz = Math.cos(CAM.h + CAM.ly), tx = p.x + fx * 22, tz = p.z + fz * 22, ty = p.y + 26;
-  let best = null, bs = 1e9;
-  for (const b of W.tallBoxes) {
-    if (b.gone || b.h < p.y + 7) continue;
-    const ax = clamp(tx, b.x0, b.x1), az = clamp(tz, b.z0, b.z1), ay = b.h;
-    const d = Math.hypot(ax - p.x, ay - p.y, az - p.z); if (d > 75 || d < 6) continue;
-    if ((ax - p.x) * fx + (az - p.z) * fz < -4) continue;
-    const sc = Math.hypot(ax - tx, ay - ty, az - tz); if (sc < bs) { bs = sc; best = { x: ax, y: ay, z: az }; }
+function webHand(p) { const P = p && p.pts; return P && !p.rag ? [P[21], P[22], P[23]] : p ? [p.x, p.y + 1.3, p.z] : [0, 0, 0]; }
+// the line through the middle of the screen, starting level with the hero so nothing behind you gets caught
+function webAimRay(p) {
+  camera.getWorldDirection(_wd); const o = camera.position;
+  const s = Math.max(0, (p.x - o.x) * _wd.x + (p.y + 1.4 - o.y) * _wd.y + (p.z - o.z) * _wd.z);
+  return { ox: o.x + _wd.x * s, oy: o.y + _wd.y * s, oz: o.z + _wd.z * s, dx: _wd.x, dy: _wd.y, dz: _wd.z };
+}
+function webCanTake(v) { return !v.wrecked && !(v.flipped && !v.bike) && !v.tumble && !v.sunk && !v.remote && !v.forSale && !(v.showroom && bodyLocked(v.cfg.body)); }
+function hookTarget(p) {
+  const R = webAimRay(p), h = rayCast(R.ox, R.oy, R.oz, R.dx, R.dy, R.dz, WEB_RANGE, null, true), o = h.obj;
+  if (h.type === 'heli') return { kind: 'heli', x: h.x, y: h.y, z: h.z };
+  if (h.type === 'car' && !o.remote && h.t < 95) return { kind: 'car', v: o, x: o.x, y: o.y + (o.height || 1.5), z: o.z };
+  if (h.type === 'ped' && !o.isHero && !o.remote && h.t < 70) return { kind: 'ped', q: o, x: h.x, y: h.y, z: h.z };
+  if (h.type === 'world' && o && o.kind !== 'wall' && !o.gone) {
+    if (o.kind === 'tree') return { kind: 'tree', x: (o.x0 + o.x1) / 2, y: o.h - 0.5, z: (o.z0 + o.z1) / 2, b: o };
+    if (o.h - h.y < 3.2 && o.h > p.y + 1.2 && o.h - (o.y0 || 0) > 2) return { kind: 'edge', x: h.x, y: o.h, z: h.z, b: o };   // just under the top: the roof edge, to climb onto
+    if (h.y < p.y + 6) { const a = webAssist(p, R, true); if (a) return a; }   // low on a wall: something higher that way is better to swing from
+    if (h.y > p.y + 0.5 || h.t > 10) return { kind: 'wall', x: h.x, y: h.y, z: h.z, b: o };
   }
+  if (h.type === 'ground' && h.t > 20 && h.t < WEB_RANGE) { const a = webAssist(p, R, true); return a || { kind: 'ground', x: h.x, y: h.y, z: h.z }; }
+  return webAssist(p, R, false);
+}
+// nothing useful right under the ring (the sky, the road at your feet): the best thing to swing from round where you're looking
+const _wb = [], _wp = [];
+function webAssist(p, R, strict) {
+  let hx = R.dx, hz = R.dz; const hl = Math.hypot(hx, hz); if (hl < 0.2) { hx = Math.sin(CAM.h); hz = Math.cos(CAM.h); } else { hx /= hl; hz /= hl; }
+  const v = HERO.fly && HERO.wv ? HERO.wv : null, sp = v ? Math.hypot(v.x, v.z) : 0, ahead = 24 + Math.min(30, sp * 0.7);
+  const tx = p.x + hx * ahead, tz = p.z + hz * ahead, ty = p.y + 18, RR = 78;
+  let best = null, bs = strict ? 26 : 1e9;
+  const consider = (ax, ay, az, kind, b) => {
+    const dx = ax - p.x, dy = ay - p.y, dz = az - p.z, d = Math.hypot(dx, dy, dz); if (d > RR || d < 5 || dy < 4.5) return;
+    if (dx * hx + dz * hz < -3) return;   // nothing behind you
+    // 10-45 m above you swings best; lower than that is a short, scrappy swing
+    const sc = Math.hypot(ax - tx, az - tz) + Math.max(0, p.y + 10 - ay) * 1.6 + Math.max(0, ay - p.y - 45) * 0.4; if (sc < bs) { bs = sc; best = { kind, x: ax, y: ay, z: az, b }; }
+  };
+  W.boxGrid.query(p.x - RR, p.z - RR, p.x + RR, p.z + RR, _wb);
+  for (const b of _wb) {
+    if (b.gone || b.kind === 'wall' || b.h < p.y + 4.5 || b.h - (b.y0 || 0) < 2.5) continue;
+    if (b.kind === 'tree') consider((b.x0 + b.x1) / 2, b.h - 0.5, (b.z0 + b.z1) / 2, 'tree', b);
+    else consider(clamp(tx, b.x0, b.x1), b.h, clamp(tz, b.z0, b.z1), 'edge', b);
+  }
+  if (W.propGrid) { W.propGrid.query(p.x - RR, p.z - RR, p.x + RR, p.z + RR, _wp); for (const pr of _wp) if (pr.type === 'lamp' && pr.st === 0) consider(pr.x, (pr.y || 0) + 6.4, pr.z, 'lamp', null); }
   return best;
 }
+function webMiss(p) {
+  const R = webAimRay(p), d = 34; WEB.miss = { x: R.ox + R.dx * d, y: R.oy + R.dy * d, z: R.oz + R.dz * d, t: 0 }; SFX.whoosh();
+}
 function hookPress() {
-  if (G.down || APP.paused || !G.onFoot) return;
+  if (G.down || APP.paused || !G.onFoot || AC.view) return;
   const p = HERO.p; if (!p || p.dead || HERO.swim || HERO.chute) return;
+  WEB.pressT = GT; HERO.enter = null;
   const x = p.rag ? p.rag.pos[24] : p.x, y = p.rag ? p.rag.pos[25] - 0.9 : p.y, z = p.rag ? p.rag.pos[26] : p.z;
   // the police helicopter: get pulled up and throw the pilot out
   if (HELI.active && !HELI.down && Math.hypot(HELI.x - x, HELI.y - y, HELI.z - z) < 85) { hijackHeli(); return; }
-  if (p.rag) { if (chuteAlt() < 4) return; const R = p.rag; p.rag = null; p.x = x; p.y = y; p.z = z; HERO.wv = { x: (R.pos[24] - R.prev[24]) / RSTEP, y: (R.pos[25] - R.prev[25]) / RSTEP, z: (R.pos[26] - R.prev[26]) / RSTEP }; }
-  const a = webAnchor(p);
-  if (!a) { if (!HERO.fly) feed('Nothing tall enough to swing from here'); return; }
-  if (!HERO.web && !HERO.fly) HERO.wv = { x: Math.sin(p.h) * p.sp, y: 4, z: Math.cos(p.h) * p.sp };
-  HERO.web = { x: a.x, y: a.y, z: a.z, L: Math.max(6, Math.hypot(a.x - p.x, a.y - (p.y + 1.6), a.z - p.z) * 0.92) };
-  HERO.fly = true; HERO.vy = 0; SFX.whoosh();
+  if (p.rag) { if (chuteAlt() < 4) return; const R = p.rag; p.rag = null; p.x = x; p.y = y; p.z = z; HERO.wv = { x: (R.pos[24] - R.prev[24]) / RSTEP, y: (R.pos[25] - R.prev[25]) / RSTEP, z: (R.pos[26] - R.prev[26]) / RSTEP }; HERO.fly = true; HERO.web = null; }
+  const T = hookTarget(p); WEB.tgt = T; WEB.tgtT = GT;
+  if (!T) { webMiss(p); if (!HERO.fly) feed('Nothing to hook onto there'); return; }
+  if (T.kind === 'heli') { hijackHeli(); return; }
+  const [hx, hy, hz] = webHand(p);
+  WEB.shot = { T, x: hx, y: hy, z: hz, tap: false }; WEB.miss = null; SFX.whoosh();
 }
-function hookRelease() { if (HERO.web) { HERO.web = null; HERO.wv.y += 3; SFX.whoosh(); } }
-function webInput() {
+function hookRelease() {
+  const quick = GT - WEB.pressT < 0.24;
+  if (WEB.shot) { WEB.shot.tap = true; return; }   // let go before it caught: reel in when it does
+  const W2 = HERO.web; if (!W2 || W2.zip || W2.kind === 'car') return;
+  if (quick && GT - WEB.attachT < 0.3) { W2.zip = true; return; }
+  const v = HERO.wv; v.x *= 1.06; v.z *= 1.06; v.y = Math.max(v.y, 0) + 4.5;   // let go: keep the swing, with a bit of lift
+  HERO.web = null; SFX.whoosh();
+}
+// the hook has caught: what happens depends on what it caught
+function webAttach(S) {
+  const p = HERO.p, T = S.T; if (!p || !G.onFoot || G.down) return;
+  WEB.attachT = GT;
+  if (T.kind === 'ped') {
+    const q = T.q; if (!q.active) return;
+    const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz) || 1, f = Math.min(16, 6 + d * 0.35);
+    if (!q.rag) toRagdoll(q, dx / d * f, dz / d * f, 4, 'hero');
+    if (q.cop) addHeat(0.6, 1, true); else addHeat(0.15, 0, false);
+    WEB.yank = { q, t: 0 }; feed(q.cop ? 'Yanked a cop off his feet' : 'Yanked!'); return;
+  }
+  if (!HERO.fly) { HERO.wv = { x: Math.sin(p.h) * p.sp, y: HERO.vy > 0 ? HERO.vy : 2.5, z: Math.cos(p.h) * p.sp }; HERO.fly = true; }
+  HERO.vy = 0; p.rag = null;
+  const [hx, hy, hz] = webHand(p), d = Math.hypot(T.x - hx, T.y - hy, T.z - hz);
+  HERO.web = { kind: T.kind, x: T.x, y: T.y, z: T.z, b: T.b || null, v: T.v || null, L: Math.max(3, d * 0.96), zip: S.tap || T.kind === 'ground' || T.kind === 'car' };
+  // swinging from something hardly above you does nothing: reel in instead
+  if (!HERO.web.zip && T.y < p.y + 6) HERO.web.zip = true;
+}
+function webInput(dt) {
   const held = !!(KEYS.KeyH || TOUCH.hook);
   if (held && !WEB.held) hookPress(); else if (!held && WEB.held) hookRelease();
   WEB.held = held;
+  dt = dt || 0.016;
+  const S = WEB.shot, p = HERO.p;
+  if (S) {   // the hook in flight
+    if (!p || !G.onFoot || G.down || p.dead) WEB.shot = null;
+    else {
+      const T = S.T; if (T.kind === 'car') { T.x = T.v.x; T.y = T.v.y + (T.v.height || 1.5); T.z = T.v.z; } else if (T.kind === 'ped') { const q = T.q; T.x = q.rag ? q.rag.pos[24] : q.x; T.y = q.rag ? q.rag.pos[25] : q.y + 1.1; T.z = q.rag ? q.rag.pos[26] : q.z; }
+      const dx = T.x - S.x, dy = T.y - S.y, dz = T.z - S.z, d = Math.hypot(dx, dy, dz), st = WEB_SHOT * dt;
+      if (d <= st) { WEB.shot = null; webAttach(S); } else { S.x += dx / d * st; S.y += dy / d * st; S.z += dz / d * st; }
+    }
+  }
+  if (WEB.miss) { WEB.miss.t += dt; if (WEB.miss.t > 0.32) WEB.miss = null; }
+  if (WEB.yank) { WEB.yank.t += dt; if (WEB.yank.t > 0.4 || !WEB.yank.q.active) WEB.yank = null; }
+  const W2 = HERO.web; if (W2 && W2.b && W2.b.gone) { HERO.web = null; feed('It came down under you!', 'red'); }   // what you were hanging from fell
 }
-// swinging / flying physics; returns true while it owns the hero
+// the hook's done reeling you in
+function webArrive(p, W2) {
+  const v = HERO.wv;
+  if (W2.kind === 'car') {
+    const c = W2.v; HERO.web = null;
+    if (VEH.list.includes(c) && webCanTake(c)) { HERO.fly = false; p.x = c.x; p.z = c.z; p.y = c.y; enterVehicle(c); feed('Grapple-jacked!', 'green'); return true; }
+    v.x = c.vx || 0; v.z = c.vz || 0; v.y = 3; return false;   // can't take that one: you bounce off its roof
+  }
+  if (W2.kind === 'edge' && W2.b && !W2.b.gone) {   // up and over the lip, onto the roof
+    const b = W2.b; HERO.web = null; HERO.fly = false; HERO.vy = 0;
+    p.x = clamp(p.x, b.x0 + 0.5, b.x1 - 0.5); p.z = clamp(p.z, b.z0 + 0.5, b.z1 - 0.5); p.y = b.h; p.sp = 0;
+    if (Math.hypot(v.x, v.z) > 1) p.h = Math.atan2(v.x, v.z);
+    return true;
+  }
+  if (W2.kind === 'ground') { HERO.web = null; v.x *= 0.5; v.z *= 0.5; v.y = Math.min(v.y, 0); return false; }
+  // a wall, a tree or a lamp post: hang off it on a short line
+  W2.zip = false; W2.L = W2.kind === 'wall' ? 1.6 : 2.4; v.x *= 0.15; v.y *= 0.15; v.z *= 0.15;
+  return false;
+}
+// swinging / zipping / flying physics; returns true while it owns the hero
 function webUpdate(p, dt) {
   if (!HERO.fly) return false;
   if (!G.onFoot || G.down || p.rag || HERO.chute || HERO.swim) { HERO.fly = false; HERO.web = null; return false; }
-  const v = HERO.wv, I = HERO.in, n = 3, h = dt / n;
-  const fx = Math.sin(CAM.h), fz = Math.cos(CAM.h), rx = -fz, rz = fx;
+  const v = HERO.wv, I = HERO.in, n = 4, h = dt / n;
+  // which way you're steering: camera-relative, like walking
+  const fx = Math.sin(CAM.h), fz = Math.cos(CAM.h);
+  let mx = I.mx, mz = I.mz; if (mx == null && mz == null) { mz = I.fwd || 0; mx = -(I.turn || 0); }
+  mx = mx || 0; mz = mz || 0;
+  const wx = fx * mz - fz * mx, wz = fz * mz + fx * mx;
   for (let k = 0; k < n; k++) {
-    v.y -= 22 * h;
-    const push = HERO.web ? 9 : 3;
-    if (I.fwd > 0) { v.x += fx * push * h; v.z += fz * push * h; }
-    if (I.turn) { v.x += rx * -I.turn * push * 0.8 * h; v.z += rz * -I.turn * push * 0.8 * h; }
-    v.x *= Math.exp(-0.05 * h); v.z *= Math.exp(-0.05 * h);
-    p.x += v.x * h; p.y += v.y * h; p.z += v.z * h;
     const W2 = HERO.web;
-    if (W2) {
-      if (I.fwd > 0) W2.L = Math.max(5, W2.L - 3 * h);   // reel in a little while pushing forward
-      const dx = p.x - W2.x, dy = p.y + 1.6 - W2.y, dz = p.z - W2.z, d = Math.hypot(dx, dy, dz);
-      if (d > W2.L) { const nx = dx / d, ny = dy / d, nz = dz / d; p.x -= nx * (d - W2.L); p.y -= ny * (d - W2.L); p.z -= nz * (d - W2.L); const vn = v.x * nx + v.y * ny + v.z * nz; if (vn > 0) { v.x -= nx * vn; v.y -= ny * vn; v.z -= nz * vn; } }
+    if (W2 && (W2.zip || W2.kind === 'car')) {   // reeled in: straight at the hook
+      let tx = W2.x, ty = W2.y, tz = W2.z, extra = 0;
+      if (W2.kind === 'car') { const c = W2.v; if (!VEH.list.includes(c) || c.wrecked) { HERO.web = null; continue; } tx = W2.x = c.x; ty = W2.y = c.y + (c.height || 1.5) + 0.2; tz = W2.z = c.z; extra = Math.hypot(c.vx || 0, c.vz || 0); }
+      else if (W2.kind === 'edge') ty += 1.1;   // aim just over the lip
+      const dx = tx - p.x, dy = ty - (p.y + 0.9), dz = tz - p.z, d = Math.hypot(dx, dy, dz) || 1e-3;
+      const want = Math.min(40, 9 + d * 2.4) + extra, f = Math.min(1, 10 * h);
+      v.x += (dx / d * want - v.x) * f; v.y += (dy / d * want - v.y) * f; v.z += (dz / d * want - v.z) * f;
+      if (d < (W2.kind === 'car' ? 3.4 : W2.kind === 'edge' ? 1.4 : 1.8)) { if (webArrive(p, W2) && !HERO.fly) break; continue; }
+    } else {
+      v.y -= 24 * h;
+      const push = W2 ? 11 : 4;
+      v.x += wx * push * h; v.z += wz * push * h;
+      if (W2) {
+        if (I.jump) W2.L = Math.max(3, W2.L - 9 * h);   // jump reels you in
+        const gnd = heightAt(p.x, p.z); if (W2.y - W2.L < gnd + 0.7) W2.L = Math.max(2, W2.y - gnd - 0.7);   // clear the ground at the bottom of the swing
+      }
+    }
+    v.x *= Math.exp(-0.03 * h); v.z *= Math.exp(-0.03 * h);
+    const sp = Math.hypot(v.x, v.y, v.z); if (sp > 52) { v.x *= 52 / sp; v.y *= 52 / sp; v.z *= 52 / sp; }
+    p.x += v.x * h; p.y += v.y * h; p.z += v.z * h;
+    const W3 = HERO.web;
+    if (W3 && !W3.zip && W3.kind !== 'car') {   // the rope: a hard limit on how far you can be from the hook
+      const dx = p.x - W3.x, dy = p.y + 1.6 - W3.y, dz = p.z - W3.z, d = Math.hypot(dx, dy, dz);
+      if (d > W3.L) { const nx = dx / d, ny = dy / d, nz = dz / d; p.x -= nx * (d - W3.L); p.y -= ny * (d - W3.L); p.z -= nz * (d - W3.L); const vn = v.x * nx + v.y * ny + v.z * nz; if (vn > 0) { v.x -= nx * vn; v.y -= ny * vn; v.z -= nz * vn; } }
     }
     // buildings: slide along walls instead of passing through
     W.boxGrid.query(p.x - 0.6, p.z - 0.6, p.x + 0.6, p.z + 0.6, _pb);
     for (const b of _pb) {
-      if (p.y > b.h - 0.1 || p.x < b.x0 - 0.3 || p.x > b.x1 + 0.3 || p.z < b.z0 - 0.3 || p.z > b.z1 + 0.3) continue;
+      if (b.gone || p.y > b.h - 0.1 || (b.y0 != null && p.y + 1.8 < b.y0) || p.x < b.x0 - 0.3 || p.x > b.x1 + 0.3 || p.z < b.z0 - 0.3 || p.z > b.z1 + 0.3) continue;
       if (p.y > b.h - 1.2 && v.y <= 0) { p.y = b.h; v.y = 0; continue; }   // land on a roof edge
       const l = p.x - (b.x0 - 0.3), r = (b.x1 + 0.3) - p.x, t = p.z - (b.z0 - 0.3), bt = (b.z1 + 0.3) - p.z, m = Math.min(l, r, t, bt);
       if (m === l) { p.x = b.x0 - 0.3; v.x = Math.min(0, v.x); } else if (m === r) { p.x = b.x1 + 0.3; v.x = Math.max(0, v.x); } else if (m === t) { p.z = b.z0 - 0.3; v.z = Math.min(0, v.z); } else { p.z = b.z1 + 0.3; v.z = Math.max(0, v.z); }
     }
     const gh = Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, p.y));
-    if (p.y <= gh) { p.y = gh; if (!HERO.web) { HERO.fly = false; v.y = 0; p.sp = Math.min(6, Math.hypot(v.x, v.z)); feed('Nice landing', 'green'); break; } v.y = Math.max(0, v.y); }
+    if (p.y <= gh) {
+      p.y = gh;
+      if (!HERO.web) { HERO.fly = false; const hs = Math.hypot(v.x, v.z); p.sp = Math.min(6.4, hs); if (hs > 16 || v.y < -22) feed('Nice landing', 'green'); v.y = 0; break; }
+      v.y = Math.max(0, v.y);
+    }
   }
   const sp = Math.hypot(v.x, v.z); if (sp > 1.5) p.h = lerpA(p.h, Math.atan2(v.x, v.z), damp(8, dt));
-  p.sp = 0; HERO.vy = v.y;
+  if (HERO.fly) { p.sp = 0; HERO.vy = v.y; } else HERO.vy = 0;
   return HERO.fly;
 }
-function roofAt(x, z, y) { let h = -1e9; W.boxGrid.query(x - 0.2, z - 0.2, x + 0.2, z + 0.2, _pb); for (const b of _pb) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h <= y + 0.6) h = Math.max(h, b.h); return h; }
+function roofAt(x, z, y) { let h = -1e9; W.boxGrid.query(x - 0.2, z - 0.2, x + 0.2, z + 0.2, _pb); for (const b of _pb) if (!b.gone && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h <= y + 0.6) h = Math.max(h, b.h); return h; }
+// the rope, the hook on its end, and the ring showing what it would catch
+function webRope(ax, ay, az, bx, by, bz, sag, wob) {
+  const g = WEB.rope.geometry, P = g.attributes.position.array, Nn = g.attributes.normal.array;
+  let tx = bx - ax, ty = by - ay, tz = bz - az; const L = Math.hypot(tx, ty, tz) || 1e-3; tx /= L; ty /= L; tz /= L;
+  // a side vector square to the rope, and a second square to both
+  let sx = -tz, sy = 0, sz = tx; let sl = Math.hypot(sx, sz); if (sl < 0.1) { sx = 1; sy = 0; sz = 0; sl = 1; } sx /= sl; sz /= sl;
+  const ux = ty * sz - tz * sy, uy = tz * sx - tx * sz, uz = tx * sy - ty * sx, r = 0.04;
+  for (let i = 0; i <= WEB_SEG; i++) {
+    const t = i / WEB_SEG, bow = 4 * t * (1 - t), w = Math.sin(t * Math.PI * 3 + GT * 40) * wob * bow;
+    const cx = ax + (bx - ax) * t + sx * w, cy = ay + (by - ay) * t - sag * bow, cz = az + (bz - az) * t + sz * w;
+    for (let k = 0; k < WEB_SIDES; k++) {
+      const a = k / WEB_SIDES * TAU, ca = Math.cos(a), sa = Math.sin(a), nx = sx * ca + ux * sa, ny = sy * ca + uy * sa, nz = sz * ca + uz * sa, o = (i * WEB_SIDES + k) * 3;
+      P[o] = cx + nx * r; P[o + 1] = cy + ny * r; P[o + 2] = cz + nz * r; Nn[o] = nx; Nn[o + 1] = ny; Nn[o + 2] = nz;
+    }
+  }
+  g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true;
+  WEB.hook.position.set(bx, by, bz); _wu.set(tx, ty, tz); _wq.setFromUnitVectors(UP, _wu); WEB.hook.quaternion.copy(_wq);
+  WEB.rope.visible = WEB.hook.visible = true;
+}
 function webVisual() {
-  const L = WEB.line, p = HERO.p, on = !!(HERO.web && p && G.onFoot);
-  if (!on) { if (L) L.visible = false; return; }
-  const ln = webLine(), a = ln.geometry.attributes.position.array, P = p.pts;
-  a[0] = P[21]; a[1] = P[22]; a[2] = P[23]; a[3] = HERO.web.x; a[4] = HERO.web.y; a[5] = HERO.web.z;
-  ln.geometry.attributes.position.needsUpdate = true; ln.visible = true;
+  const p = HERO.p, on = !!(p && G.onFoot && p.active && !G.down);
+  let end = null, sag = 0, wob = 0;
+  if (on && WEB.shot) { const S = WEB.shot; end = [S.x, S.y, S.z]; sag = 0.4; wob = 0.18; }
+  else if (on && HERO.web) { const W2 = HERO.web, [hx, hy, hz] = webHand(p), d = Math.hypot(W2.x - hx, W2.y - hy, W2.z - hz); end = [W2.x, W2.y, W2.z]; sag = W2.zip || W2.kind === 'car' ? 0.05 : Math.min(1.2, Math.max(0, W2.L - d) * 0.35); wob = 0.22 * Math.exp(-7 * (GT - WEB.attachT)); }
+  else if (on && WEB.yank) { const q = WEB.yank.q; end = q.rag ? [q.rag.pos[24], q.rag.pos[25], q.rag.pos[26]] : [q.x, q.y + 1.1, q.z]; }
+  else if (on && WEB.miss) { const M = WEB.miss, [hx, hy, hz] = webHand(p), f = M.t < 0.16 ? M.t / 0.16 : Math.max(0, 1 - (M.t - 0.16) / 0.16); end = [hx + (M.x - hx) * f, hy + (M.y - hy) * f, hz + (M.z - hz) * f]; sag = 1.2 * f; wob = 0.3; }
+  if (end) { webMeshes(); const [hx, hy, hz] = webHand(p); webRope(hx, hy, hz, end[0], end[1], end[2], sag, wob); }
+  else if (WEB.rope) WEB.rope.visible = WEB.hook.visible = false;
+  // the ring: where the hook would go if you pressed it now
+  const ret = WEB.ret || (WEB.ret = $('#hookret'));
+  if (!ret) return;
+  const aim = on && !p.rag && !HERO.swim && !HERO.chute && !HERO.enter && !APP.paused && !AC.view && !SHOP.inside && !WEB.shot && !(HERO.web && (HERO.web.zip || HERO.web.kind === 'car'));
+  if (aim && GT - WEB.tgtT > 0.09) { WEB.tgtT = GT; WEB.tgt = hookTarget(p); }
+  const T = aim ? WEB.tgt : null;
+  if (T && T.kind !== 'heli') {
+    _v1.set(T.x, T.y, T.z).project(camera);
+    if (_v1.z < 1) {   // off the edge of the screen (a roof high above you): pinned to the edge, pointing the way
+      const vw = innerWidth, vh = innerHeight, k = T.kind === 'car' ? 'car' : T.kind === 'ped' ? 'ped' : T.kind === 'edge' ? 'edge' : 'any';
+      const sx = clamp((_v1.x + 1) / 2 * vw, 22, vw - 22), sy = clamp((1 - _v1.y) / 2 * vh, 22, vh - 22);
+      ret.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`;
+      if (ret.dataset.k !== k) { ret.dataset.k = k; ret.querySelector('i').textContent = k === 'car' ? (webCanTake(T.v) ? 'TAKE' : '') : k === 'ped' ? 'YANK' : k === 'edge' ? 'CLIMB' : ''; }
+      ret.classList.toggle('hot', WEB.held || !!HERO.web);
+      if (ret.hidden) ret.hidden = false;
+      return;
+    }
+  }
+  if (!ret.hidden) ret.hidden = true;
 }
 function webPose(p) {
   const P = p.pts, c = Math.cos(p.h), sn = Math.sin(p.h), s = p.scale, W2 = HERO.web;
@@ -12748,7 +13048,7 @@ function stepHeli(pl, dt) {
   }
 }
 function updateExtras(dt) {
-  updateHeal(dt); updateConstruct(dt); webInput(); webVisual(); updatePlaneGun(dt); updateCustomers(dt); updatePug(dt);
+  updateHeal(dt); updateConstruct(dt); webInput(dt); webVisual(); updatePlaneGun(dt); updateCustomers(dt); updatePug(dt);
 }
 
 // ---------- healing on the run: regen, first-aid kits in the street, pocket medkits (X) ----------
@@ -13349,6 +13649,7 @@ function updateFlare(dt) {
   for (const p of FLARE.parts) { const fx = FLARE.sx * (1 - p.t), fy = FLARE.sy * (1 - p.t); p.s.style.transform = `translate(${(fx * 0.5 + 0.5) * w}px,${(0.5 - fy * 0.5) * h}px)`; p.s.style.opacity = (vis * p.a).toFixed(3); }
 }
 function renderScene() {
+  if (AC.view) { acRender(); return; }   // the gunship's thermal sight
   const useBloom = POST.composer && settings.quality !== 'low' && settings.bloom !== 'off';
   if (!useBloom) { if (settings.quality !== 'low' && settings.bloom !== 'off' && !POST.composer) loadPost(); renderer.render(scene, camera); return; }
   const w = Math.max(2, VW || window.innerWidth), h = Math.max(2, VH || window.innerHeight);
@@ -13641,7 +13942,7 @@ function envUpdate(dt) {
   }
   // wet roads: darker and glossier, and a little less grip (see wetGrip)
   if (WMAT.road) {
-    if (!ENV.wetBase) ENV.wetBase = ['road', 'side', 'lot', 'mark'].filter(k => WMAT[k]).map(k => ({ m: WMAT[k], r: WMAT[k].roughness, c: WMAT[k].color.clone() }));
+    if (!ENV.wetBase) ENV.wetBase = ['road', 'asph', 'side', 'lot', 'mark'].filter(k => WMAT[k]).map(k => ({ m: WMAT[k], r: WMAT[k].roughness, c: WMAT[k].color.clone() }));
     const wt = ENV.wet;
     for (const b of ENV.wetBase) { b.m.roughness = b.r * (1 - 0.62 * wt); b.m.color.copy(b.c).multiplyScalar(1 - 0.32 * wt); }
   }

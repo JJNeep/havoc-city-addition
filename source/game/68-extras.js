@@ -236,84 +236,254 @@ function pugRain(n, F) {
   }
 }
 
-// ---------- grappling hook: swing between buildings, or hijack the police helicopter ----------
-const WEB = { held: false, line: null };
-function webLine() {
-  if (!WEB.line) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(6), 3)); WEB.line = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xf4f4f2 })); WEB.line.frustumCulled = false; scene.add(WEB.line); }
-  return WEB.line;
+// ---------- grappling hook: aim it, swing on it, zip along it, take cars and the police chopper with it ----------
+// The ring on screen shows what the hook will catch: a roof edge, a wall, a tree, a lamp post, a car or a person.
+// Hold the hook key to swing from it and let go to fling yourself on. Tap it to be reeled straight there, up and over
+// onto the roof if it's an edge. Hook a car to zip onto it and take it; hook someone to yank them off their feet.
+const WEB = { held: false, pressT: -9, rope: null, hook: null, shot: null, tgt: null, tgtT: 0, ret: null, yank: null, miss: null, attachT: -9 };
+const WEB_RANGE = 120, WEB_SEG = 18, WEB_SIDES = 4, WEB_SHOT = 240, _wd = new THREE.Vector3(), _wq = new THREE.Quaternion(), _wu = new THREE.Vector3();
+function webMeshes() {
+  if (WEB.rope) return;
+  const n = (WEB_SEG + 1) * WEB_SIDES, g = new THREE.BufferGeometry(), idx = [];
+  g.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+  for (let i = 0; i < WEB_SEG; i++) for (let k = 0; k < WEB_SIDES; k++) { const a = i * WEB_SIDES + k, b = i * WEB_SIDES + (k + 1) % WEB_SIDES, c = a + WEB_SIDES, d = b + WEB_SIDES; idx.push(a, c, b, b, c, d); }
+  g.setIndex(idx);
+  WEB.rope = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: C('#3a3d42'), roughness: 0.55, metalness: 0.35 })); WEB.rope.frustumCulled = false; WEB.rope.castShadow = true;
+  // the hook: a shaft and three prongs, pointing along +y
+  const parts = [boxG(0.05, 0.3, 0.05, 0, 0.15, 0, C('#4a4f56'))];
+  for (let k = 0; k < 3; k++) { const a = k * TAU / 3, pr = new THREE.BoxGeometry(0.035, 0.16, 0.035); pr.translate(0, 0.08, 0); pr.rotateX(2.3); pr.rotateY(a); pr.translate(0, 0.28, 0); parts.push(colorize(pr, C('#6d737b'))); }
+  WEB.hook = new THREE.Mesh(mergeGeos(parts), WMAT.prop); WEB.hook.castShadow = true;
+  WEB.rope.visible = WEB.hook.visible = false; scene.add(WEB.rope, WEB.hook);
 }
-function webAnchor(p) {
-  const fx = Math.sin(CAM.h + CAM.ly), fz = Math.cos(CAM.h + CAM.ly), tx = p.x + fx * 22, tz = p.z + fz * 22, ty = p.y + 26;
-  let best = null, bs = 1e9;
-  for (const b of W.tallBoxes) {
-    if (b.gone || b.h < p.y + 7) continue;
-    const ax = clamp(tx, b.x0, b.x1), az = clamp(tz, b.z0, b.z1), ay = b.h;
-    const d = Math.hypot(ax - p.x, ay - p.y, az - p.z); if (d > 75 || d < 6) continue;
-    if ((ax - p.x) * fx + (az - p.z) * fz < -4) continue;
-    const sc = Math.hypot(ax - tx, ay - ty, az - tz); if (sc < bs) { bs = sc; best = { x: ax, y: ay, z: az }; }
+function webHand(p) { const P = p && p.pts; return P && !p.rag ? [P[21], P[22], P[23]] : p ? [p.x, p.y + 1.3, p.z] : [0, 0, 0]; }
+// the line through the middle of the screen, starting level with the hero so nothing behind you gets caught
+function webAimRay(p) {
+  camera.getWorldDirection(_wd); const o = camera.position;
+  const s = Math.max(0, (p.x - o.x) * _wd.x + (p.y + 1.4 - o.y) * _wd.y + (p.z - o.z) * _wd.z);
+  return { ox: o.x + _wd.x * s, oy: o.y + _wd.y * s, oz: o.z + _wd.z * s, dx: _wd.x, dy: _wd.y, dz: _wd.z };
+}
+function webCanTake(v) { return !v.wrecked && !(v.flipped && !v.bike) && !v.tumble && !v.sunk && !v.remote && !v.forSale && !(v.showroom && bodyLocked(v.cfg.body)); }
+function hookTarget(p) {
+  const R = webAimRay(p), h = rayCast(R.ox, R.oy, R.oz, R.dx, R.dy, R.dz, WEB_RANGE, null, true), o = h.obj;
+  if (h.type === 'heli') return { kind: 'heli', x: h.x, y: h.y, z: h.z };
+  if (h.type === 'car' && !o.remote && h.t < 95) return { kind: 'car', v: o, x: o.x, y: o.y + (o.height || 1.5), z: o.z };
+  if (h.type === 'ped' && !o.isHero && !o.remote && h.t < 70) return { kind: 'ped', q: o, x: h.x, y: h.y, z: h.z };
+  if (h.type === 'world' && o && o.kind !== 'wall' && !o.gone) {
+    if (o.kind === 'tree') return { kind: 'tree', x: (o.x0 + o.x1) / 2, y: o.h - 0.5, z: (o.z0 + o.z1) / 2, b: o };
+    if (o.h - h.y < 3.2 && o.h > p.y + 1.2 && o.h - (o.y0 || 0) > 2) return { kind: 'edge', x: h.x, y: o.h, z: h.z, b: o };   // just under the top: the roof edge, to climb onto
+    if (h.y < p.y + 6) { const a = webAssist(p, R, true); if (a) return a; }   // low on a wall: something higher that way is better to swing from
+    if (h.y > p.y + 0.5 || h.t > 10) return { kind: 'wall', x: h.x, y: h.y, z: h.z, b: o };
   }
+  if (h.type === 'ground' && h.t > 20 && h.t < WEB_RANGE) { const a = webAssist(p, R, true); return a || { kind: 'ground', x: h.x, y: h.y, z: h.z }; }
+  return webAssist(p, R, false);
+}
+// nothing useful right under the ring (the sky, the road at your feet): the best thing to swing from round where you're looking
+const _wb = [], _wp = [];
+function webAssist(p, R, strict) {
+  let hx = R.dx, hz = R.dz; const hl = Math.hypot(hx, hz); if (hl < 0.2) { hx = Math.sin(CAM.h); hz = Math.cos(CAM.h); } else { hx /= hl; hz /= hl; }
+  const v = HERO.fly && HERO.wv ? HERO.wv : null, sp = v ? Math.hypot(v.x, v.z) : 0, ahead = 24 + Math.min(30, sp * 0.7);
+  const tx = p.x + hx * ahead, tz = p.z + hz * ahead, ty = p.y + 18, RR = 78;
+  let best = null, bs = strict ? 26 : 1e9;
+  const consider = (ax, ay, az, kind, b) => {
+    const dx = ax - p.x, dy = ay - p.y, dz = az - p.z, d = Math.hypot(dx, dy, dz); if (d > RR || d < 5 || dy < 4.5) return;
+    if (dx * hx + dz * hz < -3) return;   // nothing behind you
+    // 10-45 m above you swings best; lower than that is a short, scrappy swing
+    const sc = Math.hypot(ax - tx, az - tz) + Math.max(0, p.y + 10 - ay) * 1.6 + Math.max(0, ay - p.y - 45) * 0.4; if (sc < bs) { bs = sc; best = { kind, x: ax, y: ay, z: az, b }; }
+  };
+  W.boxGrid.query(p.x - RR, p.z - RR, p.x + RR, p.z + RR, _wb);
+  for (const b of _wb) {
+    if (b.gone || b.kind === 'wall' || b.h < p.y + 4.5 || b.h - (b.y0 || 0) < 2.5) continue;
+    if (b.kind === 'tree') consider((b.x0 + b.x1) / 2, b.h - 0.5, (b.z0 + b.z1) / 2, 'tree', b);
+    else consider(clamp(tx, b.x0, b.x1), b.h, clamp(tz, b.z0, b.z1), 'edge', b);
+  }
+  if (W.propGrid) { W.propGrid.query(p.x - RR, p.z - RR, p.x + RR, p.z + RR, _wp); for (const pr of _wp) if (pr.type === 'lamp' && pr.st === 0) consider(pr.x, (pr.y || 0) + 6.4, pr.z, 'lamp', null); }
   return best;
 }
+function webMiss(p) {
+  const R = webAimRay(p), d = 34; WEB.miss = { x: R.ox + R.dx * d, y: R.oy + R.dy * d, z: R.oz + R.dz * d, t: 0 }; SFX.whoosh();
+}
 function hookPress() {
-  if (G.down || APP.paused || !G.onFoot) return;
+  if (G.down || APP.paused || !G.onFoot || AC.view) return;
   const p = HERO.p; if (!p || p.dead || HERO.swim || HERO.chute) return;
+  WEB.pressT = GT; HERO.enter = null;
   const x = p.rag ? p.rag.pos[24] : p.x, y = p.rag ? p.rag.pos[25] - 0.9 : p.y, z = p.rag ? p.rag.pos[26] : p.z;
   // the police helicopter: get pulled up and throw the pilot out
   if (HELI.active && !HELI.down && Math.hypot(HELI.x - x, HELI.y - y, HELI.z - z) < 85) { hijackHeli(); return; }
-  if (p.rag) { if (chuteAlt() < 4) return; const R = p.rag; p.rag = null; p.x = x; p.y = y; p.z = z; HERO.wv = { x: (R.pos[24] - R.prev[24]) / RSTEP, y: (R.pos[25] - R.prev[25]) / RSTEP, z: (R.pos[26] - R.prev[26]) / RSTEP }; }
-  const a = webAnchor(p);
-  if (!a) { if (!HERO.fly) feed('Nothing tall enough to swing from here'); return; }
-  if (!HERO.web && !HERO.fly) HERO.wv = { x: Math.sin(p.h) * p.sp, y: 4, z: Math.cos(p.h) * p.sp };
-  HERO.web = { x: a.x, y: a.y, z: a.z, L: Math.max(6, Math.hypot(a.x - p.x, a.y - (p.y + 1.6), a.z - p.z) * 0.92) };
-  HERO.fly = true; HERO.vy = 0; SFX.whoosh();
+  if (p.rag) { if (chuteAlt() < 4) return; const R = p.rag; p.rag = null; p.x = x; p.y = y; p.z = z; HERO.wv = { x: (R.pos[24] - R.prev[24]) / RSTEP, y: (R.pos[25] - R.prev[25]) / RSTEP, z: (R.pos[26] - R.prev[26]) / RSTEP }; HERO.fly = true; HERO.web = null; }
+  const T = hookTarget(p); WEB.tgt = T; WEB.tgtT = GT;
+  if (!T) { webMiss(p); if (!HERO.fly) feed('Nothing to hook onto there'); return; }
+  if (T.kind === 'heli') { hijackHeli(); return; }
+  const [hx, hy, hz] = webHand(p);
+  WEB.shot = { T, x: hx, y: hy, z: hz, tap: false }; WEB.miss = null; SFX.whoosh();
 }
-function hookRelease() { if (HERO.web) { HERO.web = null; HERO.wv.y += 3; SFX.whoosh(); } }
-function webInput() {
+function hookRelease() {
+  const quick = GT - WEB.pressT < 0.24;
+  if (WEB.shot) { WEB.shot.tap = true; return; }   // let go before it caught: reel in when it does
+  const W2 = HERO.web; if (!W2 || W2.zip || W2.kind === 'car') return;
+  if (quick && GT - WEB.attachT < 0.3) { W2.zip = true; return; }
+  const v = HERO.wv; v.x *= 1.06; v.z *= 1.06; v.y = Math.max(v.y, 0) + 4.5;   // let go: keep the swing, with a bit of lift
+  HERO.web = null; SFX.whoosh();
+}
+// the hook has caught: what happens depends on what it caught
+function webAttach(S) {
+  const p = HERO.p, T = S.T; if (!p || !G.onFoot || G.down) return;
+  WEB.attachT = GT;
+  if (T.kind === 'ped') {
+    const q = T.q; if (!q.active) return;
+    const dx = p.x - q.x, dz = p.z - q.z, d = Math.hypot(dx, dz) || 1, f = Math.min(16, 6 + d * 0.35);
+    if (!q.rag) toRagdoll(q, dx / d * f, dz / d * f, 4, 'hero');
+    if (q.cop) addHeat(0.6, 1, true); else addHeat(0.15, 0, false);
+    WEB.yank = { q, t: 0 }; feed(q.cop ? 'Yanked a cop off his feet' : 'Yanked!'); return;
+  }
+  if (!HERO.fly) { HERO.wv = { x: Math.sin(p.h) * p.sp, y: HERO.vy > 0 ? HERO.vy : 2.5, z: Math.cos(p.h) * p.sp }; HERO.fly = true; }
+  HERO.vy = 0; p.rag = null;
+  const [hx, hy, hz] = webHand(p), d = Math.hypot(T.x - hx, T.y - hy, T.z - hz);
+  HERO.web = { kind: T.kind, x: T.x, y: T.y, z: T.z, b: T.b || null, v: T.v || null, L: Math.max(3, d * 0.96), zip: S.tap || T.kind === 'ground' || T.kind === 'car' };
+  // swinging from something hardly above you does nothing: reel in instead
+  if (!HERO.web.zip && T.y < p.y + 6) HERO.web.zip = true;
+}
+function webInput(dt) {
   const held = !!(KEYS.KeyH || TOUCH.hook);
   if (held && !WEB.held) hookPress(); else if (!held && WEB.held) hookRelease();
   WEB.held = held;
+  dt = dt || 0.016;
+  const S = WEB.shot, p = HERO.p;
+  if (S) {   // the hook in flight
+    if (!p || !G.onFoot || G.down || p.dead) WEB.shot = null;
+    else {
+      const T = S.T; if (T.kind === 'car') { T.x = T.v.x; T.y = T.v.y + (T.v.height || 1.5); T.z = T.v.z; } else if (T.kind === 'ped') { const q = T.q; T.x = q.rag ? q.rag.pos[24] : q.x; T.y = q.rag ? q.rag.pos[25] : q.y + 1.1; T.z = q.rag ? q.rag.pos[26] : q.z; }
+      const dx = T.x - S.x, dy = T.y - S.y, dz = T.z - S.z, d = Math.hypot(dx, dy, dz), st = WEB_SHOT * dt;
+      if (d <= st) { WEB.shot = null; webAttach(S); } else { S.x += dx / d * st; S.y += dy / d * st; S.z += dz / d * st; }
+    }
+  }
+  if (WEB.miss) { WEB.miss.t += dt; if (WEB.miss.t > 0.32) WEB.miss = null; }
+  if (WEB.yank) { WEB.yank.t += dt; if (WEB.yank.t > 0.4 || !WEB.yank.q.active) WEB.yank = null; }
+  const W2 = HERO.web; if (W2 && W2.b && W2.b.gone) { HERO.web = null; feed('It came down under you!', 'red'); }   // what you were hanging from fell
 }
-// swinging / flying physics; returns true while it owns the hero
+// the hook's done reeling you in
+function webArrive(p, W2) {
+  const v = HERO.wv;
+  if (W2.kind === 'car') {
+    const c = W2.v; HERO.web = null;
+    if (VEH.list.includes(c) && webCanTake(c)) { HERO.fly = false; p.x = c.x; p.z = c.z; p.y = c.y; enterVehicle(c); feed('Grapple-jacked!', 'green'); return true; }
+    v.x = c.vx || 0; v.z = c.vz || 0; v.y = 3; return false;   // can't take that one: you bounce off its roof
+  }
+  if (W2.kind === 'edge' && W2.b && !W2.b.gone) {   // up and over the lip, onto the roof
+    const b = W2.b; HERO.web = null; HERO.fly = false; HERO.vy = 0;
+    p.x = clamp(p.x, b.x0 + 0.5, b.x1 - 0.5); p.z = clamp(p.z, b.z0 + 0.5, b.z1 - 0.5); p.y = b.h; p.sp = 0;
+    if (Math.hypot(v.x, v.z) > 1) p.h = Math.atan2(v.x, v.z);
+    return true;
+  }
+  if (W2.kind === 'ground') { HERO.web = null; v.x *= 0.5; v.z *= 0.5; v.y = Math.min(v.y, 0); return false; }
+  // a wall, a tree or a lamp post: hang off it on a short line
+  W2.zip = false; W2.L = W2.kind === 'wall' ? 1.6 : 2.4; v.x *= 0.15; v.y *= 0.15; v.z *= 0.15;
+  return false;
+}
+// swinging / zipping / flying physics; returns true while it owns the hero
 function webUpdate(p, dt) {
   if (!HERO.fly) return false;
   if (!G.onFoot || G.down || p.rag || HERO.chute || HERO.swim) { HERO.fly = false; HERO.web = null; return false; }
-  const v = HERO.wv, I = HERO.in, n = 3, h = dt / n;
-  const fx = Math.sin(CAM.h), fz = Math.cos(CAM.h), rx = -fz, rz = fx;
+  const v = HERO.wv, I = HERO.in, n = 4, h = dt / n;
+  // which way you're steering: camera-relative, like walking
+  const fx = Math.sin(CAM.h), fz = Math.cos(CAM.h);
+  let mx = I.mx, mz = I.mz; if (mx == null && mz == null) { mz = I.fwd || 0; mx = -(I.turn || 0); }
+  mx = mx || 0; mz = mz || 0;
+  const wx = fx * mz - fz * mx, wz = fz * mz + fx * mx;
   for (let k = 0; k < n; k++) {
-    v.y -= 22 * h;
-    const push = HERO.web ? 9 : 3;
-    if (I.fwd > 0) { v.x += fx * push * h; v.z += fz * push * h; }
-    if (I.turn) { v.x += rx * -I.turn * push * 0.8 * h; v.z += rz * -I.turn * push * 0.8 * h; }
-    v.x *= Math.exp(-0.05 * h); v.z *= Math.exp(-0.05 * h);
-    p.x += v.x * h; p.y += v.y * h; p.z += v.z * h;
     const W2 = HERO.web;
-    if (W2) {
-      if (I.fwd > 0) W2.L = Math.max(5, W2.L - 3 * h);   // reel in a little while pushing forward
-      const dx = p.x - W2.x, dy = p.y + 1.6 - W2.y, dz = p.z - W2.z, d = Math.hypot(dx, dy, dz);
-      if (d > W2.L) { const nx = dx / d, ny = dy / d, nz = dz / d; p.x -= nx * (d - W2.L); p.y -= ny * (d - W2.L); p.z -= nz * (d - W2.L); const vn = v.x * nx + v.y * ny + v.z * nz; if (vn > 0) { v.x -= nx * vn; v.y -= ny * vn; v.z -= nz * vn; } }
+    if (W2 && (W2.zip || W2.kind === 'car')) {   // reeled in: straight at the hook
+      let tx = W2.x, ty = W2.y, tz = W2.z, extra = 0;
+      if (W2.kind === 'car') { const c = W2.v; if (!VEH.list.includes(c) || c.wrecked) { HERO.web = null; continue; } tx = W2.x = c.x; ty = W2.y = c.y + (c.height || 1.5) + 0.2; tz = W2.z = c.z; extra = Math.hypot(c.vx || 0, c.vz || 0); }
+      else if (W2.kind === 'edge') ty += 1.1;   // aim just over the lip
+      const dx = tx - p.x, dy = ty - (p.y + 0.9), dz = tz - p.z, d = Math.hypot(dx, dy, dz) || 1e-3;
+      const want = Math.min(40, 9 + d * 2.4) + extra, f = Math.min(1, 10 * h);
+      v.x += (dx / d * want - v.x) * f; v.y += (dy / d * want - v.y) * f; v.z += (dz / d * want - v.z) * f;
+      if (d < (W2.kind === 'car' ? 3.4 : W2.kind === 'edge' ? 1.4 : 1.8)) { if (webArrive(p, W2) && !HERO.fly) break; continue; }
+    } else {
+      v.y -= 24 * h;
+      const push = W2 ? 11 : 4;
+      v.x += wx * push * h; v.z += wz * push * h;
+      if (W2) {
+        if (I.jump) W2.L = Math.max(3, W2.L - 9 * h);   // jump reels you in
+        const gnd = heightAt(p.x, p.z); if (W2.y - W2.L < gnd + 0.7) W2.L = Math.max(2, W2.y - gnd - 0.7);   // clear the ground at the bottom of the swing
+      }
+    }
+    v.x *= Math.exp(-0.03 * h); v.z *= Math.exp(-0.03 * h);
+    const sp = Math.hypot(v.x, v.y, v.z); if (sp > 52) { v.x *= 52 / sp; v.y *= 52 / sp; v.z *= 52 / sp; }
+    p.x += v.x * h; p.y += v.y * h; p.z += v.z * h;
+    const W3 = HERO.web;
+    if (W3 && !W3.zip && W3.kind !== 'car') {   // the rope: a hard limit on how far you can be from the hook
+      const dx = p.x - W3.x, dy = p.y + 1.6 - W3.y, dz = p.z - W3.z, d = Math.hypot(dx, dy, dz);
+      if (d > W3.L) { const nx = dx / d, ny = dy / d, nz = dz / d; p.x -= nx * (d - W3.L); p.y -= ny * (d - W3.L); p.z -= nz * (d - W3.L); const vn = v.x * nx + v.y * ny + v.z * nz; if (vn > 0) { v.x -= nx * vn; v.y -= ny * vn; v.z -= nz * vn; } }
     }
     // buildings: slide along walls instead of passing through
     W.boxGrid.query(p.x - 0.6, p.z - 0.6, p.x + 0.6, p.z + 0.6, _pb);
     for (const b of _pb) {
-      if (p.y > b.h - 0.1 || p.x < b.x0 - 0.3 || p.x > b.x1 + 0.3 || p.z < b.z0 - 0.3 || p.z > b.z1 + 0.3) continue;
+      if (b.gone || p.y > b.h - 0.1 || (b.y0 != null && p.y + 1.8 < b.y0) || p.x < b.x0 - 0.3 || p.x > b.x1 + 0.3 || p.z < b.z0 - 0.3 || p.z > b.z1 + 0.3) continue;
       if (p.y > b.h - 1.2 && v.y <= 0) { p.y = b.h; v.y = 0; continue; }   // land on a roof edge
       const l = p.x - (b.x0 - 0.3), r = (b.x1 + 0.3) - p.x, t = p.z - (b.z0 - 0.3), bt = (b.z1 + 0.3) - p.z, m = Math.min(l, r, t, bt);
       if (m === l) { p.x = b.x0 - 0.3; v.x = Math.min(0, v.x); } else if (m === r) { p.x = b.x1 + 0.3; v.x = Math.max(0, v.x); } else if (m === t) { p.z = b.z0 - 0.3; v.z = Math.min(0, v.z); } else { p.z = b.z1 + 0.3; v.z = Math.max(0, v.z); }
     }
     const gh = Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, p.y));
-    if (p.y <= gh) { p.y = gh; if (!HERO.web) { HERO.fly = false; v.y = 0; p.sp = Math.min(6, Math.hypot(v.x, v.z)); feed('Nice landing', 'green'); break; } v.y = Math.max(0, v.y); }
+    if (p.y <= gh) {
+      p.y = gh;
+      if (!HERO.web) { HERO.fly = false; const hs = Math.hypot(v.x, v.z); p.sp = Math.min(6.4, hs); if (hs > 16 || v.y < -22) feed('Nice landing', 'green'); v.y = 0; break; }
+      v.y = Math.max(0, v.y);
+    }
   }
   const sp = Math.hypot(v.x, v.z); if (sp > 1.5) p.h = lerpA(p.h, Math.atan2(v.x, v.z), damp(8, dt));
-  p.sp = 0; HERO.vy = v.y;
+  if (HERO.fly) { p.sp = 0; HERO.vy = v.y; } else HERO.vy = 0;
   return HERO.fly;
 }
-function roofAt(x, z, y) { let h = -1e9; W.boxGrid.query(x - 0.2, z - 0.2, x + 0.2, z + 0.2, _pb); for (const b of _pb) if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h <= y + 0.6) h = Math.max(h, b.h); return h; }
+function roofAt(x, z, y) { let h = -1e9; W.boxGrid.query(x - 0.2, z - 0.2, x + 0.2, z + 0.2, _pb); for (const b of _pb) if (!b.gone && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.h <= y + 0.6) h = Math.max(h, b.h); return h; }
+// the rope, the hook on its end, and the ring showing what it would catch
+function webRope(ax, ay, az, bx, by, bz, sag, wob) {
+  const g = WEB.rope.geometry, P = g.attributes.position.array, Nn = g.attributes.normal.array;
+  let tx = bx - ax, ty = by - ay, tz = bz - az; const L = Math.hypot(tx, ty, tz) || 1e-3; tx /= L; ty /= L; tz /= L;
+  // a side vector square to the rope, and a second square to both
+  let sx = -tz, sy = 0, sz = tx; let sl = Math.hypot(sx, sz); if (sl < 0.1) { sx = 1; sy = 0; sz = 0; sl = 1; } sx /= sl; sz /= sl;
+  const ux = ty * sz - tz * sy, uy = tz * sx - tx * sz, uz = tx * sy - ty * sx, r = 0.04;
+  for (let i = 0; i <= WEB_SEG; i++) {
+    const t = i / WEB_SEG, bow = 4 * t * (1 - t), w = Math.sin(t * Math.PI * 3 + GT * 40) * wob * bow;
+    const cx = ax + (bx - ax) * t + sx * w, cy = ay + (by - ay) * t - sag * bow, cz = az + (bz - az) * t + sz * w;
+    for (let k = 0; k < WEB_SIDES; k++) {
+      const a = k / WEB_SIDES * TAU, ca = Math.cos(a), sa = Math.sin(a), nx = sx * ca + ux * sa, ny = sy * ca + uy * sa, nz = sz * ca + uz * sa, o = (i * WEB_SIDES + k) * 3;
+      P[o] = cx + nx * r; P[o + 1] = cy + ny * r; P[o + 2] = cz + nz * r; Nn[o] = nx; Nn[o + 1] = ny; Nn[o + 2] = nz;
+    }
+  }
+  g.attributes.position.needsUpdate = true; g.attributes.normal.needsUpdate = true;
+  WEB.hook.position.set(bx, by, bz); _wu.set(tx, ty, tz); _wq.setFromUnitVectors(UP, _wu); WEB.hook.quaternion.copy(_wq);
+  WEB.rope.visible = WEB.hook.visible = true;
+}
 function webVisual() {
-  const L = WEB.line, p = HERO.p, on = !!(HERO.web && p && G.onFoot);
-  if (!on) { if (L) L.visible = false; return; }
-  const ln = webLine(), a = ln.geometry.attributes.position.array, P = p.pts;
-  a[0] = P[21]; a[1] = P[22]; a[2] = P[23]; a[3] = HERO.web.x; a[4] = HERO.web.y; a[5] = HERO.web.z;
-  ln.geometry.attributes.position.needsUpdate = true; ln.visible = true;
+  const p = HERO.p, on = !!(p && G.onFoot && p.active && !G.down);
+  let end = null, sag = 0, wob = 0;
+  if (on && WEB.shot) { const S = WEB.shot; end = [S.x, S.y, S.z]; sag = 0.4; wob = 0.18; }
+  else if (on && HERO.web) { const W2 = HERO.web, [hx, hy, hz] = webHand(p), d = Math.hypot(W2.x - hx, W2.y - hy, W2.z - hz); end = [W2.x, W2.y, W2.z]; sag = W2.zip || W2.kind === 'car' ? 0.05 : Math.min(1.2, Math.max(0, W2.L - d) * 0.35); wob = 0.22 * Math.exp(-7 * (GT - WEB.attachT)); }
+  else if (on && WEB.yank) { const q = WEB.yank.q; end = q.rag ? [q.rag.pos[24], q.rag.pos[25], q.rag.pos[26]] : [q.x, q.y + 1.1, q.z]; }
+  else if (on && WEB.miss) { const M = WEB.miss, [hx, hy, hz] = webHand(p), f = M.t < 0.16 ? M.t / 0.16 : Math.max(0, 1 - (M.t - 0.16) / 0.16); end = [hx + (M.x - hx) * f, hy + (M.y - hy) * f, hz + (M.z - hz) * f]; sag = 1.2 * f; wob = 0.3; }
+  if (end) { webMeshes(); const [hx, hy, hz] = webHand(p); webRope(hx, hy, hz, end[0], end[1], end[2], sag, wob); }
+  else if (WEB.rope) WEB.rope.visible = WEB.hook.visible = false;
+  // the ring: where the hook would go if you pressed it now
+  const ret = WEB.ret || (WEB.ret = $('#hookret'));
+  if (!ret) return;
+  const aim = on && !p.rag && !HERO.swim && !HERO.chute && !HERO.enter && !APP.paused && !AC.view && !SHOP.inside && !WEB.shot && !(HERO.web && (HERO.web.zip || HERO.web.kind === 'car'));
+  if (aim && GT - WEB.tgtT > 0.09) { WEB.tgtT = GT; WEB.tgt = hookTarget(p); }
+  const T = aim ? WEB.tgt : null;
+  if (T && T.kind !== 'heli') {
+    _v1.set(T.x, T.y, T.z).project(camera);
+    if (_v1.z < 1) {   // off the edge of the screen (a roof high above you): pinned to the edge, pointing the way
+      const vw = innerWidth, vh = innerHeight, k = T.kind === 'car' ? 'car' : T.kind === 'ped' ? 'ped' : T.kind === 'edge' ? 'edge' : 'any';
+      const sx = clamp((_v1.x + 1) / 2 * vw, 22, vw - 22), sy = clamp((1 - _v1.y) / 2 * vh, 22, vh - 22);
+      ret.style.transform = `translate(${sx.toFixed(1)}px,${sy.toFixed(1)}px)`;
+      if (ret.dataset.k !== k) { ret.dataset.k = k; ret.querySelector('i').textContent = k === 'car' ? (webCanTake(T.v) ? 'TAKE' : '') : k === 'ped' ? 'YANK' : k === 'edge' ? 'CLIMB' : ''; }
+      ret.classList.toggle('hot', WEB.held || !!HERO.web);
+      if (ret.hidden) ret.hidden = false;
+      return;
+    }
+  }
+  if (!ret.hidden) ret.hidden = true;
 }
 function webPose(p) {
   const P = p.pts, c = Math.cos(p.h), sn = Math.sin(p.h), s = p.scale, W2 = HERO.web;
@@ -370,7 +540,7 @@ function stepHeli(pl, dt) {
   }
 }
 function updateExtras(dt) {
-  updateHeal(dt); updateConstruct(dt); webInput(); webVisual(); updatePlaneGun(dt); updateCustomers(dt); updatePug(dt);
+  updateHeal(dt); updateConstruct(dt); webInput(dt); webVisual(); updatePlaneGun(dt); updateCustomers(dt); updatePug(dt);
 }
 
 // ---------- healing on the run: regen, first-aid kits in the street, pocket medkits (X) ----------
