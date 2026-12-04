@@ -255,7 +255,7 @@ function envUpdate(dt) {
   }
   // wet roads: darker and glossier, and a little less grip (see wetGrip)
   if (WMAT.road) {
-    if (!ENV.wetBase) ENV.wetBase = ['road', 'side', 'lot', 'mark'].filter(k => WMAT[k]).map(k => ({ m: WMAT[k], r: WMAT[k].roughness, c: WMAT[k].color.clone() }));
+    if (!ENV.wetBase) ENV.wetBase = ['road', 'asph', 'side', 'lot', 'mark'].filter(k => WMAT[k]).map(k => ({ m: WMAT[k], r: WMAT[k].roughness, c: WMAT[k].color.clone() }));
     const wt = ENV.wet;
     for (const b of ENV.wetBase) { b.m.roughness = b.r * (1 - 0.62 * wt); b.m.color.copy(b.c).multiplyScalar(1 - 0.32 * wt); }
   }

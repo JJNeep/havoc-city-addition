@@ -90,7 +90,7 @@ function callGunship() {
 function acView(on) {
   if (on && AC.state !== 'station') return;
   AC.view = !!on; AC.firing = false; AC.drag = null; acInit();
-  AC.hud.hidden = !on; renderer.domElement.style.filter = on ? 'grayscale(1) contrast(1.35) brightness(1.08)' : '';
+  AC.hud.hidden = !on; renderer.domElement.style.filter = '';   // the thermal look is drawn by acRender
   renderer.domElement.classList.toggle('acaim', !!on); document.body.classList.toggle('acmode', !!on);
   if (on) for (const k in TOUCH) TOUCH[k] = false;   // the driving buttons hide while you look through the sight
   if (on) {
@@ -131,6 +131,70 @@ function updateGunship(dt) {
   AC.x = P.x; AC.y = P.y; AC.z = P.z; AC.h = P.h;
   if (AC.model) { acPose(AC.model, P.x, P.y, P.z, P.h, bank, GT); if (AC.view) AC.model.visible = false; }
   if (AC.view) acHud(false);
+}
+// ---------- the thermal sight ----------
+// The scene is drawn into a texture, then everything warm (people, cars, planes) is drawn again on top in pure green,
+// and a last pass turns the picture into a white-hot thermal image: warm bodies glow white, sun-baked roads are
+// light, grass and trees are cooler, water is cold and dark, with sensor grain and a vignette.
+const ACFX = { rt: null, w: 0, h: 0, mat: null, qs: null, qc: null, hot: null, lit: false };
+const _acSz = new THREE.Vector2();
+function acFxInit() {
+  ACFX.hot = new THREE.MeshLambertMaterial({ color: 0x00ff00, emissive: 0x008c00, fog: false });
+  ACFX.hot.toneMapped = false;
+  ACFX.mat = new THREE.ShaderMaterial({
+    uniforms: { tex: { value: null }, px: { value: new THREE.Vector2(1, 1) }, t: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D tex; uniform vec2 px; uniform float t; varying vec2 vUv;
+      float heat(vec2 uv){ vec3 c = texture2D(tex, uv).rgb; return smoothstep(0.38, 0.5, c.g - max(c.r, c.b)); }
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      void main(){
+        vec3 c = texture2D(tex, vUv).rgb;
+        float l = dot(c, vec3(0.299, 0.587, 0.114)), sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+        float veg = smoothstep(0.02, 0.1, c.g - max(c.r, c.b)) * (1.0 - smoothstep(0.38, 0.45, c.g - max(c.r, c.b)));
+        float wat = smoothstep(0.04, 0.14, c.b - max(c.r, c.g));
+        float v = 0.2 + 0.46 * l;
+        v += 0.14 * (1.0 - smoothstep(0.1, 0.34, l)) * (1.0 - smoothstep(0.05, 0.14, sat));
+        v = mix(v, v * 0.6, veg); v = mix(v, 0.07 + 0.08 * l, wat);
+        float h = heat(vUv), g = 0.0, m = 0.0;
+        for (int i = 0; i < 8; i++) { float a = float(i) * 0.785398; vec2 o = vec2(cos(a), sin(a)) * px;
+          g += heat(vUv + o * 2.5) + heat(vUv + o * 6.0) * 0.6; m += dot(texture2D(tex, vUv + o * 3.0).rgb, vec3(0.299, 0.587, 0.114)); }
+        g /= 12.8; m /= 8.0;
+        v += (l - m) * 1.1;   // detail enhancement, like a real thermal sight: edges and roofs stand out
+        v = mix(v, 0.8 + 0.2 * clamp((c.g - 0.5) / 0.5, 0.0, 1.0), h); v += g * 0.45 * (1.0 - h);
+        vec2 d = vUv - 0.5; v *= 1.0 - dot(d, d) * 0.85;
+        v += (hash(floor(vUv / px) + fract(t * 7.13) * 91.7) - 0.5) * 0.05;
+        gl_FragColor = vec4(vec3(clamp(v, 0.0, 1.0)), 1.0);
+      }`,
+    depthTest: false, depthWrite: false
+  });
+  ACFX.qs = new THREE.Scene(); const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), ACFX.mat); q.frustumCulled = false; ACFX.qs.add(q);
+  ACFX.qc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+}
+function acHotLayer(o) { if (o) o.traverse(m => { if (m.isMesh) m.layers.enable(1); }); }
+function acRender() {
+  if (!ACFX.mat) acFxInit();
+  renderer.getDrawingBufferSize(_acSz); const w = Math.max(2, _acSz.x | 0), h = Math.max(2, _acSz.y | 0);
+  if (!ACFX.rt || ACFX.w !== w || ACFX.h !== h) {
+    if (ACFX.rt) ACFX.rt.dispose();
+    const o = { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, format: THREE.RGBAFormat, encoding: THREE.sRGBEncoding };
+    ACFX.rt = renderer.capabilities.isWebGL2 && THREE.WebGLMultisampleRenderTarget ? new THREE.WebGLMultisampleRenderTarget(w, h, o) : new THREE.WebGLRenderTarget(w, h, o);
+    ACFX.w = w; ACFX.h = h; ACFX.mat.uniforms.tex.value = ACFX.rt.texture; ACFX.mat.uniforms.px.value.set(1 / w, 1 / h);
+  }
+  if (!ACFX.lit) { ACFX.lit = true; scene.traverse(o => { if (o.isLight) o.layers.enable(1); }); }
+  renderer.setRenderTarget(ACFX.rt); renderer.render(scene, camera);
+  // the warm things, again, in the marker colour (the depth from the first pass keeps walls in front of them)
+  for (const v of VEH.list) acHotLayer(v.obj);
+  for (const p of PLANES.list) acHotLayer(p.m && p.m.root);
+  for (const k in PED.mesh) PED.mesh[k].layers.enable(1);
+  if (typeof KIDS !== 'undefined') for (const k in KIDS.mesh) KIDS.mesh[k].layers.enable(1);
+  if (HELI.obj) acHotLayer(HELI.obj);
+  const ac = renderer.autoClear, sm = renderer.shadowMap.autoUpdate, lm = camera.layers.mask, bg = scene.background;
+  renderer.autoClear = false; renderer.shadowMap.autoUpdate = false; scene.background = null; scene.overrideMaterial = ACFX.hot; camera.layers.set(1);
+  renderer.render(scene, camera);
+  camera.layers.mask = lm; scene.overrideMaterial = null; scene.background = bg; renderer.autoClear = ac; renderer.shadowMap.autoUpdate = sm;
+  renderer.setRenderTarget(null);
+  ACFX.mat.uniforms.t.value = GT;
+  renderer.render(ACFX.qs, ACFX.qc);
 }
 // the camera rides under the left wing, looking at the middle of the circle
 function acCamera() {
@@ -287,7 +351,7 @@ function acInit() {
 #acExit{position:absolute;right:14px;top:58px;pointer-events:auto;font:inherit;color:#fff;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.4);padding:7px 12px;border-radius:2px;cursor:pointer}
 #acFlash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:31}
 canvas.acaim{cursor:crosshair}
-body.acmode #hud .hud-tr,body.acmode #hud .hud-br,body.acmode #help,body.acmode #xhair,body.acmode #stunt,body.acmode #prompt,body.acmode #tags,body.acmode #styleHud,body.acmode #touch{display:none!important}
+body.acmode #hud .hud-tr,body.acmode #hud .hud-br,body.acmode #hud .hud-bl,body.acmode #help,body.acmode #xhair,body.acmode #stunt,body.acmode #prompt,body.acmode #tags,body.acmode #styleHud,body.acmode #touch{display:none!important}
 body.acmode #hud .hud-tl{top:64px}
 @media (max-width:600px){#acGuns button{padding:5px 6px 8px;font-size:11px}#acHelp{bottom:96px}}`;
   document.head.appendChild(st);

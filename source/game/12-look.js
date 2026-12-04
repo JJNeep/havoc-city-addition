@@ -97,6 +97,14 @@ function hdTextures() {
     g.clearRect(0, 0, w, h); g.strokeStyle = 'rgba(190,196,202,1)'; g.lineWidth = 2.2;
     for (let k = -2; k < 3; k++) { g.beginPath(); g.moveTo(k * 32, 0); g.lineTo(k * 32 + 64, 64); g.stroke(); g.beginPath(); g.moveTo(k * 32 + 64, 0); g.lineTo(k * 32, 64); g.stroke(); }
   });
+  // ---------- plain asphalt for junctions: the road's own surface without the lane paint ----------
+  TEX.asph = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#3b3c3f'; g.fillRect(0, 0, w, h);
+    blotches(g, w, h, 16, '255,255,255', 30, 90, 0.015, 0.04); blotches(g, w, h, 14, '0,0,0', 20, 80, 0.04, 0.09);
+    specks(g, w, h, 8000, 25, 150, 0.22, 1, 2);
+    for (let k = 0; k < 10; k++) wrapDraw(w, h, R() * w, R() * h, 8, (x, y) => { g.fillStyle = `rgba(10,8,6,${0.05 + R() * 0.08})`; g.beginPath(); g.ellipse(x, y, 2 + R() * 5, 2 + R() * 6, R() * 3, 0, TAU); g.fill(); });
+    cracks(g, w, h, 3, 0.3);
+  });
 }
 // 8 x 8 tiles; each tile is one window bay of one storey. The bottom strip doubles as the roof colour.
 function makeFacade(kind, seed) {

@@ -47,6 +47,56 @@ function quadO(ax, az, bx, bz, hw, y, uvConst) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   return g;
 }
+// triangles lying flat at height y: tris = [[x, z, u, v] x 3, ...], each turned to face up
+function flatTris(tris, y) {
+  const pos = [], uv = [], nor = [];
+  for (let [p0, p1, p2] of tris) {
+    if ((p1[1] - p0[1]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[1] - p0[1]) < 0) [p1, p2] = [p2, p1];
+    for (const p of [p0, p1, p2]) { pos.push(p[0], y, p[1]); nor.push(0, 1, 0); uv.push(p[2], p[3]); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+// how a road's strip is laid out: where its texture starts (a), which way it runs (dir), which way is across (uax),
+// how far short of each end node it stops (s), and its height. UVs anywhere along it: v = (P-a)·dir / 8, u = 0.5 + (P-a)·uax / 2hw
+function stripParam(Wd, e) {
+  const A = Wd.nodes[e.a], B = Wd.nodes[e.b], hw = Wd.hw;
+  if (e.ang) { const ux = (B.x - A.x) / e.len, uz = (B.z - A.z) / e.len, s = Math.min(hw, e.len / 2 - 0.1); return { ax: A.x + ux * s, az: A.z + uz * s, dx: ux, dz: uz, ux: -uz, uz: ux, s, y: 0.01 + (e.id % 3) * 0.002 }; }
+  if (e.axis === 'z') return { ax: A.x, az: Math.min(A.z, B.z) + hw, dx: 0, dz: 1, ux: 1, uz: 0, s: hw, y: 0.01 };
+  return { ax: Math.min(A.x, B.x) + hw, az: A.z, dx: 1, dz: 0, ux: 0, uz: 1, s: hw, y: 0.01 };
+}
+// Where angled roads meet. A plain bend joins its two roads with a mitred corner that carries on their lane paint;
+// a junction (or a hairpin, or a dead end) gets a patch of plain asphalt the shape of the roads' ends.
+function junctionG(Wd, nd, L) {
+  const hw = Wd.hw, E = nd.edges.map(eid => { const e = Wd.edges[eid], O = Wd.nodes[e.a === nd.id ? e.b : e.a], l = Math.hypot(O.x - nd.x, O.z - nd.z) || 1; return { e, p: stripParam(Wd, e), ux: (O.x - nd.x) / l, uz: (O.z - nd.z) / l }; });
+  if (E.length === 2) {
+    const [a, b] = E, cosPhi = -(a.ux * b.ux + a.uz * b.uz);   // 1 when the road runs straight through
+    if (cosPhi > 0.26) {   // turns by less than about 75 degrees
+      let mx = a.uz - b.uz, mz = -a.ux + b.ux; const ml = Math.hypot(mx, mz); mx /= ml; mz /= ml;   // across the road at the corner
+      const k = hw / Math.sqrt((1 + cosPhi) / 2);
+      for (const q of E) {
+        const P = q.p, s = P.s, cx = nd.x + q.ux * s, cz = nd.z + q.uz * s, sg = Math.sign(mx * P.ux + mz * P.uz) || 1;
+        const uv = (x, z) => [x, z, 0.5 + ((x - P.ax) * P.ux + (z - P.az) * P.uz) / (2 * hw), ((x - P.ax) * P.dx + (z - P.az) * P.dz) / 8];
+        const c0 = uv(cx - P.ux * hw, cz - P.uz * hw), c1 = uv(cx + P.ux * hw, cz + P.uz * hw), m1 = uv(nd.x + sg * mx * k, nd.z + sg * mz * k), m0 = uv(nd.x - sg * mx * k, nd.z - sg * mz * k);
+        L.road.push(flatTris([[c0, c1, m1], [c0, m1, m0]], P.y));
+      }
+      return;
+    }
+  }
+  const pts = [];
+  for (const q of E) { const s = q.p.s, px = -q.uz * hw, pz = q.ux * hw; for (const t of [0, s]) { const cx = nd.x + q.ux * t, cz = nd.z + q.uz * t; pts.push([cx + px, cz + pz], [cx - px, cz - pz]); } }
+  const H = hull2(pts); if (H.length < 3) return;
+  const tris = []; for (let i = 1; i + 1 < H.length; i++) tris.push([H[0], H[i], H[i + 1]].map(p => [p[0], p[1], p[0] / 16, p[1] / 16]));
+  L.asph.push(flatTris(tris, 0.015));
+}
+function hull2(P) {   // convex hull, monotone chain
+  const p = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 1e-9) lo.pop(); lo.push(q); }
+  for (let i = p.length - 1; i >= 0; i--) { const q = p[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 1e-9) up.pop(); up.push(q); }
+  lo.pop(); up.pop(); return lo.concat(up);
+}
 function discG(x, z, r, y, uvConst) {
   const g = new THREE.CircleGeometry(r, 18); g.rotateX(-Math.PI / 2); g.translate(x, y, z);
   const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uvConst[0], uvConst[1]);

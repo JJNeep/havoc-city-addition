@@ -82,6 +82,7 @@ function updateFlare(dt) {
   for (const p of FLARE.parts) { const fx = FLARE.sx * (1 - p.t), fy = FLARE.sy * (1 - p.t); p.s.style.transform = `translate(${(fx * 0.5 + 0.5) * w}px,${(0.5 - fy * 0.5) * h}px)`; p.s.style.opacity = (vis * p.a).toFixed(3); }
 }
 function renderScene() {
+  if (AC.view) { acRender(); return; }   // the gunship's thermal sight
   const useBloom = POST.composer && settings.quality !== 'low' && settings.bloom !== 'off';
   if (!useBloom) { if (settings.quality !== 'low' && settings.bloom !== 'off' && !POST.composer) loadPost(); renderer.render(scene, camera); return; }
   const w = Math.max(2, VW || window.innerWidth), h = Math.max(2, VH || window.innerHeight);

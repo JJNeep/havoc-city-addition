@@ -430,6 +430,7 @@ function initWorldMats() {
   WMAT.bill = new THREE.MeshStandardMaterial({ map: TEX.bill, emissive: new THREE.Color(1, 1, 1), emissiveMap: TEX.bill, emissiveIntensity: 0, roughness: 0.7, side: THREE.DoubleSide });
   WMAT.roof = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
   WMAT.road = new THREE.MeshStandardMaterial({ map: TEX.road, roughness: 0.9 });
+  WMAT.asph = new THREE.MeshStandardMaterial({ map: TEX.asph, roughness: 0.9 });
   WMAT.side = new THREE.MeshStandardMaterial({ map: TEX.side, roughness: 0.92 });
   WMAT.grass = new THREE.MeshStandardMaterial({ map: TEX.grass, roughness: 1 });
   WMAT.dirt = new THREE.MeshStandardMaterial({ map: TEX.dirt, roughness: 1 });
@@ -593,7 +594,7 @@ function propGeo(type) {
 const PROP_CFG = { lamp: { r: 0.25, mass: 1 }, hydrant: { r: 0.25 }, bin: { r: 0.35 }, cone: { r: 0.25 }, pump: { r: 0.5 }, umbrella: { r: 0.4 }, pin: { r: 0.5 } };
 function buildWorldMeshes(W) {
   const root = new THREE.Group(), rng = mulberry32(W.id === 'neon' ? 5 : 6), hw = W.hw;
-  const L = { road: [], mark: [], side: [], grass: [], dirt: [], lot: [], sand: [], office: [], house: [], brick: [], glass: [], shopf: [], bill: [], screen: [], far: [], stand: [], roof: [], neon: [], ramp: [], pool: [], water: [] };
+  const L = { road: [], asph: [], mark: [], side: [], grass: [], dirt: [], lot: [], sand: [], office: [], house: [], brick: [], glass: [], shopf: [], bill: [], screen: [], far: [], stand: [], roof: [], neon: [], ramp: [], pool: [], water: [] };
   // ground
   const gsize = W.big ? 10000 : 6000, gg = new THREE.PlaneGeometry(gsize, gsize); gg.rotateX(-Math.PI / 2);
   gg.translate(W.big ? (W.bounds.x0 + W.bounds.x1) / 2 : 0, -0.03, W.big ? (W.bounds.z0 + W.bounds.z1) / 2 : 0);
@@ -626,8 +627,8 @@ function buildWorldMeshes(W) {
   }
   for (const nd of W.nodes) {
     if (!nd.deg) continue;
-    if (nd.round) L.road.push(discG(nd.x, nd.z, nd.cap, 0.016, [0.25, 0.35]));
-    else L.road.push(quadF(nd.x - hw, nd.z - hw, nd.x + hw, nd.z + hw, 0.012, () => [0.25, 0.35]));
+    if (nd.round) junctionG(W, nd, L);
+    else L.asph.push(quadF(nd.x - hw, nd.z - hw, nd.x + hw, nd.z + hw, 0.012, tile(16)));
     if (!nd.lit) continue;
     for (const eid of nd.edges) {
       const e = W.edges[eid], O = W.nodes[e.a === nd.id ? e.b : e.a];
@@ -763,7 +764,7 @@ function buildWorldMeshes(W) {
     }
     const m = new THREE.Mesh(mergeGeos(list), mat); m.castShadow = !!cast; m.receiveShadow = true; root.add(m); return m;
   };
-  add(L.road, WMAT.road); add(L.mark, WMAT.mark); add(L.side, WMAT.side); add(L.grass, WMAT.grass); add(L.dirt, WMAT.dirt); add(L.lot, WMAT.lot); add(L.sand, WMAT.sand);
+  add(L.road, WMAT.road); add(L.asph, WMAT.asph); add(L.mark, WMAT.mark); add(L.side, WMAT.side); add(L.grass, WMAT.grass); add(L.dirt, WMAT.dirt); add(L.lot, WMAT.lot); add(L.sand, WMAT.sand);
   W.meshes = { office: add(L.office, WMAT.office, true), house: add(L.house, WMAT.house, true), brick: add(L.brick, WMAT.brick, true), glass: add(L.glass, WMAT.glass, true), shopf: add(L.shopf, WMAT.shopf, true), bill: add(L.bill, WMAT.bill, true), screen: add(L.screen, WMAT.screen), roof: add(L.roof, WMAT.roof, true), neon: add(L.neon, WMAT.neon) }; add(L.ramp, WMAT.roof, true); add(L.pool, WMAT.pool); add(L.far, WMAT.far, false, true); add(L.stand, WMAT.stand, true);
   if (W.wmask) root.add(waterMaskMesh(W));
   else if (W.waters) { const wl = []; for (const r of W.waters) for (const q of subtractRects(r, W.dry)) wl.push(quadF(q.x0, q.z0, q.x1, q.z1, -0.015, () => [0, 0])); const wm = new THREE.Mesh(mergeGeos(wl), WMAT.water); wm.receiveShadow = true; root.add(wm); }
