@@ -101,7 +101,7 @@ function drawBigMap() {
   if (W.helipads && W.helipads.length) { const h = W.helipads, cx = h.reduce((a, p) => a + p.x, 0) / h.length, cz = h.reduce((a, p) => a + p.z, 0) / h.length; badge(cx, cz, 'H', '#9fd36b', { t: 'helipads' }); }
   if (W.tankSpots && W.tankSpots.length) { const h = W.tankSpots, cx = h.reduce((a, p) => a + p.x, 0) / h.length, cz = h.reduce((a, p) => a + p.z, 0) / h.length; badge(cx, cz, 'T', '#c2a36b', { t: 'tanks' }); }
   if (W.construct) badge(W.construct.cx, W.construct.cz, 'C', '#ff9f43', { t: 'construct' });
-  lootBigMap(g, toS, s, u, badge, w, h, poi); questBigMap(badge, toS, s, w, h); towersBigMap(badge, toS, s, w, h); foodBigMap(g, toS, s, u, w, h, poi); beachBigMap(badge);
+  lootBigMap(g, toS, s, u, badge, w, h, poi); questBigMap(badge, toS, s, w, h); towersBigMap(badge, toS, s, w, h); termsBigMap(badge, toS, s, w, h); foodBigMap(g, toS, s, u, w, h, poi); beachBigMap(badge);
   for (const q of (W.tz && W.tz.pois) || []) badge(q.x, q.z, q.ch, q.col, { t: 'tz', q });
   // gas stations
   for (const st of [...SHOP.list, ...MECH.list]) {
@@ -220,6 +220,7 @@ function bmInfo(h) {
     case 'stadium': return { k: 'Stadium', title: 'Perth Stadium', text: 'Drive in through the tunnels onto the oval. There is usually a game on.', meta: [] };
     case 'helipads': return { k: 'Fort Redrock', title: 'Helipads', text: 'Hornet attack and Mule transport helicopters. Land on a pad to rearm rockets. Taking one puts the base on alert.', meta: [] };
     case 'tower': return towerInfo(h.T);
+    case 'term': return termInfo(h.R);
     case 'food': return foodInfo(h.f);
     case 'beach': return beachInfo();
     case 'qboard': return { k: 'Quests', title: 'Quest board', text: 'Walk up and press F (or press Y anywhere) to take on quests: Easy, Medium, Hard and Absolute Legend. Most are about wrecking things. They pay cash and loot.', meta: [QST.act.length + ' of ' + QUEST_MAX + ' taken'] };

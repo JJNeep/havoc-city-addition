@@ -21,8 +21,9 @@ const TWR_LOOK = new Map();
 if (typeof PERTH_OSM !== 'undefined' && PERTH_OSM.marks) for (const [id, k] of PERTH_OSM.marks) if (TOWER_DEFS[k]) TWR_LOOK.set(id, Object.assign({ k }, TOWER_DEFS[k]));
 const TWR = { list: [], t: 0, blink: 0, mats: null };
 function towerLook(id, S) {
-  const L = TWR_LOOK.get(id); if (!L) return;
+  const L = TWR_LOOK.get(id) || ATRM.look.get(id); if (!L) return;   // the towers, and the airport terminals (35u-terms.js)
   S.wall = L.wall; S.col = L.col; S.hip = false; S.rise = 0; S.shop = false;
+  if (L.wallH) S.wallH = L.wallH; if (L.roofCol) S.roofCol = L.roofCol;
   if (L.spire) S.wallH = Math.max(S.wallH, (W.osm && W.osm.B.h[id]) || S.wallH);
 }
 // the sign's picture: big bold letters, on a coloured panel or on their own

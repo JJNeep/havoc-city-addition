@@ -547,5 +547,5 @@ function osmPreview(canvas) {
   g.restore();
 }
 // is a mapped building / filled-in house cleared away for one of the game's own places?
-function osmBldHidden(W, id) { const b = W.osm.B.bx, o = id * 4; return osmHidden(W, (b[o] + b[o + 2]) / 2, (b[o + 1] + b[o + 3]) / 2, 4); }
+function osmBldHidden(W, id) { if (W.termHide && W.termHide.has(id)) return true; const b = W.osm.B.bx, o = id * 4; return osmHidden(W, (b[o] + b[o + 2]) / 2, (b[o + 1] + b[o + 3]) / 2, 4); }
 function osmFillHidden(W, id) { const F = W.osm.F; return osmHidden(W, F.x[id], F.z[id], 4); }

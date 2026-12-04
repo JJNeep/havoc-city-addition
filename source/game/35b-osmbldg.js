@@ -86,7 +86,7 @@ function osmbShape(D, id, n) {
     S.col = osmbPick(id, 3, OSMB_COL[S.wall] || OSMB_COL.office); S.roofCol = osmbPick(id, 4, OSMB_COL.roofFlat);
   } else if (t === 4) { S.wall = 'roof'; S.col = osmbPick(id, 3, OSMB_COL.ind); S.roofCol = osmbPick(id, 4, OSMB_COL.roofInd); S.wallH = Math.max(4, Math.min(h, 14)); }
   else { S.wall = 'brick'; S.col = osmbPick(id, 3, OSMB_COL.civic); S.roofCol = osmbPick(id, 4, OSMB_COL.roofFlat); }
-  if (id >= 0 && TWR_LOOK.has(id)) towerLook(id, S);   // BHP, Central Park and the rest (35t-towers.js)
+  if (id >= 0 && (TWR_LOOK.has(id) || ATRM.look.has(id))) towerLook(id, S);   // BHP, Central Park and the rest (35t-towers.js)
   S.top = S.wallH + S.rise;
   return S;
 }
