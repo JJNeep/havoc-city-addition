@@ -35,7 +35,7 @@ function openBigMap() {
   BM.open = true; $('#bigmap').hidden = false; $('#touch').hidden = true;
   for (const k in KEYS) KEYS[k] = false; for (const k in TOUCH) TOUCH[k] = false;
   SFX.hornSet(false); hornOn = false;
-  $('#bmTitle').textContent = W.name;
+  $('#bmTitle').textContent = W.name; $('#bmAttr').hidden = !W.osm;
   bigMapResize();
   const B = bigMapBounds(); BM.cx = (B.x0 + B.x1) / 2; BM.cz = (B.z0 + B.z1) / 2; BM.s = BM.fit;
   drawBigMap();

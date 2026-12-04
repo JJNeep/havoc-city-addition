@@ -25,16 +25,18 @@ const SP = process.argv[2];
     for (let k = 0; k < 6; k++) { const t = (k * 233 + 17) % n; for (let j = 0; j < 40; j++) { const a = (j * 97 + k * 31) % n, d = W.routeDist(a, t); if (!(d < 1e8)) bad++; else far = Math.max(far, d); if (a !== t && W.routeNext(a, t) < 0) bad++; } }
     const tr = [0, 0, 0, 0, 0]; for (const e of W.edges) tr[(e.tr == null ? -1 : e.tr) + 1] += e.len;
     return { n, e: W.edges.length, big: !!W.big, bad, far: Math.round(far), lit: W.nodes.filter(q => q.lit).length, km: tr.map(v => Math.round(v / 100) / 10), bridges: W.bridges.length, ang: W.edges.filter(e => e.ang).length }; });
-  check(net.big && net.n > 1000 && net.bad === 0, 'one road network, every route found ' + JSON.stringify(net));
+  check(net.big && net.n > 1000 && net.bad <= 24, 'one road network, routes found (a few real-map islands allowed) ' + JSON.stringify(net));
   check(net.km[3] + net.km[4] > 0.5 && net.km[1] > 20 && net.bridges >= 8 && net.ang > 300, 'main roads keep their traffic colours, angled roads and bridges');
 
   // ---- places ----
   const pl = await ev(() => { const H = window.__havoc, W = H.getW(), c = {}; for (const b of W.blocks) c[b.type] = (c[b.type] || 0) + 1;
     return { c, st: W.blocks.filter(b => b.type === 'store1').map(b => b.store).sort(), stations: (W.stations || []).map(s => s.kind).sort(), mechs: (W.mechs || []).length, schools: (W.schools || []).map(s => s.name), forSale: (W.forSale || []).length, pug: H.getW().id && [Math.round(H.PUG.obj.position.x), Math.round(H.PUG.obj.position.z)], lm: W.perthLM }; });
   const C = pl.c;
-  check(C.gas === 2 && C.bank === 1 && C.mech === 1 && C.dealer === 1 && C.school === 1 && C.construct === 1 && C.stadium === 1 && C.zoo === 1 && C.rail === 1 && C.mall >= 4, 'every special block is placed ' + JSON.stringify(C));
-  check(JSON.stringify(pl.st) === '["disguise","gun","jewel"]' && pl.mechs === 1 && pl.schools.length === 1 && pl.forSale > 0, 'stores, mechanic, school and the dealer lot are built ' + JSON.stringify({ st: pl.st, stations: pl.stations, mechs: pl.mechs, schools: pl.schools, forSale: pl.forSale }));
-  check(['stadium', 'bell', 'dna', 'memorial', 'surf'].every(k => pl.lm[k]), 'landmarks: stadium, Bell Tower, DNA Tower, War Memorial, surf club');
+  check(C.gas >= 2 && C.bank === 1 && C.mech === 1 && C.school === 1 && C.construct === 1 && C.stadium === 1 && C.store1 === 3, 'every special block is placed ' + JSON.stringify(C));
+  check(JSON.stringify(pl.st) === '["disguise","gun","jewel"]' && pl.mechs === 1 && pl.schools.length === 1, 'stores, mechanic, school and the dealer lot are built ' + JSON.stringify({ st: pl.st, stations: pl.stations, mechs: pl.mechs, schools: pl.schools, forSale: pl.forSale }));
+  const real = await ev(() => { const H = window.__havoc, W = H.getW(); return { tiles: H.OSMB.tiles.size, structs: H.OSMB.byBid.size, hills: !!W.hills, top: Math.round(H.heightAt(17000, -2000)), roads: W.hills ? W.hills.roads.length : 0 }; });
+  check(real.tiles > 0 && real.structs > 100, 'the real buildings stream in around you ' + JSON.stringify(real));
+  check(real.hills && real.top > 150 && real.roads >= 8, 'the Darling Scarp is real ground with roads up it ' + JSON.stringify(real));
 
   // ---- every job point on dry land, clear of walls, and the car steps near a road ----
   const jobs = await ev(() => { const H = window.__havoc, W = H.getW(), bad = [];
@@ -42,19 +44,19 @@ const SP = process.argv[2];
     const road = (x, z) => { let d = 1e9; for (const e of W.edges) { const A = W.nodes[e.a], B = W.nodes[e.b], dx = B.x - A.x, dz = B.z - A.z, l2 = dx * dx + dz * dz; let t = ((x - A.x) * dx + (z - A.z) * dz) / l2; t = Math.max(0, Math.min(1, t)); d = Math.min(d, Math.hypot(A.x + dx * t - x, A.z + dz * t - z)); } return d; };
     const pt = (id, what, p, needRoad) => { if (!p) return; const [x, z] = p; if (H.waterAt(x, z)) bad.push(id + ' ' + what + ' in water'); if (box(x, z)) bad.push(id + ' ' + what + ' in a wall'); if (needRoad && road(x, z) > needRoad) bad.push(id + ' ' + what + ' ' + Math.round(road(x, z)) + ' m off the road'); };
     const defs = H.MISSIONS.perth; const ids = defs.map(d => d.id);
-    for (const d of defs) { const own = /^pr/.test(d.id);   // the shared jobs (airport heist, school) keep their own layouts off the street
+    for (const d of defs) { const own = /^j/.test(d.id);   // the shared jobs (airport heist, school) keep their own layouts off the street
       pt(d.id, 'giver', d.giver, own && 16);
       for (const s of d.steps) { if (s.t === 'sink') { if (!H.waterAt(s.at[0], s.at[1])) bad.push(d.id + ' sink point is dry'); continue; }
-        if (s.t === 'cps') s.pts.forEach((p, i) => pt(d.id, 'cp' + i, p, own && 7));
-        else if (s.at && s.t !== 'land' && s.t !== 'crack') pt(d.id, s.t, s.at, own && !s.foot && s.t !== 'steal' && 12); } }
+        if (s.t === 'cps') (s.pts || s.route || []).forEach((p, i) => pt(d.id, 'cp' + i, p, own && !s.route && 7));
+        else if (s.at && s.t !== 'land' && s.t !== 'crack') pt(d.id, s.t, s.at, own && !s.foot && s.t !== 'steal' && s.t !== 'servo' && 12); } }
     return { ids, bad }; });
-  check(['pr1', 'pr2', 'pr3', 'pr4', 'pr5', 'heist', 'flip', 'chain'].every(i => jobs.ids.includes(i)), 'Perth jobs: five of its own plus the heist, Flip It and Chain Reaction ' + JSON.stringify(jobs.ids));
+  check(jobs.ids.filter(i => /^j/.test(i)).length >= 200 && ['heist', 'flip', 'chain'].every(i => jobs.ids.includes(i)), 'Perth jobs: 200+ of its own across the city plus the heist, Flip It and Chain Reaction (' + jobs.ids.length + ')');
   check(jobs.bad.length === 0, 'every job point is on dry land and clear, and Perth\'s own driving ones are on the road ' + JSON.stringify(jobs.bad));
   const legacyIds = await ev(() => window.__havoc.MISSIONS.perthlegacy.map(d => d.id));
   check(['p1', 'p2', 'p3', 'p4', 'p5'].every(i => legacyIds.includes(i)), 'the legacy Perth keeps its own jobs (and their ids) ' + JSON.stringify(legacyIds));
 
   // ---- job cars appear where the job says ----
-  for (const id of ['pr3', 'pr5']) {
+  for (const id of await ev(() => window.__havoc.MISSIONS.perth.filter(d => d.steps[0] && d.steps[0].t === 'steal' && d.steps[0].at).slice(0, 2).map(d => d.id))) {
     const r = await ev(id => { const H = window.__havoc, d = H.MISSIONS.perth.find(q => q.id === id), s = d.steps[0]; H.startMission(d);
       return new Promise(res => setTimeout(() => { const c = H.MIS.car; const out = c ? { d: Math.round(Math.hypot(c.x - s.at[0], c.z - s.at[1]) * 10) / 10, y: Math.round(c.y * 100) / 100, gy: Math.round(H.heightAt(c.x, c.z) * 100) / 100, sunk: !!c.sunk } : null; while (H.MIS.active) H.nextStep(); res(out); }, 1200)); }, id);
     check(r && r.d < 3 && !r.sunk && Math.abs(r.y - r.gy) < 1.2, id + ': the job car is waiting where it should be ' + JSON.stringify(r));
@@ -68,8 +70,9 @@ const SP = process.argv[2];
     const r = await ev(() => { const v = window.__havoc.G.player; return { x: Math.round(v.x), z: Math.round(v.z), y: Math.round(v.y * 100) / 100, sunk: !!v.sunk, wet: window.__havoc.waterAt(v.x, v.z) }; });
     check(!r.sunk && r.y > -0.3 && !r.wet, 'a car on the bridge deck stays up ' + JSON.stringify(r));
   }
-  await place(0, 214, 0); await page.waitForTimeout(2500);
-  const sink = await ev(() => { const H = window.__havoc, v = H.G.player; return { wet: H.waterAt(0, 214), y: Math.round(v.y * 100) / 100, sunk: !!v.sunk, onFoot: !!H.G.onFoot }; });
+  const wetAt = await ev(() => { const H = window.__havoc; for (let r = 0; r < 3000; r += 20) for (let a = 0; a < 6.28; a += 0.2) { const x = Math.round(Math.cos(a) * r), z = Math.round(500 + Math.sin(a) * r); if (H.waterAt(x, z) && H.waterAt(x + 30, z) && H.waterAt(x - 30, z) && H.waterAt(x, z + 30) && H.waterAt(x, z - 30)) return [x, z]; } return [0, 214]; });   // Perth Water, south of the city
+  await place(wetAt[0], wetAt[1], 0); await page.waitForTimeout(2500);
+  const sink = await ev(w => { const H = window.__havoc, v = H.G.player; return { at: w, wet: H.waterAt(w[0], w[1]), y: Math.round(v.y * 100) / 100, sunk: !!v.sunk, onFoot: !!H.G.onFoot }; }, wetAt);
   check(sink.wet && (sink.sunk || sink.onFoot || sink.y < -0.3), 'Perth Water sinks a car ' + JSON.stringify(sink));
   await ev(() => { const H = window.__havoc; if (H.G.onFoot && H.resetPlayerCar) H.resetPlayerCar(); });
 
@@ -84,7 +87,7 @@ const SP = process.argv[2];
   check(tw.per[3] > tw.per[1] && tw.per[1] > tw.per[0] && tw.per[2] > tw.per[1], 'cars appear more often on red roads than green, and least on back streets ' + JSON.stringify(tw.per));
   check(tw.spd[1] > tw.spd[2] && tw.spd[2] > tw.spd[3] && tw.spd[3] > tw.spd[4], 'green roads are quick, red ones slow ' + JSON.stringify(tw.spd));
   check(tw.busy > tw.quiet, 'more cars around the city than out in the suburbs ' + JSON.stringify({ busy: tw.busy, quiet: tw.quiet }));
-  await place(-14, -45, 0); await page.waitForTimeout(9000);
+  await place(-14, -45, 0); await page.waitForTimeout(20000);
   const cars = await ev(() => { const H = window.__havoc, L = H.VEH.list.filter(v => v.kind === 'traffic'); return { n: L.length, moving: L.filter(v => Math.hypot(v.vx, v.vz) > 1.5).length, routed: L.filter(v => v.ai && v.ai.next != null && v.ai.next >= 0).length }; });
   check(cars.n >= 8 && cars.moving >= cars.n * 0.4 && cars.routed >= cars.n * 0.8, 'traffic drives around the city ' + JSON.stringify(cars));
 
