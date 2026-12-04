@@ -360,7 +360,7 @@ function updateGas(dt) {
   // barrels: a burst one blows a few seconds later; taken ones come back while you're away
   const F = PF();
   for (const b of GAS.barrels) {
-    if (b.st === 1) { if (Math.random() < 0.5) FX.fire.emit(b.x, b.y + 0.95, b.z, rand(-0.3, 0.3), rand(2, 3), rand(-0.3, 0.3), 0.4, 0.4, COL.fireHot, 1, -1, 1, 0.3, 4); if (GT >= b.t) { b.st = 2; b.t = GT + 300; GAS.bVisT = 0; explode(b.x, b.y + 0.5, b.z, 1.6, b.src || 'hero'); gasIgnite(b.x, b.z, 3, 0); } }
+    if (b.st === 1) { if (Math.random() < 0.5) FX.fire.emit(b.x, b.y + 0.95, b.z, rand(-0.3, 0.3), rand(2, 3), rand(-0.3, 0.3), 0.4, 0.4, COL.fireHot, 1, -1, 1, 0.3, 4); if (GT >= b.t) { b.st = 2; b.t = GT + 300; GAS.bVisT = 0; if (isPlayerSrc(b.src || 'hero')) G.stats.barrels = (G.stats.barrels || 0) + 1; explode(b.x, b.y + 0.5, b.z, 1.6, b.src || 'hero'); gasIgnite(b.x, b.z, 3, 0); } }
     else if (b.st === 2 && GT > b.t && F && Math.hypot(F.x - b.x, F.z - b.z) > 90) { b.st = 0; GAS.bVisT = 0; }
     else if (!b.st && F && !G.onFoot && G.player && Math.abs(F.x - b.x) < 3 && Math.abs(F.z - b.z) < 3 && Math.hypot(F.x - b.x, F.z - b.z) < (G.player.halfW || 1) + 0.5 && F.speed > 5) barrelBurst(b, G.player, true, 0.5);
   }
@@ -376,7 +376,7 @@ function updateGas(dt) {
     _s.set(1, 1, 1); M.count = n; M.instanceMatrix.needsUpdate = true; if (M.instanceColor) M.instanceColor.needsUpdate = true;
   }
 }
-function burnPed(q, byPlayer) { if (q.isHero || q.dead) return; if (!(q.burnT > GT)) { q.burnBy = byPlayer; if (byPlayer) addHeat(0.3, 1, true); SFX.scream(q.x, q.z); } q.burnT = GT + 5; GAS.peds.add(q); }
+function burnPed(q, byPlayer) { if (q.isHero || q.dead) return; if (!(q.burnT > GT)) { q.burnBy = byPlayer; if (byPlayer) { addHeat(0.3, 1, true); G.stats.burned = (G.stats.burned || 0) + 1; } SFX.scream(q.x, q.z); } q.burnT = GT + 5; GAS.peds.add(q); }
 function burnCar(v, t, byPlayer) { if (v.wrecked || v.remote) return; v.fireT = Math.max(v.fireT || 0, t); v.burnBy = byPlayer !== false; GAS.cars.add(v); if (v.ai && !v.ai.angry) v.ai.angry = 4; }
 
 // ---------- the flamethrower ----------

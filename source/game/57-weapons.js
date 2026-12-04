@@ -159,6 +159,7 @@ function shotHitPed(q, dx, dy, dz, dmg, force, hy, byPlayer) {
   if (settings.gore !== 'off') { bloodBurst(bx, by, bz, dx * 4, dz * 4, head ? 14 : 7, head ? 1.1 : 0.8); if (settings.gore === 'high' && Math.random() < 0.25) DECALS.splat(bx + dx * 1.2, bz + dz * 1.2, rand(0.3, 0.6), 0); }
   if (q.hp <= 0 && !q.dead) {
     killPed(q, byPlayer);
+    if (byPlayer && WEAPONS[ARMS.cur].sniper) { const F = PF(); if (F && Math.hypot(q.x - F.x, q.z - F.z) >= 100) G.stats.snipes = (G.stats.snipes || 0) + 1; }
     if (head && settings.gore === 'high' && dmg * 3 >= 60) detach(q, 'head');
     if (byPlayer && q.cop) { feed('Officer down', 'red'); dropPickup(q.x, q.z); }
   } else if (byPlayer) { addHeat(q.cop ? 0.6 : 0.3, q.cop ? 2 : 1, true); }

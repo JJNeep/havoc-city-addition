@@ -81,6 +81,7 @@ function toggleVehicle() {
     if (HERO.chute) return;
     if (pugToggle()) return;
     if (LOOT.bench) { if (BENCH.open) closeBench(); else openBench(); return; }
+    if (QST.near) { openQuests(); return; }
     const pl = nearPlane(); if (pl) { enterPlane(pl); return; }
     const v = findEnterable();
     if (v && v.showroom && bodyLocked(v.cfg.body)) { feed(`The ${BODIES[v.cfg.body].name} is locked: ${UNLOCK_HOW[BODIES[v.cfg.body].unlock] || 'finish its job'} to unlock it`, 'red'); return; }

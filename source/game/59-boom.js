@@ -131,7 +131,7 @@ function pumpBlast(p, src) {
     explode(st.gx, st.h + 2.5, st.gz, 5, src, null, true);
     damageStructsAt(st.gx, st.h + 4, st.gz, 6, src, 40);
     for (let k = 0; k < 9; k++) { const a = Math.random() * TAU, d = rand(2, 12); addFire(st.gx + Math.cos(a) * d, st.gz + Math.sin(a) * d, rand(1.6, 3.2), rand(30, 55)); }
-    if (isPlayerSrc(src)) { addHeat(1.5, 3, true); feed('You blew up the gas station!', 'red'); }
+    if (isPlayerSrc(src)) { addHeat(1.5, 3, true); feed('You blew up the gas station!', 'red'); G.stats.servos = (G.stats.servos || 0) + 1; }
   });
   for (const q of W.props) {
     if (q.type !== 'pump' || q.st !== 0 || Math.hypot(st.gx - q.x, st.gz - q.z) > 16) continue;

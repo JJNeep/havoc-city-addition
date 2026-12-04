@@ -86,6 +86,7 @@ function osmbShape(D, id, n) {
     S.col = osmbPick(id, 3, OSMB_COL[S.wall] || OSMB_COL.office); S.roofCol = osmbPick(id, 4, OSMB_COL.roofFlat);
   } else if (t === 4) { S.wall = 'roof'; S.col = osmbPick(id, 3, OSMB_COL.ind); S.roofCol = osmbPick(id, 4, OSMB_COL.roofInd); S.wallH = Math.max(4, Math.min(h, 14)); }
   else { S.wall = 'brick'; S.col = osmbPick(id, 3, OSMB_COL.civic); S.roofCol = osmbPick(id, 4, OSMB_COL.roofFlat); }
+  if (id >= 0 && TWR_LOOK.has(id)) towerLook(id, S);   // BHP, Central Park and the rest (35t-towers.js)
   S.top = S.wallH + S.rise;
   return S;
 }
@@ -233,7 +234,7 @@ function osmbSkyline() {
   for (let id = 0; id < B.n; id++) {
     if (B.h[id] < 55 || osmBldHidden(W, id)) continue;
     const n = osmbRing(D, id); if (n < 3) continue;
-    const b = bufs.roof; b.v = 0; col.set('#9aa6b4').lerp(C(osmbRand(id, 2) < 0.5 ? '#c8d4e2' : '#7f8c9a'), osmbRand(id, 3));
+    const b = bufs.roof; b.v = 0; col.set('#9aa6b4').lerp(C(osmbRand(id, 2) < 0.5 ? '#c8d4e2' : '#7f8c9a'), osmbRand(id, 3)); if (TWR_LOOK.has(id)) col.set(TWR_LOOK.get(id).col).multiplyScalar(0.85);
     osmbWalls({ roof: b }, n, 0, B.h[id], 'roof', col, 0, 0); osmbFlatRoof({ roof: b }, n, B.h[id], col);
     const m = new THREE.Mesh(b.geo(), mat); m.userData.bid = id; m.userData.rk = osmbRKey((B.bx[id * 4] + B.bx[id * 4 + 2]) / 2, (B.bx[id * 4 + 1] + B.bx[id * 4 + 3]) / 2);
     m.renderOrder = -1; W.group.add(m); OSMB.sky.push(m);

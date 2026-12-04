@@ -133,7 +133,7 @@ function initMissionVisuals() {
     arrow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.2, 0.2) }) };
   MIS.group = new THREE.Group(); scene.add(MIS.group);
   MIS.arrow = new THREE.Mesh(MIS.geo.arrow, MIS.mat.arrow); MIS.arrow.visible = false; scene.add(MIS.arrow);
-  initJobVisuals(); initJobBoard();
+  initJobVisuals(); initJobBoard(); initQuests();
 }
 function makeMarker(x, z, r, mat, h, icon) {
   const g = new THREE.Group();

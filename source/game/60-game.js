@@ -410,7 +410,7 @@ function onPlayerLand(v) {
   styleLand(v);
   if (v.airT < 0.7 || v.airX == null) return;
   const dist = Math.hypot(v.x - v.airX, v.z - v.airZ);
-  G.stats.bestAir = Math.max(G.stats.bestAir, v.airT); G.stats.bestAirDist = Math.max(G.stats.bestAirDist, dist);
+  G.stats.bestAir = Math.max(G.stats.bestAir, v.airT); G.stats.bestAirDist = Math.max(G.stats.bestAirDist, dist); if (v === G.player) questAir(dist);
   const u = settings.units === 'mph';
   $('#stunt').innerHTML = `${v.airT > 1.6 ? 'Huge jump' : 'Stunt jump'}<small>${v.airT.toFixed(1)} s air · ${u ? Math.round(dist * 3.281) + ' ft' : Math.round(dist) + ' m'}</small>`;
   $('#stunt').style.opacity = '1'; HUD.stuntT = 2.4;
@@ -424,7 +424,7 @@ function hudS(id, prop, v) { const k = id + '.' + prop; if (_hudC[k] !== v) { _h
 function hudH(id, v) { v = !!v; const k = id + '.h'; if (_hudC[k] !== v) { _hudC[k] = v; el(id).hidden = v; } }
 function updateHUD(dt) {
   const P = G.player, F = PF(); if (!F) return;
-  updateNames(dt);   // the street and suburb you're in, on the real map (35n-names.js)
+  updateTowers(dt); updateNames(dt);   // the street and suburb you're in, on the real map (35n-names.js)
   const mph = settings.units === 'mph', PL = G.plane, foot = !PL && (G.onFoot || !P);
   hudH('spdrow', foot); hudH('n2oLabel', foot); hudH('n2oBar', foot);
   hudT('hpLabel', PL ? 'Hull' : foot ? 'Health' : 'Body');
@@ -468,6 +468,7 @@ function updateHUD(dt) {
   }
   if (HUD.exitHintT > 0) HUD.exitHintT -= dt;
   if (SHOP.prompt && !G.down && (G.onFoot || SHOP.carPrompt)) pr = SHOP.prompt;
+  if (G.onFoot && !G.down && QST.near && !SHOP.inside) pr = APP.touch ? 'Tap CAR to read the quest board' : `${key('F')}Read the quest board: Easy to Absolute Legend`;
   if (G.onFoot && !G.down && LOOT.bench && !SHOP.inside) pr = BENCH.open ? (APP.touch ? 'Tap CAR to close the workbench' : `${key('F')}Close the workbench`) : (APP.touch ? 'Tap CAR to use the workbench: fit scopes, mags, suppressors and lasers' : `${key('F')}Use the workbench: fit scopes, mags, suppressors and lasers`);
   if (G.onFoot && !G.down && ARMS.scoped) pr = 'Move the mouse to aim · let go to fire';
   if (G.onFoot && !G.down && HERO.carrots > 0 && !SHOP.inside) { const cv = carrotTarget(); if (cv) pr = APP.touch ? 'Tap CAR to shove a carrot up the exhaust' : `${key('G')}Shove a carrot up the exhaust <small>${HERO.carrots} left</small>`; }
@@ -536,7 +537,7 @@ function drawMinimap() {
     g.fillStyle = '#ffe14a'; g.strokeStyle = '#0c0e13'; g.lineWidth = 2; g.beginPath(); g.arc(sx, sy, size * (0.04 + (flash ? 0.01 : 0)), 0, TAU); g.fill(); g.stroke();
   }
   drawShopIcons(g, toS, size);
-  lootMinimap(g, toS, size, R);
+  lootMinimap(g, toS, size, R); questMinimap(g, toS, size, R);
   netMarkers(g, toS, size * 0.04, true);
   for (const pl of PLANES.list) { if (pl.wreck || pl === G.plane) continue; const [sx, sy] = toS(pl.x, pl.z); drawPlaneGlyph(g, sx, sy, -wrapA(pl.yaw - CAM.h), size * 0.024, '#cfd6e0'); }
   for (const v of VEH.list) {
@@ -566,6 +567,7 @@ window.addEventListener('keydown', e => {
   if (APP.mode === 'game' && BM.open) { if (e.code === 'KeyM' || e.code === 'Escape') closeBigMap(); return; }
   if (APP.mode === 'game' && BENCH.open && ['Escape', 'KeyF', 'KeyE', 'Tab'].includes(e.code)) { e.preventDefault(); closeBench(); return; }
   if (APP.mode === 'game' && JOBS.open) { if (e.code === 'KeyU' || e.code === 'Escape') closeJobs(true); return; }
+  if (APP.mode === 'game' && QST.open) { if (e.code === 'KeyY' || e.code === 'Escape' || e.code === 'KeyF' || e.code === 'KeyE') closeQuests(true); return; }
   if (APP.mode === 'game') {
     if ((e.code === 'KeyT' || e.code === 'Enter') && NET.R && !APP.paused && !CHAT.open) { e.preventDefault(); openChat(); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
@@ -580,6 +582,7 @@ window.addEventListener('keydown', e => {
       else if (e.code === 'Tab') { e.preventDefault(); toggleInv(); }
       else if (e.code === 'KeyM') toggleBigMap();
       else if (e.code === 'KeyU') openJobs();
+      else if (e.code === 'KeyY') openQuests();
       else if (e.code === 'KeyB') dropBomb();
       else if (e.code === 'KeyG') useCarrot();
       else if (e.code === 'KeyX') useMedkit();
@@ -685,11 +688,11 @@ function loadWorld(id) {
   W = genWorld(id);
   DECALS.clear();
   W.group = buildWorldMeshes(W); W.group.matrixAutoUpdate = false; scene.matrixAutoUpdate = false; scene.add(W.group);   // neither ever moves: then the thousands of static tiles inside skip their matrix sums each frame
-  buildShops(); initStructs(); osmbInit(); hillsInit(); namesInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
+  buildShops(); initStructs(); osmbInit(); towersInit(); hillsInit(); namesInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
   for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } if (pk.plate) plateQuiet(v, pk.plate); VEH.list.push(v); }
   spawnForSale(); clearThieves();
   APP.worldId = id;
-  missionsLoad(); setupPickups(); setupMedkits(); clearWeapons(); setupLoot();
+  missionsLoad(); setupPickups(); setupMedkits(); clearWeapons(); setupLoot(); setupQuests();
   $('#mapLabel').textContent = W.name;
   netWorldLoaded();
 }
@@ -815,7 +818,7 @@ function gameUpdate(rdt) {
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt); updateGunship(dt);
   if (OSMB.on) { const F = PF(); osmbStream(dt, camera.position.x, camera.position.z, 0, F ? F.x : camera.position.x, F ? F.z : camera.position.z); }
   if (HILL.on) hillsStream(camera.position.x, camera.position.z);
-  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt); updateLoot(dt); invUpdate(dt);
+  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt); updateLoot(dt); invUpdate(dt); updateQuests(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt);

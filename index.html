@@ -196,6 +196,22 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
 .ntag.friend span::before{content:"★ ";color:#47d18c}
 #settings{z-index:30}
 #jobs{z-index:30}
+#qboard{z-index:30}
+.bm-legend .lg-q{display:inline-grid;place-items:center;width:12px;height:12px;border-radius:3px;background:#ffb21e;color:#0c0e13;font-style:normal;font-weight:900;font-size:9px;line-height:1}
+#qboard .modal-card{width:min(640px,100%)}
+#qList{display:flex;flex-direction:column;gap:5px;max-height:min(60vh,600px);overflow:auto;padding-right:2px}
+.qHead{margin:10px 0 2px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.qHead:first-child{margin-top:0}
+.qRow .jobR small{max-width:190px;white-space:normal;line-height:1.25}
+.qbar{display:block;height:5px;border-radius:3px;background:rgba(255,255,255,.12);margin-top:6px;overflow:hidden}
+.qbar em{display:block;height:100%;border-radius:3px}
+#qtrack{display:flex;flex-direction:column;gap:5px;margin-top:6px;align-items:flex-end}
+#qtrack .qt{background:var(--slab);border-radius:5px;padding:5px 9px 6px;min-width:150px;max-width:230px;text-align:right}
+#qtrack .qt b{display:block;font-size:12px;font-weight:800;line-height:1.2;text-shadow:0 1px 2px rgba(0,0,0,.6)}
+#qtrack .qt small{display:block;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+#qtrack .qt i{display:block;height:3px;border-radius:2px;background:rgba(255,255,255,.14);margin-top:4px;overflow:hidden}
+#qtrack .qt em{display:block;height:100%}
+#ui.touch #qtrack .qt{min-width:120px;padding:4px 7px}
 #jobs .modal-card{width:min(640px,100%)}
 #jobsList{display:flex;flex-direction:column;gap:5px;max-height:min(56vh,560px);overflow:auto;padding-right:2px}
 .jobRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;text-align:left;background:rgba(255,255,255,.04);border:0;border-radius:4px;padding:9px 12px;color:var(--text);font:inherit;cursor:pointer}
@@ -525,6 +541,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
       <div class="cash" id="cash">$0</div>
       <div id="clock"></div>
       <div id="meds" hidden></div>
+      <div id="qtrack" hidden></div>
       <div id="netchip" hidden></div>
       <div class="bust" id="bust" hidden><span>Stopped by police</span><b>Busted</b><i><em id="bustFill"></em></i></div>
     </div>
@@ -552,7 +569,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
     <div id="xhair" hidden></div>
     <div id="hookret" hidden><i></i></div>
     <div id="fps" hidden></div>
-    <div id="help"><kbd>WASD</kbd> move · <kbd>F</kbd> get in/out · <kbd>Q</kbd> or click shoot/use · <kbd>1</kbd>–<kbd>9</kbd> hotbar · <kbd>Tab</kbd> backpack · <kbd>R</kbd> reload/flip · <kbd>Space</kbd> drift/jump · <kbd>Shift</kbd> nitro/sprint · <kbd>M</kbd> map · <kbd>U</kbd> job board · <kbd>B</kbd> bomb · <kbd>H</kbd> hook: hold to swing, tap to zip (aim with the camera) · <kbd>X</kbd> medkit · <kbd>L</kbd> lock car · <kbd>V</kbd> missile at the police chopper · <kbd>N</kbd> AC-130 gunship · <kbd>J</kbd> thrusters (Roadster, Volt RR) · <kbd>Z</kbd> clear debris · <kbd>C</kbd> camera / first person · right-drag look · <kbd>Ctrl</kbd> shift-lock · scroll zoom · <kbd>K</kbd> show these keys · <kbd>Esc</kbd> pause</div>
+    <div id="help"><kbd>WASD</kbd> move · <kbd>F</kbd> get in/out · <kbd>Q</kbd> or click shoot/use · <kbd>1</kbd>–<kbd>9</kbd> hotbar · <kbd>Tab</kbd> backpack · <kbd>R</kbd> reload/flip · <kbd>Space</kbd> drift/jump · <kbd>Shift</kbd> nitro/sprint · <kbd>M</kbd> map · <kbd>U</kbd> job board · <kbd>Y</kbd> quests · <kbd>B</kbd> bomb · <kbd>H</kbd> hook: hold to swing, tap to zip (aim with the camera) · <kbd>X</kbd> medkit · <kbd>L</kbd> lock car · <kbd>V</kbd> missile at the police chopper · <kbd>N</kbd> AC-130 gunship · <kbd>J</kbd> thrusters (Roadster, Volt RR) · <kbd>Z</kbd> clear debris · <kbd>C</kbd> camera / first person · right-drag look · <kbd>Ctrl</kbd> shift-lock · scroll zoom · <kbd>K</kbd> show these keys · <kbd>Esc</kbd> pause</div>
     <button id="pauseBtn" aria-label="Pause">II</button>
   </div>
   <div id="mbanner" hidden><h2 id="mbTitle"></h2><p id="mbSub"></p></div>
@@ -561,7 +578,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
     <canvas id="bmCv"></canvas>
     <div class="bm-head"><b id="bmTitle"></b><span>Drag to move · scroll or pinch to zoom · click a place to see what it is</span><em id="bmAttr" hidden>Map data &copy; OpenStreetMap contributors</em></div>
     <button id="bmClose" aria-label="Close map">&#x2715;</button>
-    <div class="bm-legend"><span><i class="lg-you"></i>You</span><span><i class="lg-mis" style="background:#4fc3f7"></i>Easy</span><span><i class="lg-mis"></i>Medium</span><span><i class="lg-mis" style="background:#ff5a3d"></i>Hard</span><span><i class="lg-mis" style="background:#c86bff"></i>Legend</span><span><i class="lg-mis" style="background:#47d18c"></i>Done</span><span><i class="lg-gas"></i>Gas station</span><span><i class="lg-air"></i>Plane</span><span><i class="lg-cop"></i>Police</span></div>
+    <div class="bm-legend"><span><i class="lg-you"></i>You</span><span><i class="lg-mis" style="background:#4fc3f7"></i>Easy</span><span><i class="lg-mis"></i>Medium</span><span><i class="lg-mis" style="background:#ff5a3d"></i>Hard</span><span><i class="lg-mis" style="background:#c86bff"></i>Legend</span><span><i class="lg-mis" style="background:#47d18c"></i>Done</span><span><i class="lg-gas"></i>Gas station</span><span><i class="lg-q">!</i>Quests</span><span><i class="lg-air"></i>Plane</span><span><i class="lg-cop"></i>Police</span></div>
     <div id="bmInfo" hidden role="status" aria-live="polite"><button id="bmInfoX" aria-label="Close">&#x2715;</button><div id="bmInfoK"></div><div id="bmInfoT"></div><p id="bmInfoP"></p><div id="bmInfoM"></div><div id="bmInfoH" hidden></div><button class="btn small primary" id="bmInfoGo" hidden>Set GPS</button></div>
     <div class="bm-zoom"><button id="bmIn" aria-label="Zoom in">+</button><button id="bmOut" aria-label="Zoom out">&minus;</button><button id="bmMe" aria-label="Centre on me">&#x25CE;</button></div>
   </div>
@@ -662,6 +679,14 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
       <button class="btn" id="jobsClose">Close</button>
     </div>
   </section>
+  <section id="qboard" class="screen modal" hidden>
+    <div class="modal-card" role="dialog" aria-labelledby="qTitle">
+      <h2 id="qTitle">Quest board</h2>
+      <div id="qList"></div>
+      <p id="qNote" class="frEmpty"></p>
+      <button class="btn" id="qClose">Close</button>
+    </div>
+  </section>
   <section id="pause" class="screen modal" hidden>
     <div class="modal-card" role="dialog" aria-labelledby="pauseTitle">
       <h2 id="pauseTitle">Paused</h2>
@@ -671,6 +696,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
       <button class="btn" id="pFriends">Friends</button>
       <button class="btn" id="pGarage">Garage</button>
       <button class="btn" id="pJobs">Job board</button>
+      <button class="btn" id="pQuests">Quest board</button>
       <button class="btn" id="pAbandon" hidden>Abandon mission</button>
       <button class="btn" id="pRespawn">Get a fresh car</button>
       <button class="btn" id="pQuit">Quit to menu</button>
@@ -3746,6 +3772,7 @@ function osmbShape(D, id, n) {
     S.col = osmbPick(id, 3, OSMB_COL[S.wall] || OSMB_COL.office); S.roofCol = osmbPick(id, 4, OSMB_COL.roofFlat);
   } else if (t === 4) { S.wall = 'roof'; S.col = osmbPick(id, 3, OSMB_COL.ind); S.roofCol = osmbPick(id, 4, OSMB_COL.roofInd); S.wallH = Math.max(4, Math.min(h, 14)); }
   else { S.wall = 'brick'; S.col = osmbPick(id, 3, OSMB_COL.civic); S.roofCol = osmbPick(id, 4, OSMB_COL.roofFlat); }
+  if (id >= 0 && TWR_LOOK.has(id)) towerLook(id, S);   // BHP, Central Park and the rest (35t-towers.js)
   S.top = S.wallH + S.rise;
   return S;
 }
@@ -3893,7 +3920,7 @@ function osmbSkyline() {
   for (let id = 0; id < B.n; id++) {
     if (B.h[id] < 55 || osmBldHidden(W, id)) continue;
     const n = osmbRing(D, id); if (n < 3) continue;
-    const b = bufs.roof; b.v = 0; col.set('#9aa6b4').lerp(C(osmbRand(id, 2) < 0.5 ? '#c8d4e2' : '#7f8c9a'), osmbRand(id, 3));
+    const b = bufs.roof; b.v = 0; col.set('#9aa6b4').lerp(C(osmbRand(id, 2) < 0.5 ? '#c8d4e2' : '#7f8c9a'), osmbRand(id, 3)); if (TWR_LOOK.has(id)) col.set(TWR_LOOK.get(id).col).multiplyScalar(0.85);
     osmbWalls({ roof: b }, n, 0, B.h[id], 'roof', col, 0, 0); osmbFlatRoof({ roof: b }, n, B.h[id], col);
     const m = new THREE.Mesh(b.geo(), mat); m.userData.bid = id; m.userData.rk = osmbRKey((B.bx[id * 4] + B.bx[id * 4 + 2]) / 2, (B.bx[id * 4 + 1] + B.bx[id * 4 + 3]) / 2);
     m.renderOrder = -1; W.group.add(m); OSMB.sky.push(m);
@@ -4044,6 +4071,119 @@ function osmbDropCol(C, all) {
   C.boxes = []; C.structs = [];
   if (!all) OSMB.col.delete(C.k);
 }
+// =====================================================================
+//  PERTH'S LANDMARK TOWERS: the big company names lit up on top of the city's tallest towers
+//  (BHP Tower, Rio Tinto on Central Park, Woodside on Mia Yellagonga, South32 on 108 St Georges Terrace),
+//  their masts with blinking lights, and the Bell Tower's copper spire. The buildings are the real ones from
+//  the map data (35b-osmbldg.js); this gives them their own look, and takes the signs away when they come down.
+// =====================================================================
+const TOWER_DEFS = {
+  bhp: { name: 'BHP Tower', addr: '125 St Georges Terrace', sign: 'BHP', fg: '#ff6a13', wall: 'glass', col: '#8ea4c0', mast: 0, badge: 'B',
+    text: 'Brookfield Place: the miner BHP’s home in Perth, 204 m of blue glass on St Georges Terrace.' },
+  rio: { name: 'Central Park', addr: '152–158 St Georges Terrace', sign: 'Rio Tinto', fg: '#ffffff', bg: '#d8261c', wall: 'office', col: '#e3e7ec', mast: 30, badge: 'R',
+    text: 'The tallest tower in Perth at 249 m, with Rio Tinto’s red sign at the top and a mast above that.' },
+  wds: { name: 'Mia Yellagonga', addr: '11 Mount Street', sign: 'woodside', fg: '#ffffff', wall: 'glass', col: '#dcebe4', mast: 0, badge: 'W',
+    text: 'Woodside’s headquarters at the top of the city, by Kings Park.' },
+  s32: { name: '108 St Georges Terrace', addr: 'the old Palace Hotel corner', sign: 'SOUTH32', fg: '#ffffff', wall: 'glass', col: '#b8a68f', mast: 18, badge: 'S',
+    text: 'The bronze tower with the South32 sign, 214 m tall, behind the old Palace Hotel.' },
+  bell: { name: 'The Bell Tower', addr: 'Barrack Square', spire: true, wall: 'glass', col: '#cfe0de', badge: '♫',
+    text: 'The glass and copper spire on the river at Elizabeth Quay, with the bells of St Martin-in-the-Fields inside.' }
+};
+// building id -> its look, so the tower is drawn in its own colours (35b-osmbldg.js asks)
+const TWR_LOOK = new Map();
+if (typeof PERTH_OSM !== 'undefined' && PERTH_OSM.marks) for (const [id, k] of PERTH_OSM.marks) if (TOWER_DEFS[k]) TWR_LOOK.set(id, Object.assign({ k }, TOWER_DEFS[k]));
+const TWR = { list: [], t: 0, blink: 0, mats: null };
+function towerLook(id, S) {
+  const L = TWR_LOOK.get(id); if (!L) return;
+  S.wall = L.wall; S.col = L.col; S.hip = false; S.rise = 0; S.shop = false;
+  if (L.spire) S.wallH = Math.max(S.wallH, (W.osm && W.osm.B.h[id]) || S.wallH);
+}
+// the sign's picture: big bold letters, on a coloured panel or on their own
+function towerSignTex(L) {
+  const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 1024; c.height = 256;
+  g.font = '900 170px system-ui, Arial, sans-serif'; const tw = Math.min(980, g.measureText(L.sign).width + (L.bg ? 120 : 30));
+  if (L.bg) { g.fillStyle = L.bg; g.fillRect((1024 - tw) / 2, 18, tw, 220); }
+  g.fillStyle = L.fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(L.sign, 512, 134, 960);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = 4; if (THREE.sRGBEncoding !== undefined) t.encoding = THREE.sRGBEncoding; else if ('colorSpace' in t) t.colorSpace = THREE.SRGBColorSpace;
+  return { t, aspect: tw / 220 };
+}
+// how far from (cx, cz) the outline is, going along (dx, dz)
+function towerReach(n, cx, cz, dx, dz) {
+  let best = 0;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const ax = _ox[j], az = _oz[j], ex = _ox[i] - ax, ez = _oz[i] - az, den = dx * ez - dz * ex; if (Math.abs(den) < 1e-6) continue;
+    const t = ((ax - cx) * ez - (az - cz) * ex) / den, u = ((ax - cx) * dz - (az - cz) * dx) / den;
+    if (t > 0 && u >= 0 && u <= 1 && t > best) best = t;
+  }
+  return best;
+}
+function towersInit() {
+  for (const T of TWR.list) { W.group.remove(T.grp); }
+  TWR.list = []; if (!W.osm || !TWR_LOOK.size) return;
+  const D = W.osm;
+  if (!TWR.mats) TWR.mats = { mast: new THREE.MeshStandardMaterial({ color: C('#c9ced4'), roughness: 0.4, metalness: 0.7 }), red: new THREE.MeshBasicMaterial({ color: C('#ff2a1a') }), copper: new THREE.MeshStandardMaterial({ color: C('#6fae9c'), roughness: 0.5, metalness: 0.5 }), glass: new THREE.MeshStandardMaterial({ color: C('#d9ecf0'), roughness: 0.1, metalness: 0.4, transparent: true, opacity: 0.65 }) };
+  for (const [id, L] of TWR_LOOK) {
+    if (id >= D.B.n) continue;
+    const n = osmbRing(D, id); if (n < 3) continue;
+    const S = osmbShape(D, id, n), O = S.obb, top = S.top, grp = new THREE.Group(), T = { id, L, grp, lights: [], x: O.cx, z: O.cz, top, h: top };
+    // the signs: on each of the four faces, a few floors down from the roof
+    if (L.sign) {
+      if (!L.tex) L.tex = towerSignTex(L);
+      const mat = new THREE.MeshBasicMaterial({ map: L.tex.t, transparent: true, alphaTest: 0.35, fog: true, toneMapped: false });
+      for (const [dx, dz, half] of [[O.ax, O.az, O.W], [-O.ax, -O.az, O.W], [-O.az, O.ax, O.L], [O.az, -O.ax, O.L]]) {
+        const r = towerReach(n, O.cx, O.cz, dx, dz); if (r < 2) continue;
+        // the texture is 1024 x 256 with the lettering (or its panel) tw x 220 in the middle: size it so that part fits the face
+        const wFace = Math.max(8, half * 2 * 0.78), sh = Math.min(top * 0.045, 11, wFace / L.tex.aspect), ph = sh * 256 / 220;
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(ph * 4, ph), mat); m.position.set(O.cx + dx * (r + 0.35), top - sh / 2 - 3, O.cz + dz * (r + 0.35)); m.rotation.y = Math.atan2(dx, dz);
+        grp.add(m);
+      }
+    }
+    // a mast with a red light on top
+    if (L.mast) {
+      const mg = new THREE.CylinderGeometry(0.35, 0.9, L.mast, 8); mg.translate(O.cx, top + L.mast / 2, O.cz);
+      const base = new THREE.CylinderGeometry(3.2, 3.6, 3, 10); base.translate(O.cx, top + 1.5, O.cz);
+      grp.add(new THREE.Mesh(mergeGeos([mg, base]), TWR.mats.mast));
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.9, 8, 6), TWR.mats.red); lamp.position.set(O.cx, top + L.mast + 0.6, O.cz); grp.add(lamp); T.lights.push(lamp);
+      T.h = top + L.mast;
+    }
+    // the Bell Tower: a glass spire with copper sails
+    if (L.spire) {
+      const r = Math.min(O.L, O.W) * 0.85;
+      const sp = new THREE.ConeGeometry(r, 30, 4, 1, true); sp.rotateY(Math.PI / 4); sp.translate(O.cx, top + 15, O.cz);
+      grp.add(new THREE.Mesh(sp, TWR.mats.glass));
+      for (let k = 0; k < 2; k++) { const sail = new THREE.ConeGeometry(r * 0.55, 26, 3, 1); sail.scale(1, 1, 0.25); sail.rotateY(k * Math.PI / 2 + Math.atan2(O.az, O.ax)); sail.translate(O.cx + (k ? 1 : -1) * O.ax * r * 0.6, top + 10, O.cz + (k ? 1 : -1) * O.az * r * 0.6); grp.add(new THREE.Mesh(sail, TWR.mats.copper)); }
+      T.h = top + 30;
+    }
+    W.group.add(grp); TWR.list.push(T);
+  }
+}
+// gone or going: the building fell, or it's been blown half away
+function towerDown(T) {
+  if (OSMB.gone && OSMB.gone.has(T.id)) return true;
+  const s = OSMB.byBid && OSMB.byBid.get(T.id); if (!s) return false;
+  if (s.state) return true;
+  const V = s.vox; return !!(V && V.left < V.total * 0.55);
+}
+function updateTowers(dt) {
+  if (!TWR.list.length) return;
+  TWR.t -= dt; TWR.blink += dt;
+  const on = (TWR.blink % 1.6) < 0.8;
+  for (const T of TWR.list) for (const l of T.lights) l.visible = on;
+  if (TWR.t > 0) return; TWR.t = 0.5;
+  for (const T of TWR.list) {
+    const down = towerDown(T);
+    if (down && T.grp.visible) { T.grp.visible = false; if (!T.counted && T.L.sign) { T.counted = true; G.stats.towers = (G.stats.towers || 0) + 1; feed(`${T.L.name} is coming down!`, 'red'); } }
+    else if (!down && !T.grp.visible) T.grp.visible = true;
+  }
+}
+function towersBigMap(badge, toS, s, w, h) {
+  for (const T of TWR.list) {
+    if (!T.grp.visible) continue;
+    const [x, y] = toS(T.x, T.z); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+    badge(T.x, T.z, T.L.badge, T.L.bg || (T.L.fg !== '#ffffff' ? T.L.fg : '#9fd0ff'), { t: 'tower', T });
+  }
+}
+function towerInfo(T) { return { k: 'Landmark', title: T.L.name, text: T.L.text + ' Bring it down and it stays down.', meta: [T.L.addr, Math.round(T.h) + ' m'] }; }
 // =====================================================================
 //  PERTH HILLS: the Darling Scarp east of the mapped city, as real ground you can drive up.
 //  One height field on a 20 m grid is both what heightAt() reads and what the terrain is drawn from, so
@@ -6966,7 +7106,7 @@ function wreckVehicle(v, src) {
   startTumble(v, rand(-3.5, 3.5), rand(-1.2, 1.2), 7); v.av += rand(-2, 2);
   if (v === G.player) playerDown('wasted');
   else if (isPlayerSrc(src) || v.lastPlayerHit > GT - 4) {
-    if (v.police) { G.stats.cops++; addHeat(1.0, 2, true); feed('Police cruiser destroyed  +$50', 'red'); addCash(50); }
+    if (v.police) { G.stats.cops++; G.stats.copCars = (G.stats.copCars || 0) + 1; addHeat(1.0, 2, true); feed('Police cruiser destroyed  +$50', 'red'); addCash(50); }
     else { G.stats.cars++; addHeat(0.45, 1, false); feed('Vehicle destroyed  +$25'); addCash(25); }
   }
 }
@@ -7418,7 +7558,7 @@ function heliDamage(amt, byPlayer) {
   if (HELI.hp <= 0) {
     HELI.down = true; HELI.vy = 0; HELI.spin = rand(2.5, 4) * (Math.random() < 0.5 ? -1 : 1);
     HELI.beam.visible = HELI.spot.visible = false;
-    if (HELI.byPlayer) { HELI.killedAt = GT; G.stats.cops++; addHeat(1, 3, true); addCash(500, 'police helicopter down'); } else feed('The police helicopter is going down');
+    if (HELI.byPlayer) { HELI.killedAt = GT; G.stats.cops++; G.stats.helis = (G.stats.helis || 0) + 1; addHeat(1, 3, true); addCash(500, 'police helicopter down'); } else feed('The police helicopter is going down');
     SFX.boom(0.7, true, Math.hypot(HELI.x - camera.position.x, HELI.z - camera.position.z));
   }
 }
@@ -8034,6 +8174,7 @@ function toggleVehicle() {
     if (HERO.chute) return;
     if (pugToggle()) return;
     if (LOOT.bench) { if (BENCH.open) closeBench(); else openBench(); return; }
+    if (QST.near) { openQuests(); return; }
     const pl = nearPlane(); if (pl) { enterPlane(pl); return; }
     const v = findEnterable();
     if (v && v.showroom && bodyLocked(v.cfg.body)) { feed(`The ${BODIES[v.cfg.body].name} is locked: ${UNLOCK_HOW[BODIES[v.cfg.body].unlock] || 'finish its job'} to unlock it`, 'red'); return; }
@@ -8391,6 +8532,7 @@ function shotHitPed(q, dx, dy, dz, dmg, force, hy, byPlayer) {
   if (settings.gore !== 'off') { bloodBurst(bx, by, bz, dx * 4, dz * 4, head ? 14 : 7, head ? 1.1 : 0.8); if (settings.gore === 'high' && Math.random() < 0.25) DECALS.splat(bx + dx * 1.2, bz + dz * 1.2, rand(0.3, 0.6), 0); }
   if (q.hp <= 0 && !q.dead) {
     killPed(q, byPlayer);
+    if (byPlayer && WEAPONS[ARMS.cur].sniper) { const F = PF(); if (F && Math.hypot(q.x - F.x, q.z - F.z) >= 100) G.stats.snipes = (G.stats.snipes || 0) + 1; }
     if (head && settings.gore === 'high' && dmg * 3 >= 60) detach(q, 'head');
     if (byPlayer && q.cop) { feed('Officer down', 'red'); dropPickup(q.x, q.z); }
   } else if (byPlayer) { addHeat(q.cop ? 0.6 : 0.3, q.cop ? 2 : 1, true); }
@@ -9369,7 +9511,7 @@ function updateGas(dt) {
   // barrels: a burst one blows a few seconds later; taken ones come back while you're away
   const F = PF();
   for (const b of GAS.barrels) {
-    if (b.st === 1) { if (Math.random() < 0.5) FX.fire.emit(b.x, b.y + 0.95, b.z, rand(-0.3, 0.3), rand(2, 3), rand(-0.3, 0.3), 0.4, 0.4, COL.fireHot, 1, -1, 1, 0.3, 4); if (GT >= b.t) { b.st = 2; b.t = GT + 300; GAS.bVisT = 0; explode(b.x, b.y + 0.5, b.z, 1.6, b.src || 'hero'); gasIgnite(b.x, b.z, 3, 0); } }
+    if (b.st === 1) { if (Math.random() < 0.5) FX.fire.emit(b.x, b.y + 0.95, b.z, rand(-0.3, 0.3), rand(2, 3), rand(-0.3, 0.3), 0.4, 0.4, COL.fireHot, 1, -1, 1, 0.3, 4); if (GT >= b.t) { b.st = 2; b.t = GT + 300; GAS.bVisT = 0; if (isPlayerSrc(b.src || 'hero')) G.stats.barrels = (G.stats.barrels || 0) + 1; explode(b.x, b.y + 0.5, b.z, 1.6, b.src || 'hero'); gasIgnite(b.x, b.z, 3, 0); } }
     else if (b.st === 2 && GT > b.t && F && Math.hypot(F.x - b.x, F.z - b.z) > 90) { b.st = 0; GAS.bVisT = 0; }
     else if (!b.st && F && !G.onFoot && G.player && Math.abs(F.x - b.x) < 3 && Math.abs(F.z - b.z) < 3 && Math.hypot(F.x - b.x, F.z - b.z) < (G.player.halfW || 1) + 0.5 && F.speed > 5) barrelBurst(b, G.player, true, 0.5);
   }
@@ -9385,7 +9527,7 @@ function updateGas(dt) {
     _s.set(1, 1, 1); M.count = n; M.instanceMatrix.needsUpdate = true; if (M.instanceColor) M.instanceColor.needsUpdate = true;
   }
 }
-function burnPed(q, byPlayer) { if (q.isHero || q.dead) return; if (!(q.burnT > GT)) { q.burnBy = byPlayer; if (byPlayer) addHeat(0.3, 1, true); SFX.scream(q.x, q.z); } q.burnT = GT + 5; GAS.peds.add(q); }
+function burnPed(q, byPlayer) { if (q.isHero || q.dead) return; if (!(q.burnT > GT)) { q.burnBy = byPlayer; if (byPlayer) { addHeat(0.3, 1, true); G.stats.burned = (G.stats.burned || 0) + 1; } SFX.scream(q.x, q.z); } q.burnT = GT + 5; GAS.peds.add(q); }
 function burnCar(v, t, byPlayer) { if (v.wrecked || v.remote) return; v.fireT = Math.max(v.fireT || 0, t); v.burnBy = byPlayer !== false; GAS.cars.add(v); if (v.ai && !v.ai.angry) v.ai.angry = 4; }
 
 // ---------- the flamethrower ----------
@@ -9919,7 +10061,7 @@ function pumpBlast(p, src) {
     explode(st.gx, st.h + 2.5, st.gz, 5, src, null, true);
     damageStructsAt(st.gx, st.h + 4, st.gz, 6, src, 40);
     for (let k = 0; k < 9; k++) { const a = Math.random() * TAU, d = rand(2, 12); addFire(st.gx + Math.cos(a) * d, st.gz + Math.sin(a) * d, rand(1.6, 3.2), rand(30, 55)); }
-    if (isPlayerSrc(src)) { addHeat(1.5, 3, true); feed('You blew up the gas station!', 'red'); }
+    if (isPlayerSrc(src)) { addHeat(1.5, 3, true); feed('You blew up the gas station!', 'red'); G.stats.servos = (G.stats.servos || 0) + 1; }
   });
   for (const q of W.props) {
     if (q.type !== 'pump' || q.st !== 0 || Math.hypot(st.gx - q.x, st.gz - q.z) > 16) continue;
@@ -10830,7 +10972,7 @@ function onPlayerLand(v) {
   styleLand(v);
   if (v.airT < 0.7 || v.airX == null) return;
   const dist = Math.hypot(v.x - v.airX, v.z - v.airZ);
-  G.stats.bestAir = Math.max(G.stats.bestAir, v.airT); G.stats.bestAirDist = Math.max(G.stats.bestAirDist, dist);
+  G.stats.bestAir = Math.max(G.stats.bestAir, v.airT); G.stats.bestAirDist = Math.max(G.stats.bestAirDist, dist); if (v === G.player) questAir(dist);
   const u = settings.units === 'mph';
   $('#stunt').innerHTML = `${v.airT > 1.6 ? 'Huge jump' : 'Stunt jump'}<small>${v.airT.toFixed(1)} s air · ${u ? Math.round(dist * 3.281) + ' ft' : Math.round(dist) + ' m'}</small>`;
   $('#stunt').style.opacity = '1'; HUD.stuntT = 2.4;
@@ -10844,7 +10986,7 @@ function hudS(id, prop, v) { const k = id + '.' + prop; if (_hudC[k] !== v) { _h
 function hudH(id, v) { v = !!v; const k = id + '.h'; if (_hudC[k] !== v) { _hudC[k] = v; el(id).hidden = v; } }
 function updateHUD(dt) {
   const P = G.player, F = PF(); if (!F) return;
-  updateNames(dt);   // the street and suburb you're in, on the real map (35n-names.js)
+  updateTowers(dt); updateNames(dt);   // the street and suburb you're in, on the real map (35n-names.js)
   const mph = settings.units === 'mph', PL = G.plane, foot = !PL && (G.onFoot || !P);
   hudH('spdrow', foot); hudH('n2oLabel', foot); hudH('n2oBar', foot);
   hudT('hpLabel', PL ? 'Hull' : foot ? 'Health' : 'Body');
@@ -10888,6 +11030,7 @@ function updateHUD(dt) {
   }
   if (HUD.exitHintT > 0) HUD.exitHintT -= dt;
   if (SHOP.prompt && !G.down && (G.onFoot || SHOP.carPrompt)) pr = SHOP.prompt;
+  if (G.onFoot && !G.down && QST.near && !SHOP.inside) pr = APP.touch ? 'Tap CAR to read the quest board' : `${key('F')}Read the quest board: Easy to Absolute Legend`;
   if (G.onFoot && !G.down && LOOT.bench && !SHOP.inside) pr = BENCH.open ? (APP.touch ? 'Tap CAR to close the workbench' : `${key('F')}Close the workbench`) : (APP.touch ? 'Tap CAR to use the workbench: fit scopes, mags, suppressors and lasers' : `${key('F')}Use the workbench: fit scopes, mags, suppressors and lasers`);
   if (G.onFoot && !G.down && ARMS.scoped) pr = 'Move the mouse to aim · let go to fire';
   if (G.onFoot && !G.down && HERO.carrots > 0 && !SHOP.inside) { const cv = carrotTarget(); if (cv) pr = APP.touch ? 'Tap CAR to shove a carrot up the exhaust' : `${key('G')}Shove a carrot up the exhaust <small>${HERO.carrots} left</small>`; }
@@ -10956,7 +11099,7 @@ function drawMinimap() {
     g.fillStyle = '#ffe14a'; g.strokeStyle = '#0c0e13'; g.lineWidth = 2; g.beginPath(); g.arc(sx, sy, size * (0.04 + (flash ? 0.01 : 0)), 0, TAU); g.fill(); g.stroke();
   }
   drawShopIcons(g, toS, size);
-  lootMinimap(g, toS, size, R);
+  lootMinimap(g, toS, size, R); questMinimap(g, toS, size, R);
   netMarkers(g, toS, size * 0.04, true);
   for (const pl of PLANES.list) { if (pl.wreck || pl === G.plane) continue; const [sx, sy] = toS(pl.x, pl.z); drawPlaneGlyph(g, sx, sy, -wrapA(pl.yaw - CAM.h), size * 0.024, '#cfd6e0'); }
   for (const v of VEH.list) {
@@ -10986,6 +11129,7 @@ window.addEventListener('keydown', e => {
   if (APP.mode === 'game' && BM.open) { if (e.code === 'KeyM' || e.code === 'Escape') closeBigMap(); return; }
   if (APP.mode === 'game' && BENCH.open && ['Escape', 'KeyF', 'KeyE', 'Tab'].includes(e.code)) { e.preventDefault(); closeBench(); return; }
   if (APP.mode === 'game' && JOBS.open) { if (e.code === 'KeyU' || e.code === 'Escape') closeJobs(true); return; }
+  if (APP.mode === 'game' && QST.open) { if (e.code === 'KeyY' || e.code === 'Escape' || e.code === 'KeyF' || e.code === 'KeyE') closeQuests(true); return; }
   if (APP.mode === 'game') {
     if ((e.code === 'KeyT' || e.code === 'Enter') && NET.R && !APP.paused && !CHAT.open) { e.preventDefault(); openChat(); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
@@ -11000,6 +11144,7 @@ window.addEventListener('keydown', e => {
       else if (e.code === 'Tab') { e.preventDefault(); toggleInv(); }
       else if (e.code === 'KeyM') toggleBigMap();
       else if (e.code === 'KeyU') openJobs();
+      else if (e.code === 'KeyY') openQuests();
       else if (e.code === 'KeyB') dropBomb();
       else if (e.code === 'KeyG') useCarrot();
       else if (e.code === 'KeyX') useMedkit();
@@ -11105,11 +11250,11 @@ function loadWorld(id) {
   W = genWorld(id);
   DECALS.clear();
   W.group = buildWorldMeshes(W); W.group.matrixAutoUpdate = false; scene.matrixAutoUpdate = false; scene.add(W.group);   // neither ever moves: then the thousands of static tiles inside skip their matrix sums each frame
-  buildShops(); initStructs(); osmbInit(); hillsInit(); namesInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
+  buildShops(); initStructs(); osmbInit(); towersInit(); hillsInit(); namesInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
   for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } if (pk.plate) plateQuiet(v, pk.plate); VEH.list.push(v); }
   spawnForSale(); clearThieves();
   APP.worldId = id;
-  missionsLoad(); setupPickups(); setupMedkits(); clearWeapons(); setupLoot();
+  missionsLoad(); setupPickups(); setupMedkits(); clearWeapons(); setupLoot(); setupQuests();
   $('#mapLabel').textContent = W.name;
   netWorldLoaded();
 }
@@ -11235,7 +11380,7 @@ function gameUpdate(rdt) {
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt); updateGunship(dt);
   if (OSMB.on) { const F = PF(); osmbStream(dt, camera.position.x, camera.position.z, 0, F ? F.x : camera.position.x, F ? F.z : camera.position.z); }
   if (HILL.on) hillsStream(camera.position.x, camera.position.z);
-  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt); updateLoot(dt); invUpdate(dt);
+  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt); updateLoot(dt); invUpdate(dt); updateQuests(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt);
@@ -12148,7 +12293,7 @@ function voxLoose(s, V, k, vx, vy, vz) {   // a loose block: a rubble chunk the 
 // removing a block: its collider pieces need redoing (its column, and its layer if it was floor or roof)
 function voxRemove(s, V, k, cols, layers) {
   const L = V.nx * V.nz, ix = k % V.nx, iz = ((k / V.nx) | 0) % V.nz, iy = (k / L) | 0, kd = V.kind[k];
-  V.occ[k] = 0; voxHide(V, k); V.left--;
+  V.occ[k] = 0; voxHide(V, k); V.left--; if (!G.netFx) G.stats.blocks = (G.stats.blocks || 0) + 1;
   // the neighbours' faces that were pressed against it can be seen now
   const A = V.hide.array, un = (m, bit) => { const ii = V.inst[m]; if (ii >= 0 && V.occ[m]) { A[ii] = A[ii] & ~bit; V.hideDirty = true; } };
   if (ix < V.nx - 1) un(k + 1, 2); if (ix > 0) un(k - 1, 1); if (iz < V.nz - 1) un(k + V.nx, 8); if (iz > 0) un(k - V.nx, 4); if (iy < V.ny - 1) un(k + L, 32); if (iy > 0) un(k - L, 16);
@@ -13506,7 +13651,7 @@ function drawBigMap() {
   if (W.helipads && W.helipads.length) { const h = W.helipads, cx = h.reduce((a, p) => a + p.x, 0) / h.length, cz = h.reduce((a, p) => a + p.z, 0) / h.length; badge(cx, cz, 'H', '#9fd36b', { t: 'helipads' }); }
   if (W.tankSpots && W.tankSpots.length) { const h = W.tankSpots, cx = h.reduce((a, p) => a + p.x, 0) / h.length, cz = h.reduce((a, p) => a + p.z, 0) / h.length; badge(cx, cz, 'T', '#c2a36b', { t: 'tanks' }); }
   if (W.construct) badge(W.construct.cx, W.construct.cz, 'C', '#ff9f43', { t: 'construct' });
-  lootBigMap(g, toS, s, u, badge, w, h, poi);
+  lootBigMap(g, toS, s, u, badge, w, h, poi); questBigMap(badge, toS, s, w, h); towersBigMap(badge, toS, s, w, h);
   for (const q of (W.tz && W.tz.pois) || []) badge(q.x, q.z, q.ch, q.col, { t: 'tz', q });
   // gas stations
   for (const st of [...SHOP.list, ...MECH.list]) {
@@ -13624,6 +13769,8 @@ function bmInfo(h) {
     case 'airport': return { k: 'Airport', title: W.id === 'base' ? 'Airfield' : 'Airport', text: 'Open terminal with check-in, security and boarding gates. Light planes and jets are parked on the apron, ready to fly.', meta: [] };
     case 'stadium': return { k: 'Stadium', title: 'Perth Stadium', text: 'Drive in through the tunnels onto the oval. There is usually a game on.', meta: [] };
     case 'helipads': return { k: 'Fort Redrock', title: 'Helipads', text: 'Hornet attack and Mule transport helicopters. Land on a pad to rearm rockets. Taking one puts the base on alert.', meta: [] };
+    case 'tower': return towerInfo(h.T);
+    case 'qboard': return { k: 'Quests', title: 'Quest board', text: 'Walk up and press F (or press Y anywhere) to take on quests: Easy, Medium, Hard and Absolute Legend. Most are about wrecking things. They pay cash and loot.', meta: [QST.act.length + ' of ' + QUEST_MAX + ' taken'] };
     case 'bench': return { k: 'Workbench', title: 'Workbench', text: 'Walk up and press F to fit attachments to your guns: scopes, extended mags, suppressors and laser sights. You find attachments in crates or buy them at the gun store.', meta: [] };
     case 'crate': return { k: 'Loot', title: CRATE_T[h.c.t].name, text: ['Ammo, medkits, dynamite, gasoline, light armour and steel plating. Sometimes a gun.', 'Better armour and plating, attachments, dynamite, and a good chance of a new gun: AK-47, grenade launcher, flamethrower, even a Barrett or a minigun.', 'The best loot in the game: heavy armour and Juggernaut suits, tank-grade plating, Barretts and miniguns.', 'Sticks of dynamite, and sometimes a can of gasoline.'][h.c.t] + ' Walk or drive into it to open it.', meta: [] };
     case 'tanks': return { k: 'Fort Redrock', title: 'Tank park', text: 'Ironclad tanks, fuelled and ready. The turret follows where you look; Q or click fires the cannon. Stealing one puts the base on alert.', meta: [] };
@@ -13785,7 +13932,8 @@ function netReadFx(N, fx) {
   const fresh = fx.filter(e => Array.isArray(e) && nnum(e[0]) > N.lastFx).sort((a, b) => a[0] - b[0]);
   for (const e of fresh) { N.lastFx = e[0]; if (e[1] === 'm') { const t = chatClean(e[2]); if (t) { chatAdd((isFriend(N) ? '★ ' : '') + N.name, N.color, t); chatBubble(N, t); } continue; } if (e[1] === 'fr' || e[1] === 'fa') { friendFx(N, e); continue; } if (N.s && N.s.m === APP.worldId && APP.mode === 'game' && W) { try { netApplyFx(N, e); } catch (err) { } } }
 }
-function netApplyFx(N, e) {
+function netApplyFx(N, e) { G.netFx = true; try { netApplyFx0(N, e); } finally { G.netFx = false; } }
+function netApplyFx0(N, e) {
   const t = e[1];
   if (t === 'e') {
     const wasDown = G.down;
@@ -16676,7 +16824,7 @@ function initMissionVisuals() {
     arrow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.2, 0.2) }) };
   MIS.group = new THREE.Group(); scene.add(MIS.group);
   MIS.arrow = new THREE.Mesh(MIS.geo.arrow, MIS.mat.arrow); MIS.arrow.visible = false; scene.add(MIS.arrow);
-  initJobVisuals(); initJobBoard();
+  initJobVisuals(); initJobBoard(); initQuests();
 }
 function makeMarker(x, z, r, mat, h, icon) {
   const g = new THREE.Group();
@@ -17444,6 +17592,240 @@ function renderJobs() {
 function initJobBoard() {
   $('#jobsClose').onclick = () => closeJobs(false);
   $('#pJobs').onclick = openJobs;
+}
+// =====================================================================
+//  QUESTS: the quest board. Challenges you take on in free roam, mostly about breaking things,
+//  in four tiers: Easy, Medium, Hard and Absolute Legend. Take up to three at a time from a board
+//  in the street (or Y anywhere); they count up while you play and pay out cash and loot.
+// =====================================================================
+const QUEST_MAX = 3, QUEST_OFFER = 3;
+// type: count (a counter going up), combo (that many within a few seconds), hold (keep the stars up), stars (reach a wanted level), air (one jump that far)
+const QDEFS = [
+  // ---- Easy ----
+  { id: 'e_cars', t: 0, name: 'Fender bender', text: 'Wreck 5 vehicles', key: 'wrecks', n: 5, cash: 400, loot: [['dynamite', 3]] },
+  { id: 'e_crates', t: 0, name: 'Treasure hunter', text: 'Open 3 loot crates', key: 'crates', n: 3, cash: 300, loot: [['medkit', 2], ['plate1', 1]] },
+  { id: 'e_tnt', t: 0, name: 'Fire in the hole', text: 'Throw 4 sticks of dynamite', key: 'dynamite', n: 4, cash: 350, loot: [['dynamite', 5]] },
+  { id: 'e_barrels', t: 0, name: 'Hot barrels', text: 'Blow up 2 fuel barrels', key: 'barrels', n: 2, cash: 400, loot: [['gascan', 2]] },
+  { id: 'e_props', t: 0, name: 'Street sweeper', text: 'Smash 20 lamp posts, signs and bins with a vehicle', key: 'props', n: 20, cash: 350, loot: [['plate1', 1]] },
+  { id: 'e_burn', t: 0, name: 'Light it up', text: 'Set 3 people on fire', key: 'burned', n: 3, cash: 400, loot: [['gascan', 2], ['armor1', 1]] },
+  { id: 'e_blocks', t: 0, name: 'Knock knock', text: 'Knock 60 blocks out of buildings', key: 'blocks', n: 60, cash: 400, loot: [['dynamite', 4]] },
+  { id: 'e_flips', t: 0, name: 'Show off', text: 'Land 3 flips in a vehicle', key: 'flips', n: 3, cash: 300, loot: [['medkit', 3]] },
+  { id: 'e_stars', t: 0, name: 'Wanted', text: 'Get a 2-star wanted level', type: 'stars', n: 2, cash: 300, loot: [['armor1', 1]], need: 'cops' },
+  // ---- Medium ----
+  { id: 'm_cars', t: 1, name: 'Demolition derby', text: 'Wreck 15 vehicles', key: 'wrecks', n: 15, cash: 1500, loot: [['armor2', 1]] },
+  { id: 'm_cops', t: 1, name: 'Cop crusher', text: 'Wreck 4 police cruisers', key: 'copCars', n: 4, cash: 1800, loot: [['plate2', 1]], need: 'cops' },
+  { id: 'm_servo', t: 1, name: 'Servo inferno', text: 'Blow up a gas station', key: 'servos', n: 1, cash: 1600, loot: [['dynamite', 6], ['gascan', 2]], need: 'servo' },
+  { id: 'm_bldg', t: 1, name: 'Wrecking ball', text: 'Bring down a building', key: 'buildings', n: 1, cash: 2000, loot: [['x:mag', 1], ['dynamite', 4]] },
+  { id: 'm_blocks', t: 1, name: 'Teardown', text: 'Knock 400 blocks out of buildings', key: 'blocks', n: 400, cash: 1800, loot: [['dynamite', 8]] },
+  { id: 'm_combo', t: 1, name: 'Pile-up', text: 'Wreck 3 vehicles within 10 seconds', key: 'wrecks', type: 'combo', n: 3, win: 10, cash: 2000, loot: [['plate2', 1]] },
+  { id: 'm_burn', t: 1, name: 'Arsonist', text: 'Set 10 people on fire', key: 'burned', n: 10, cash: 1500, loot: [['g:flamer', 1]] },
+  { id: 'm_stars', t: 1, name: 'Most wanted', text: 'Get a 3-star wanted level', type: 'stars', n: 3, cash: 1200, loot: [['armor2', 1]], need: 'cops' },
+  { id: 'm_air', t: 1, name: 'Big air', text: 'Fly 60 m in one jump in a vehicle', type: 'air', n: 60, cash: 1500, loot: [['x:scope', 1]] },
+  { id: 'm_tnt', t: 1, name: 'Demo expert', text: 'Throw 15 sticks of dynamite', key: 'dynamite', n: 15, cash: 1400, loot: [['dynamite', 10]] },
+  // ---- Hard ----
+  { id: 'h_cars', t: 2, name: 'Scrapyard', text: 'Wreck 40 vehicles', key: 'wrecks', n: 40, cash: 5000, loot: [['armor3', 1], ['plate3', 1]] },
+  { id: 'h_bldg', t: 2, name: 'Skyline changer', text: 'Bring down 3 buildings', key: 'buildings', n: 3, cash: 6000, loot: [['g:sniper', 1], ['dynamite', 8]] },
+  { id: 'h_servo', t: 2, name: 'Petrol head', text: 'Blow up 3 gas stations', key: 'servos', n: 3, cash: 6000, loot: [['armor3', 1], ['gascan', 4]], need: 'servo' },
+  { id: 'h_heli', t: 2, name: 'Clipped wings', text: 'Shoot down the police helicopter', key: 'helis', n: 1, cash: 6500, loot: [['g:minigun', 1]], need: 'cops' },
+  { id: 'h_cops', t: 2, name: 'Thin blue line', text: 'Wreck 12 police cruisers', key: 'copCars', n: 12, cash: 5500, loot: [['plate3', 1]], need: 'cops' },
+  { id: 'h_blocks', t: 2, name: 'Earthquake', text: 'Knock 2,000 blocks out of buildings', key: 'blocks', n: 2000, cash: 5000, loot: [['g:gl', 1], ['am:grenade', 12]] },
+  { id: 'h_combo', t: 2, name: 'Chain reaction', text: 'Wreck 5 vehicles within 10 seconds', key: 'wrecks', type: 'combo', n: 5, win: 10, cash: 6000, loot: [['plate3', 1], ['dynamite', 6]] },
+  { id: 'h_hold', t: 2, name: 'Hold the line', text: 'Stay at 4 stars or more for 60 seconds in one go', type: 'hold', stars: 4, n: 60, cash: 6000, loot: [['armor3', 1]], need: 'cops' },
+  { id: 'h_snipe', t: 2, name: 'Long shot', text: 'Take down 3 people from 100 m or more with the Barrett', key: 'snipes', n: 3, cash: 5000, loot: [['x:sup', 1], ['am:50', 20]] },
+  // ---- Absolute Legend ----
+  { id: 'l_bldg', t: 3, name: 'City breaker', text: 'Bring down 10 buildings', key: 'buildings', n: 10, cash: 20000, loot: [['armor4', 1], ['plate4', 1]] },
+  { id: 'l_blocks', t: 3, name: 'Ground zero', text: 'Knock 10,000 blocks out of buildings', key: 'blocks', n: 10000, cash: 18000, loot: [['plate4', 1], ['dynamite', 15]] },
+  { id: 'l_servo', t: 3, name: 'Scorched earth', text: 'Blow up 6 gas stations', key: 'servos', n: 6, cash: 16000, loot: [['armor4', 1], ['gascan', 6]], need: 'servo' },
+  { id: 'l_cars', t: 3, name: 'Road to ruin', text: 'Wreck 100 vehicles', key: 'wrecks', n: 100, cash: 15000, loot: [['plate4', 1], ['g:minigun', 1]] },
+  { id: 'l_heli', t: 3, name: 'Grounded for good', text: 'Shoot down the police helicopter 3 times', key: 'helis', n: 3, cash: 22000, loot: [['armor4', 1], ['g:sniper', 1]], need: 'cops' },
+  { id: 'l_hold', t: 3, name: 'Untouchable', text: 'Stay at 5 stars for 3 minutes in one go', type: 'hold', stars: 5, n: 180, cash: 25000, loot: [['armor4', 1], ['plate4', 1]], need: 'cops' },
+  { id: 'l_combo', t: 3, name: 'Apocalypse', text: 'Wreck 8 vehicles within 10 seconds', key: 'wrecks', type: 'combo', n: 8, win: 10, cash: 20000, loot: [['plate4', 1], ['dynamite', 12]] },
+  { id: 'l_tower', t: 3, name: 'Skyline wrecker', text: 'Bring down one of Perth’s landmark towers: BHP, Central Park, Mia Yellagonga or 108 St Georges Terrace', key: 'towers', n: 1, cash: 30000, loot: [['armor4', 1], ['plate4', 1], ['dynamite', 20]], need: 'towers' },
+  { id: 'l_cops', t: 3, name: 'Public enemy', text: 'Wreck 30 police cruisers', key: 'copCars', n: 30, cash: 18000, loot: [['armor4', 1], ['plate3', 2]], need: 'cops' }];
+const QBY = {}; for (const q of QDEFS) QBY[q.id] = q;
+const QST = { act: [], off: [[], [], [], []], done: 0, legend: 0, open: false, last: {}, wt: [], hudKey: null, boards: [], mesh: null, near: null, saveT: 0, confirm: null };
+// the counters the quests follow (G.stats starts again on a fresh game, so progress is counted in steps)
+const QKEYS = ['wrecks', 'copCars', 'crates', 'dynamite', 'barrels', 'props', 'burned', 'blocks', 'flips', 'buildings', 'servos', 'helis', 'snipes', 'towers'];
+function qStat(k) { const s = G.stats; return k === 'wrecks' ? (s.cars || 0) + (s.copCars || 0) : s[k] || 0; }
+function qOk(d) {
+  if (d.need === 'cops') return settings.police !== 'off';
+  if (d.need === 'servo') return SHOP.list.length > 0;
+  if (d.need === 'towers') return typeof TWR !== 'undefined' && TWR.list.length > 0;
+  return true;
+}
+function qActive(id) { return QST.act.find(a => a.id === id); }
+// fill each tier back up to three offers from the quests you're not already on
+function qRefill() {
+  for (let t = 0; t < 4; t++) {
+    const off = QST.off[t] = QST.off[t].filter(id => QBY[id] && !qActive(id) && qOk(QBY[id]));
+    const pool = QDEFS.filter(d => d.t === t && qOk(d) && !off.includes(d.id) && !qActive(d.id) && d.id !== QST.justDone);
+    while (off.length < QUEST_OFFER && pool.length) { const i = (Math.random() * pool.length) | 0; off.push(pool[i].id); pool.splice(i, 1); }
+  }
+}
+function qProgText(d, p) {
+  if (d.type === 'hold') return `${Math.floor(p)} of ${d.n} s`;
+  if (d.type === 'air') { const u = settings.units === 'mph'; return u ? `best ${Math.round(p * 3.281)} of ${Math.round(d.n * 3.281)} ft` : `best ${Math.round(p)} of ${d.n} m`; }
+  if (d.type === 'stars') return `${Math.min(p, d.n)} of ${d.n} stars`;
+  return `${Math.min(Math.floor(p), d.n).toLocaleString()} of ${d.n.toLocaleString()}`;
+}
+function questAccept(id) {
+  const d = QBY[id]; if (!d || qActive(id)) return;
+  if (QST.act.length >= QUEST_MAX) { feed(`You can take on ${QUEST_MAX} quests at a time. Drop one first`, 'red'); return; }
+  QST.act.push({ id, p: 0 }); QST.justDone = null; qRefill(); qSave(); QST.hudKey = null;
+  feed(`Quest taken: ${d.name}`, 'green'); SFX.ding();
+}
+function questDrop(id) { QST.act = QST.act.filter(a => a.id !== id); qRefill(); qSave(); QST.hudKey = null; }
+function questDone(a) {
+  const d = QBY[a.id]; QST.act = QST.act.filter(x => x !== a); QST.done++; if (d.t === 3) QST.legend++;
+  QST.justDone = d.id; qRefill(); QST.justDone = null; QST.hudKey = null;
+  addCash(d.cash);
+  const want = d.loot.length, got = lootGive(d.loot, 'Quest reward');
+  if (got < want) feed('Backpack full: part of the quest reward was left behind', 'red');
+  mbanner('Quest complete', `${d.name} · ${JOB_TIERS[d.t].name} · +$${d.cash.toLocaleString()}`, 'passed', 4); SFX.passed();
+  qSave();
+}
+// a jump landed (from the stunt-jump code)
+function questAir(dist) { for (const a of QST.act) { const d = QBY[a.id]; if (d && d.type === 'air') a.p = Math.max(a.p, dist); } }
+function updateQuests(dt) {
+  if (QST.boards.length) questBoardNear();
+  // counters: how far each one moved since last frame
+  const now = GT;
+  for (const k of QKEYS) {
+    const v = qStat(k), was = QST.last[k]; QST.last[k] = v;
+    if (was == null || v <= was) continue;
+    const dv = v - was;
+    if (k === 'wrecks') for (let i = 0; i < dv; i++) QST.wt.push(now);
+    for (const a of QST.act) { const d = QBY[a.id]; if (d && d.key === k && !d.type) a.p += dv; }
+  }
+  if (QST.wt.length) { while (QST.wt.length && now - QST.wt[0] > 10) QST.wt.shift(); }
+  for (const a of QST.act.slice()) {
+    const d = QBY[a.id]; if (!d) { QST.act = QST.act.filter(x => x !== a); continue; }
+    if (d.type === 'combo') { let n = 0; for (const t of QST.wt) if (now - t <= d.win) n++; a.p = Math.max(a.p, n); }
+    else if (d.type === 'stars') a.p = Math.max(a.p, wanted.stars || 0);
+    else if (d.type === 'hold') a.p = (wanted.stars >= d.stars && !G.down) ? a.p + dt : 0;
+    if (a.p >= d.n) questDone(a);
+  }
+  QST.saveT -= dt; if (QST.saveT <= 0) { QST.saveT = 5; if (QST.act.length) qSave(); }
+  questHud();
+}
+// ---------- the HUD: your quests under the cash ----------
+function questHud() {
+  const box = $('#qtrack'); if (!box) return;
+  const key = QST.act.map(a => a.id + ':' + Math.floor(a.p)).join('|');
+  if (key === QST.hudKey) return; QST.hudKey = key;
+  box.hidden = !QST.act.length; box.textContent = '';
+  for (const a of QST.act) {
+    const d = QBY[a.id], r = document.createElement('div'), f = Math.min(1, a.p / d.n);
+    r.className = 'qt'; r.innerHTML = '<b></b><small></small><i><em></em></i>';
+    r.querySelector('b').textContent = d.name; r.querySelector('b').style.color = JOB_TIERS[d.t].col;
+    r.querySelector('small').textContent = qProgText(d, a.p);
+    const em = r.querySelector('em'); em.style.width = (f * 100).toFixed(1) + '%'; em.style.background = JOB_TIERS[d.t].col;
+    box.append(r);
+  }
+}
+// ---------- the board screen ----------
+function openQuests() {
+  if (APP.mode !== 'game') return;
+  if (!APP.paused) togglePause(true);
+  $('#pause').hidden = true; QST.open = true; QST.confirm = null; $('#qboard').hidden = false; qRefill(); renderQuests();
+}
+function closeQuests(resume) { QST.open = false; $('#qboard').hidden = true; if (resume) togglePause(false); else $('#pause').hidden = !APP.paused; }
+function qRow(d, a) {
+  const tier = JOB_TIERS[d.t], b = document.createElement('button');
+  b.className = 'jobRow qRow' + (a ? ' on' : ''); b.dataset.q = d.id;
+  const chip = document.createElement('span'); chip.className = 'jobT'; chip.style.background = tier.col; chip.textContent = tier.name;
+  const nm = document.createElement('span'); nm.className = 'jobN'; nm.textContent = d.name;
+  const sub = document.createElement('small'); sub.textContent = d.text; nm.append(sub);
+  if (a) { const bar = document.createElement('i'); bar.className = 'qbar'; const em = document.createElement('em'); em.style.width = (Math.min(1, a.p / d.n) * 100).toFixed(1) + '%'; em.style.background = tier.col; bar.append(em); nm.append(bar); }
+  const rw = document.createElement('span'); rw.className = 'jobR'; rw.textContent = '$' + d.cash.toLocaleString();
+  const ds = document.createElement('small');
+  ds.textContent = a ? (QST.confirm === d.id ? 'Click again to drop' : qProgText(d, a.p)) : d.loot.map(([id, n]) => (ITEMS[id] ? ITEMS[id].name : id) + (n > 1 ? ' ×' + n : '')).join(', ');
+  rw.append(ds); b.append(chip, nm, rw);
+  return b;
+}
+function renderQuests() {
+  const list = $('#qList'); if (!list) return; list.textContent = '';
+  const frag = document.createDocumentFragment(), head = t => { const h = document.createElement('h3'); h.className = 'qHead'; h.textContent = t; frag.append(h); };
+  head(`Your quests (${QST.act.length} of ${QUEST_MAX})`);
+  if (!QST.act.length) { const p = document.createElement('p'); p.className = 'frEmpty'; p.textContent = 'None yet. Pick one below.'; frag.append(p); }
+  for (const a of QST.act) {
+    const d = QBY[a.id], b = qRow(d, a);
+    b.onclick = () => { if (QST.confirm === d.id) { QST.confirm = null; questDrop(d.id); feed(`Dropped: ${d.name}`); } else QST.confirm = d.id; renderQuests(); };
+    frag.append(b);
+  }
+  for (let t = 0; t < 4; t++) {
+    head(JOB_TIERS[t].name);
+    for (const id of QST.off[t]) {
+      const d = QBY[id], b = qRow(d, null);
+      if (QST.act.length >= QUEST_MAX) b.classList.add('done');
+      b.onclick = () => { questAccept(id); renderQuests(); };
+      frag.append(b);
+    }
+  }
+  list.append(frag);
+  $('#qNote').textContent = `Quests done: ${QST.done}${QST.legend ? ` · Absolute Legend: ${QST.legend}` : ''}. Progress counts anywhere, on any map. Click a quest to take it on; click one of yours twice to drop it.`;
+}
+// ---------- saving ----------
+function qSave() { store.set('havoc.quests', { v: 1, act: QST.act.map(a => ({ id: a.id, p: Math.round(a.p * 10) / 10 })), off: QST.off, done: QST.done, legend: QST.legend }); }
+function qLoad() {
+  const d = store.get('havoc.quests', null);
+  if (d && d.v === 1) {
+    QST.act = (Array.isArray(d.act) ? d.act : []).filter(a => a && QBY[a.id]).slice(0, QUEST_MAX).map(a => ({ id: a.id, p: +a.p || 0 }));
+    for (let t = 0; t < 4; t++) QST.off[t] = (d.off && Array.isArray(d.off[t]) ? d.off[t] : []).filter(id => QBY[id] && QBY[id].t === t);
+    QST.done = d.done | 0; QST.legend = d.legend | 0;
+  }
+  qRefill(); QST.hudKey = null;
+}
+// ---------- the boards in the street ----------
+function questBoardGeo() {
+  const G0 = [], wood = C('#6b4a2b'), cork = C('#b98a55'), roof = C('#3a2a1c');
+  G0.push(boxG(0.14, 2.5, 0.14, -1.05, 1.25, 0, wood), boxG(0.14, 2.5, 0.14, 1.05, 1.25, 0, wood));
+  G0.push(boxG(2.3, 1.35, 0.1, 0, 1.75, 0, wood), boxG(2.12, 1.18, 0.06, 0, 1.75, 0.06, cork));
+  G0.push(boxG(2.6, 0.08, 0.6, 0, 2.55, 0, roof));
+  const notes = [['#f4f1e6', -0.7, 2.0], ['#4fc3f7', -0.2, 1.95], ['#ffb21e', 0.35, 2.02], ['#ff5a3d', 0.75, 1.9], ['#c86bff', -0.5, 1.5], ['#f4f1e6', 0.1, 1.45], ['#f4f1e6', 0.62, 1.48]];
+  for (const [c, x, y] of notes) G0.push(boxG(0.36, 0.42, 0.02, x, y, 0.1, C(c)));
+  G0.push(boxG(2.3, 0.26, 0.05, 0, 2.38, 0.07, C('#ffb21e')), boxG(0.12, 0.16, 0.02, 0, 2.38, 0.1, C('#1a1a1a')));
+  return mergeGeos(G0);
+}
+function setupQuests() {
+  if (QST.mesh) { scene.remove(QST.mesh); QST.mesh.dispose && QST.mesh.dispose(); QST.mesh = null; }
+  QST.boards = []; QST.near = null; QST.last = {}; QST.wt = [];
+  for (const k of QKEYS) QST.last[k] = qStat(k);
+  if (!W.edges || !W.edges.length || typeof lootSpot !== 'function') { qRefill(); return; }
+  const rng = mulberry32(7331 + (W.id || 'x').length * 17), big = !!W.big, gap = big ? 1300 : 260, cap = big ? 40 : 5;
+  const add = p => { if (!p || QST.boards.length >= cap) return; for (const b of QST.boards) if (Math.hypot(b.x - p.x, b.z - p.z) < gap) return; QST.boards.push({ x: p.x, z: p.z, y: heightAt(p.x, p.z), h: p.h }); };
+  // one by where you start, then spread out along the pavements
+  try { const sp = W.spawns && W.spawns[0] && laneSpawnPoint(W.spawns[0]); if (sp) { const p = lootNear(sp.x, sp.z, 7, 16, rng); if (p) { p.h = Math.atan2(sp.x - p.x, sp.z - p.z); QST.boards.push({ x: p.x, z: p.z, y: heightAt(p.x, p.z), h: p.h }); } } } catch (e) { }
+  const E = W.edges, order = E.map((e, i) => i);
+  for (let i = order.length - 1; i > 0; i--) { const j = (rng() * (i + 1)) | 0; const t = order[i]; order[i] = order[j]; order[j] = t; }
+  for (const i of order) { if (QST.boards.length >= cap) break; add(lootSpot(E[i], rng)); }
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  QST.mesh = new THREE.InstancedMesh(questBoardGeo(), mat, Math.max(1, QST.boards.length)); QST.mesh.castShadow = true; QST.mesh.frustumCulled = false;
+  QST.boards.forEach((b, i) => { _v1.set(b.x, b.y, b.z); _q.setFromAxisAngle(UP, b.h); _s.set(1, 1, 1); _m.compose(_v1, _q, _s); QST.mesh.setMatrixAt(i, _m); });
+  QST.mesh.count = QST.boards.length; QST.mesh.instanceMatrix.needsUpdate = true; scene.add(QST.mesh);
+  qRefill();
+}
+function questBoardNear() {
+  QST.near = null; const F = PF();
+  if (!F || !G.onFoot || G.down || !HERO.p || HERO.p.rag) return;
+  for (const b of QST.boards) if (Math.abs(b.x - F.x) < 3 && Math.abs(b.z - F.z) < 3 && Math.hypot(b.x - F.x, b.z - F.z) < 2.6) { QST.near = b; return; }
+}
+function questMinimap(g, toS, size, R) {
+  const F = PF(); if (!F) return; const R2 = R * R;
+  for (const b of QST.boards) {
+    if ((b.x - F.x) ** 2 + (b.z - F.z) ** 2 > R2) continue;
+    const [x, y] = toS(b.x, b.z), q = size * 0.03; g.fillStyle = '#ffb21e'; g.strokeStyle = '#0c0e13'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, q, 0, TAU); g.fill(); g.stroke();
+    g.fillStyle = '#0c0e13'; g.fillRect(x - q * 0.14, y - q * 0.6, q * 0.28, q * 0.7); g.fillRect(x - q * 0.14, y + q * 0.25, q * 0.28, q * 0.28);
+  }
+}
+function questBigMap(badge, toS, s, w, h) {
+  if (W.big && s <= 0.03) return;
+  for (const b of QST.boards) { const [x, y] = toS(b.x, b.z); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue; badge(b.x, b.z, '!', '#ffb21e', { t: 'qboard' }); }
+}
+function initQuests() {
+  $('#qClose').onclick = () => closeQuests(false);
+  const pb = $('#pQuests'); if (pb) pb.onclick = openQuests;
+  qLoad();
 }
 boot();
 

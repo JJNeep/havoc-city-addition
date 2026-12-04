@@ -140,7 +140,8 @@ function netReadFx(N, fx) {
   const fresh = fx.filter(e => Array.isArray(e) && nnum(e[0]) > N.lastFx).sort((a, b) => a[0] - b[0]);
   for (const e of fresh) { N.lastFx = e[0]; if (e[1] === 'm') { const t = chatClean(e[2]); if (t) { chatAdd((isFriend(N) ? '★ ' : '') + N.name, N.color, t); chatBubble(N, t); } continue; } if (e[1] === 'fr' || e[1] === 'fa') { friendFx(N, e); continue; } if (N.s && N.s.m === APP.worldId && APP.mode === 'game' && W) { try { netApplyFx(N, e); } catch (err) { } } }
 }
-function netApplyFx(N, e) {
+function netApplyFx(N, e) { G.netFx = true; try { netApplyFx0(N, e); } finally { G.netFx = false; } }
+function netApplyFx0(N, e) {
   const t = e[1];
   if (t === 'e') {
     const wasDown = G.down;

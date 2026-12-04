@@ -703,7 +703,7 @@ function wreckVehicle(v, src) {
   startTumble(v, rand(-3.5, 3.5), rand(-1.2, 1.2), 7); v.av += rand(-2, 2);
   if (v === G.player) playerDown('wasted');
   else if (isPlayerSrc(src) || v.lastPlayerHit > GT - 4) {
-    if (v.police) { G.stats.cops++; addHeat(1.0, 2, true); feed('Police cruiser destroyed  +$50', 'red'); addCash(50); }
+    if (v.police) { G.stats.cops++; G.stats.copCars = (G.stats.copCars || 0) + 1; addHeat(1.0, 2, true); feed('Police cruiser destroyed  +$50', 'red'); addCash(50); }
     else { G.stats.cars++; addHeat(0.45, 1, false); feed('Vehicle destroyed  +$25'); addCash(25); }
   }
 }
@@ -1155,7 +1155,7 @@ function heliDamage(amt, byPlayer) {
   if (HELI.hp <= 0) {
     HELI.down = true; HELI.vy = 0; HELI.spin = rand(2.5, 4) * (Math.random() < 0.5 ? -1 : 1);
     HELI.beam.visible = HELI.spot.visible = false;
-    if (HELI.byPlayer) { HELI.killedAt = GT; G.stats.cops++; addHeat(1, 3, true); addCash(500, 'police helicopter down'); } else feed('The police helicopter is going down');
+    if (HELI.byPlayer) { HELI.killedAt = GT; G.stats.cops++; G.stats.helis = (G.stats.helis || 0) + 1; addHeat(1, 3, true); addCash(500, 'police helicopter down'); } else feed('The police helicopter is going down');
     SFX.boom(0.7, true, Math.hypot(HELI.x - camera.position.x, HELI.z - camera.position.z));
   }
 }

@@ -276,7 +276,7 @@ function voxLoose(s, V, k, vx, vy, vz) {   // a loose block: a rubble chunk the 
 // removing a block: its collider pieces need redoing (its column, and its layer if it was floor or roof)
 function voxRemove(s, V, k, cols, layers) {
   const L = V.nx * V.nz, ix = k % V.nx, iz = ((k / V.nx) | 0) % V.nz, iy = (k / L) | 0, kd = V.kind[k];
-  V.occ[k] = 0; voxHide(V, k); V.left--;
+  V.occ[k] = 0; voxHide(V, k); V.left--; if (!G.netFx) G.stats.blocks = (G.stats.blocks || 0) + 1;
   // the neighbours' faces that were pressed against it can be seen now
   const A = V.hide.array, un = (m, bit) => { const ii = V.inst[m]; if (ii >= 0 && V.occ[m]) { A[ii] = A[ii] & ~bit; V.hideDirty = true; } };
   if (ix < V.nx - 1) un(k + 1, 2); if (ix > 0) un(k - 1, 1); if (iz < V.nz - 1) un(k + V.nx, 8); if (iz > 0) un(k - V.nx, 4); if (iy < V.ny - 1) un(k + L, 32); if (iy > 0) un(k - L, 16);
