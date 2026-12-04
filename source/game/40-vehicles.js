@@ -161,10 +161,10 @@ function stepVehicle(v, dt) {
     const boosting = !v.wrecked && inp.nitro && v.nitro > 0.02 && st.nitro && thr > 0;
     v.boosting = boosting;
     const eng = (1 - v.engineDmg * 0.55) * (1 - lost * 0.18);
-    const top = st.top * (boosting ? 1.25 : 1) * eng;
+    const top = st.top * (boosting ? NITRO.top : 1) * eng;
     if (thr > 0) {
       if (vf < -0.3) vf += st.brake * thr * dt;
-      else { const r = Math.max(0, vf / top); vf += st.acc * eng * thr * (boosting ? 1.75 : 1) * Math.max(0, 1 - r * r * r) * dt; }
+      else { const r = Math.max(0, vf / top); vf += st.acc * eng * thr * (boosting ? NITRO.acc : 1) * Math.max(0, 1 - r * r * r) * dt; }
     }
     if (brk > 0) { if (vf > 0.3) vf -= st.brake * brk * dt; else if (vf > -st.top * 0.28) vf -= st.acc * 0.55 * brk * dt; }
     const rr = (thr <= 0 && brk <= 0 ? 0.9 + Math.abs(vf) * 0.012 : 0) + lost * 2.6;
@@ -328,7 +328,7 @@ function bikeThrow(v, power) {
     heroShow(v.x, v.z, v.h); const p = HERO.p; p.y = v.y + 0.9;
     HERO.bailCar = v; HERO.bailUntil = GT + 1.5;
     toRagdoll(p, v.vx * 0.85, v.vz * 0.85, Math.min(3.5 + sp * 0.25, 10), null);
-    let dmg = clamp((power - 6) * 2.6 + sp * 0.55, 4, 90); if (HERO.armor > 0) { const a = Math.min(HERO.armor, dmg * 0.75); HERO.armor -= a; dmg -= a; }
+    let dmg = clamp((power - 6) * 2.6 + sp * 0.55, 4, 90); if (HERO.armor > 0) { const a = Math.min(HERO.armor, dmg * (HERO.armorAbs || 0.75)); HERO.armor -= a; dmg -= a; }
     HERO.hp -= dmg; HERO.hurtT = 1; HERO.lastCause = 'bike'; HERO.lastHurt = GT;
     if (HERO.hp <= 0) { HERO.hp = 0; p.dead = true; playerDown('wasted', 'Thrown from your motorbike'); } else feed('You came off the bike!', 'red');
   } else if (v.ai) {
@@ -493,6 +493,8 @@ function initSkids() {
   for (let k = 0; k < SKID.max; k++) SKID.mesh.setMatrixAt(k, _zeroM);
   SKID.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(SKID.mesh);
 }
+// turbo: what nitro adds on top of the car's own pull and top speed (2.5 times what it used to: +75% pull became +188%, +25% top speed became +63%)
+const NITRO = { acc: 1 + 0.75 * 2.5, top: 1 + 0.25 * 2.5 };
 function clearSkids() { for (let k = 0; k < SKID.max; k++) SKID.mesh.setMatrixAt(k, _zeroM); SKID.mesh.instanceMatrix.needsUpdate = true; for (const v of VEH.list) v.skid = null; }
 function skidMark(x0, z0, x1, z1) {
   const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz); if (len < 0.05 || len > 3) return;
@@ -689,6 +691,7 @@ function vehicleImpact(v, intensity, x, y, z, other) {
 }
 function damageVehicle(v, amt, src) {
   if (v.wrecked || amt <= 0 || v.remote) return;
+  if (v.plate) amt *= PLATE[v.plate].blast;   // armour plating takes the edge off crashes and blasts
   v.health -= amt;
   if (v.health <= 0) { v.health = 0; wreckVehicle(v, src); }
 }
@@ -737,6 +740,7 @@ function explode(x, y, z, power, src, self, big, remote) {
   }
   if (!remote && !BOOM.pug) damageStructsAt(x, y, z, power * (big ? 1.6 : 1), src);
   rubbleBlast(x, y, z, big ? 40 : 10 * power, power);
+  gasBlast(x, y, z, big ? 30 : 3 + power * 4);   // gasoline and fuel barrels nearby go up too
   brkBlast(x, y, z, power, big);
   if (!BOOM.pug) voxBlast(x, y, z, big ? 7 : clamp(1.6 + power * 1.5, 2, 6), power);   // and a crater in any building it touches (remote blasts too: every player carves the same hole)   // a pug bomb levels everything in reach on its own (pugLevel)
   damagePlanesAt(x, y, z, big ? 30 : 7 * power, power, src);

@@ -64,6 +64,7 @@ function netOnPeers(ch) {
   for (const p of ch.peers) {
     if (p.sameTab) { NET.me = p.peer; continue; }
     const s = p.presence; if (!s || s.v !== 1) continue;
+    if (s.pid && s.pid === ME.pid) { netDropPeer(p.peer); continue; }   // you, from another tab or from before a reload: never a second you standing in the street
     let N = NET.players.get(p.peer);
     if (!N) {
       N = { peer: p.peer, by: p.by, color: NET_COLS[netHash(p.peer) % NET_COLS.length], name: 'Player ' + (++NET.num), s: null, rt: 0, x: 0, y: 0, z: 0, h: 0, av: null, avKind: null, ci: null, fresh: true, lastFx: netMaxSeq(s.fx), tag: null, chute: null, named: false };
@@ -76,6 +77,7 @@ function netOnPeers(ch) {
   }
   netChip();
 }
+function netDropPeer(peer) { const N = NET.players.get(peer); if (!N) return; netKillAvatar(N); if (N.tag) N.tag.remove(); if (N.chute) scene.remove(N.chute); NET.players.delete(peer); }
 async function netResolveName(N) {
   let name = '';
   if (NET.user && N.by && typeof NET.user.profiles === 'function') { try { const ps = await NET.user.profiles([N.by]); name = (ps && ps[N.by] && ps[N.by].name) || ''; } catch (e) { name = ''; } }
@@ -226,7 +228,7 @@ function netFx(e) {
 function netHit(N, dmg) { if (settings.pvp === 'off' || !N || noFriendHurt(N)) return; NET.hits.set(N.peer, (NET.hits.get(N.peer) || 0) + dmg); }
 function netShot(ox, oy, oz, ex, ey, ez, w) {
   if (!NET.R || !NET.players.size) return; const t = performance.now(); if (t - NET.tracerT < 70) return; NET.tracerT = t;
-  netFx(['t', nr2(ox), nr2(oy), nr2(oz), nr2(ex), nr2(ey), nr2(ez), WEAPONS.indexOf(w)]);
+  netFx(['t', nr2(ox), nr2(oy), nr2(oz), nr2(ex), nr2(ey), nr2(ez), Math.max(1, WEAPONS.findIndex(q => q.id === w.id))]);
 }
 function netPackCfg(c) { const o = {}; for (const k in CAR_DEF) if (c[k] !== undefined) o[k] = c[k]; return o; }
 function netCfg(c) {
@@ -288,7 +290,8 @@ function netSend() {
   NET.R.presence(s).catch(e => { if (!NET.presErr) { NET.presErr = true; console.warn('room presence refused', e && (e.code + ': ' + e.message)); } });
 }
 // keep presence fresh from the menu and pause screen too
-setInterval(() => { if (NET.R && (APP.mode !== 'game' || APP.paused || BM.open)) { NET.lastSend = 0; netSend(); } }, 1000);
+setInterval(() => { if (NET.R && (APP.mode !== 'game' || APP.paused || BM.open || document.hidden)) { NET.lastSend = 0; netSend(); } }, 1000);   // a hidden tab draws no frames, so this keeps it from looking gone
+const NET_STALE = 20000;
 
 // ---------- remote avatars ----------
 function netAvAlive(N) {
@@ -371,7 +374,7 @@ function netUpdate(dt) {
   const now = performance.now();
   for (const N of NET.players.values()) {
     const s = N.s;
-    if (!s || s.m !== APP.worldId || s.md === 'x') { if (N.av) netKillAvatar(N); continue; }
+    if (!s || s.m !== APP.worldId || s.md === 'x' || now - N.rt > NET_STALE) { if (N.av) netKillAvatar(N); continue; }   // gone quiet (closed the tab, lost the connection): not left frozen in the street
     const si = netSample(N, now) || s;   // where they were NET_DELAY ago, interpolated between real snapshots
     const kind = si.md === 'd' ? N.avKind : (['f', 'c', 'p'].includes(si.md) ? si.md : null);
     netSetAvatar(N, kind, si);

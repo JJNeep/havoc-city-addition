@@ -81,9 +81,14 @@ const SFX = {
   sting() { if (!this.ok('sting', 500)) return; this.play('wanted', 0.75); },
   down() { this.play('wasted', 0.95); },
   gun(id, v) {
-    if (!this.ctx) return; if (!this.ok(id + 'g', id === 'smg' ? 45 : 60)) return;
+    if (!this.ctx) return; if (!this.ok(id + 'g', id === 'smg' || id === 'minigun' ? 40 : id === 'ak' ? 55 : id === 'flamer' ? 260 : 60)) return;
     const vol = v == null ? 1 : v;
     if (id === 'shotgun') this.play('shotgun', 0.95 * vol, this.vary(0.04));
+    else if (id === 'sniper') { this.play('shotgun', 1 * vol, 0.62 * this.vary(0.03)); this.play('pistol', 0.7 * vol, 0.55); }
+    else if (id === 'ak') this.play('pistol', 0.95 * vol, 0.78 * this.vary(0.05));
+    else if (id === 'minigun') this.play('smg', 0.7 * vol, 1.3 * this.vary(0.06));
+    else if (id === 'gl') this.play('rocket', 0.55 * vol, 1.6 * this.vary(0.05));
+    else if (id === 'flamer') this.play('whoosh', 0.35 * vol, 0.7 * this.vary(0.1));
     else if (id === 'rpg') this.play('rocket', 0.95 * vol, this.vary(0.05));
     else if (id === 'smg') this.play('smg', 0.75 * vol, this.vary(0.07));
     else this.play('pistol', 0.85 * vol, this.vary(0.05));
@@ -325,6 +330,10 @@ function updateCamera(dt) {
     lx = F.x + lh * look + (car ? F.vx * 0.08 : 0); lz = F.z + lv * look + (car ? F.vz * 0.08 : 0); ly = F.y + lookY;
   }
   if (!CAM.drag && GT - CAM.lookT > 1.4) { CAM.ly = lerp(CAM.ly, 0, damp(2.5, dt)); if (!CAM.fpFoot) CAM.lp = lerp(CAM.lp, 0, damp(2.5, dt)); }
+  if (ARMS.scoped && G.onFoot && HERO.p) {   // looking down the Barrett's scope: from the eye, where the scope points
+    const p = HERO.p, cy = Math.cos(ARMS.scopePit), dx = Math.sin(ARMS.scopeYaw) * cy, dy = Math.sin(ARMS.scopePit), dz = Math.cos(ARMS.scopeYaw) * cy;
+    px = p.x + dx * 0.5; py = p.y + 1.62 * (p.scale || 1) + dy * 0.5; pz = p.z + dz * 0.5; lx = px + dx * 40; ly = py + dy * 40; lz = pz + dz * 40; CAM.fpFoot = true;
+  }
   const sh = G.shake; G.shake *= Math.exp(-5 * dt); const tt = performance.now() / 1000;
   camera.position.set(px + (Math.sin(tt * 41) + Math.sin(tt * 27.3)) * 0.5 * sh, py + (Math.sin(tt * 37.7) + Math.sin(tt * 19.1)) * 0.5 * sh, pz + Math.sin(tt * 33.1) * sh);
   if (W.hills) { const gq = heightAt(camera.position.x, camera.position.z) + 0.8; if (camera.position.y < gq) camera.position.y = gq; }   // never inside a hillside
@@ -335,7 +344,7 @@ function updateCamera(dt) {
   { const alt = camera.position.y - heightAt(camera.position.x, camera.position.z), fp = CAM.fpFoot || CAM.fpBike || (G.plane && CAM.mode === 2) || (!G.onFoot && !G.plane && CAM.mode === 2);
     const toF = Math.hypot(camera.position.x - F.x, camera.position.y - F.y, camera.position.z - F.z), nr = fp ? 0.1 : clamp(Math.min(Math.max(0.35, alt * 0.022), toF * 0.12), 0.1, 2.6); camera.near = lerp(camera.near, nr, nr < camera.near ? 1 : damp(4, dt)); }
   const fov = (CAM.fpBike ? 8 : 0) + (G.plane ? 60 + clamp(G.plane.speed / 120, 0, 1) * 16 : (car ? 62 + clamp(sp / 55, 0, 1) * 14 + (car.boosting ? 6 : 0) : G.onFoot && HERO.chute ? (HERO.chute.free ? 70 : 68) : 58) - sc * 10);
-  camera.fov = lerp(camera.fov, fov, damp(3, dt)); camera.updateProjectionMatrix();
+  if (ARMS.scoped && G.onFoot) camera.fov = lerp(camera.fov, 11, damp(14, dt)); else camera.fov = lerp(camera.fov, fov, damp(camera.fov < 30 ? 12 : 3, dt)); camera.updateProjectionMatrix();
   const scale = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   for (const m of ptMats) m.uniforms.uScale.value = scale;
   sky.position.copy(camera.position); starPts.position.copy(camera.position);
@@ -444,10 +453,10 @@ function updateHUD(dt) {
   if (HUD.stars !== wanted.stars) { HUD.stars = wanted.stars; $$('#stars svg').forEach((s, i) => s.classList.toggle('on', i < wanted.stars)); }
   const st = el('stars'); st.classList.toggle('flash', wanted.stars > 0 && !wanted.seen); st.classList.toggle('hot', wanted.stars > 0 && wanted.seen);
   hudH('bust', wanted.bust < 0.2); hudS('bustFill', 'width', clamp(wanted.bust / 3.2 * 100, 0, 100) + '%');
-  const wi = ARMS.cur, wv = WEAPONS[wi];
-  hudH('wpn', !gunsOn() || !!PL);
-  const wt = wv.name + '|' + (wi ? (ARMS.reloadT > 0 ? 'Reloading' : ARMS.mag[wi] + ' / ' + ARMS.ammo[wi]) : 'Q to punch');
-  if (HUD.wt !== wt) { HUD.wt = wt; el('wpnName').textContent = wv.name; el('wpnAmmo').textContent = wt.split('|')[1]; el('wpn').classList.toggle('empty', wi > 0 && ARMS.mag[wi] + ARMS.ammo[wi] === 0); }
+  const wi = ARMS.cur, wv = WEAPONS[wi], tl = INV.tool && ITEMS[INV.tool];
+  hudH('wpn', (!gunsOn() && !tl) || !!PL);
+  const wt = tl ? tl.name + '|' + (INV.tool === 'gascan' ? `${invCount('gascan')} can${invCount('gascan') === 1 ? '' : 's'} · ${Math.round(GAS.left / 60 * 100)}% left` : '×' + invCount(INV.tool)) : wv.name + '|' + (wi ? (ARMS.reloadT > 0 ? 'Reloading' : wv.spin && ARMS.spin > 0 && ARMS.spin < 1 ? 'Spinning up' : ARMS.mag[wi] + ' / ' + ARMS.ammo[wi]) : 'Q to punch');
+  if (HUD.wt !== wt) { HUD.wt = wt; el('wpnName').textContent = wt.split('|')[0]; el('wpnAmmo').textContent = wt.split('|')[1]; el('wpn').classList.toggle('empty', !tl && wi > 0 && ARMS.mag[wi] + ARMS.ammo[wi] === 0); }
   const cash = '$' + MIS.cash.toLocaleString(); if (HUD.cash !== cash) { HUD.cash = cash; el('cash').textContent = cash; }
   // context prompt
   let pr = '';
@@ -459,6 +468,8 @@ function updateHUD(dt) {
   }
   if (HUD.exitHintT > 0) HUD.exitHintT -= dt;
   if (SHOP.prompt && !G.down && (G.onFoot || SHOP.carPrompt)) pr = SHOP.prompt;
+  if (G.onFoot && !G.down && LOOT.bench && !SHOP.inside) pr = BENCH.open ? (APP.touch ? 'Tap CAR to close the workbench' : `${key('F')}Close the workbench`) : (APP.touch ? 'Tap CAR to use the workbench: fit scopes, mags, suppressors and lasers' : `${key('F')}Use the workbench: fit scopes, mags, suppressors and lasers`);
+  if (G.onFoot && !G.down && ARMS.scoped) pr = 'Move the mouse to aim · let go to fire';
   if (G.onFoot && !G.down && HERO.carrots > 0 && !SHOP.inside) { const cv = carrotTarget(); if (cv) pr = APP.touch ? 'Tap CAR to shove a carrot up the exhaust' : `${key('G')}Shove a carrot up the exhaust <small>${HERO.carrots} left</small>`; }
   if (G.onFoot && !G.down && !SHOP.inside && HERO.p && !HERO.p.rag) { if (PUG.held) { const inCar = !HERO.enter && !nearPlane() && findEnterable(); pr = APP.touch ? `Tap HORN to throw the pug bomb · CAR to ${inCar ? 'get in with it' : 'put it down'}` : `${key('Q')}or click: throw the pug bomb · ${key('F')}${inCar ? 'get in with it' : 'put it down'}`; } else if (!HERO.enter && pugNear()) pr = APP.touch ? 'Tap CAR to pick up the pug' : `${key('F')}Pick up the pug`; }
   if (!G.onFoot && !G.plane && !G.down && PUG.held && G.player) pr = APP.touch ? 'Tap HORN to throw the pug bomb off the roof' : `${key('Q')}or click: throw the pug bomb off the roof`;
@@ -525,6 +536,7 @@ function drawMinimap() {
     g.fillStyle = '#ffe14a'; g.strokeStyle = '#0c0e13'; g.lineWidth = 2; g.beginPath(); g.arc(sx, sy, size * (0.04 + (flash ? 0.01 : 0)), 0, TAU); g.fill(); g.stroke();
   }
   drawShopIcons(g, toS, size);
+  lootMinimap(g, toS, size, R);
   netMarkers(g, toS, size * 0.04, true);
   for (const pl of PLANES.list) { if (pl.wreck || pl === G.plane) continue; const [sx, sy] = toS(pl.x, pl.z); drawPlaneGlyph(g, sx, sy, -wrapA(pl.yaw - CAM.h), size * 0.024, '#cfd6e0'); }
   for (const v of VEH.list) {
@@ -545,12 +557,14 @@ let hornOn = false;
 window.addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT')) return;
   if (CHAT.open) { if (e.code === 'Escape') { e.preventDefault(); closeChat(); } else if (e.code === 'Enter' || e.code === 'KeyT') { e.preventDefault(); const i = $('#chatIn'); if (i) i.focus(); } return; }
+  if (APP.mode === 'game' && INV.open) { e.preventDefault(); if (!e.repeat) invKey(e.code); return; }   // the backpack screen has the keyboard to itself
   KEYS[e.code] = true;
   if (APP.mode === 'game' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
   if (APP.mode === 'game' && e.ctrlKey && e.code !== 'KeyW') e.preventDefault();   // Ctrl is shift-lock: keep Ctrl+S, Ctrl+D... from reaching the browser
   if (APP.mode === 'game' && !APP.paused && !BM.open && !e.repeat && (e.code === 'ControlLeft' || e.code === 'ControlRight')) { toggleShiftLock(); return; }
   if (e.repeat) return;
   if (APP.mode === 'game' && BM.open) { if (e.code === 'KeyM' || e.code === 'Escape') closeBigMap(); return; }
+  if (APP.mode === 'game' && BENCH.open && ['Escape', 'KeyF', 'KeyE', 'Tab'].includes(e.code)) { e.preventDefault(); closeBench(); return; }
   if (APP.mode === 'game' && JOBS.open) { if (e.code === 'KeyU' || e.code === 'Escape') closeJobs(true); return; }
   if (APP.mode === 'game') {
     if ((e.code === 'KeyT' || e.code === 'Enter') && NET.R && !APP.paused && !CHAT.open) { e.preventDefault(); openChat(); return; }
@@ -561,8 +575,9 @@ window.addEventListener('keydown', e => {
       else if (e.code === 'KeyI' || e.code === 'KeyO') { rbxZoom(e.code === 'KeyI' ? 0.8 : 1.25); rbxPointer(true); }
       else if (e.code === 'KeyR') { if (G.onFoot) startReload(); else resetPlayerCar(); }
       else if (/^Digit[1-9]$/.test(e.code) && MENU.st && G.onFoot) buyItem(+e.code.slice(5) - 1);
-      else if (/^Digit[1-5]$/.test(e.code)) selectWeapon(+e.code.slice(5) - 1);
-      else if (e.code === 'Tab') { e.preventDefault(); cycleWeapon(1); }
+      else if (/^Digit[1-9]$/.test(e.code)) invSelect(+e.code.slice(5) - 1);
+      else if (e.code === 'Digit0' || e.code === 'Backquote') selectWeapon(0);
+      else if (e.code === 'Tab') { e.preventDefault(); toggleInv(); }
       else if (e.code === 'KeyM') toggleBigMap();
       else if (e.code === 'KeyU') openJobs();
       else if (e.code === 'KeyB') dropBomb();
@@ -642,6 +657,7 @@ function readInput(P) {
     I.jump = !off && hand && !HERO.jumpHeld; HERO.jumpHeld = hand;
     const pu = punch || horn;
     if (PUG.held) { const t = pu || ARMS.mouse.down; ARMS.trigger = false; I.punch = false; if (!off && t && !HERO.punchHeld) throwPug(pugClick); HERO.punchHeld = t; }   // holding a pug bomb: the fire button throws it
+    else if (INV.tool) { ARMS.trigger = false; I.punch = false; invToolInput(!off && (pu || ARMS.mouse.btn), pugClick); HERO.punchHeld = pu; }   // dynamite, the gas can, a medkit...: the fire button uses it
     else if (ARMS.cur && gunsOn()) { ARMS.trigger = !off && pu; I.punch = false; HERO.punchHeld = pu; }
     else { ARMS.trigger = false; I.punch = !off && pu && !HERO.punchHeld; HERO.punchHeld = pu; }
     if (hornOn) { hornOn = false; SFX.hornSet(false); }
@@ -650,7 +666,8 @@ function readInput(P) {
   if (PUG.held && P && !G.plane) {   // a pug bomb on the roof: Q, a click (or HORN on touch) throws it instead of shooting
     const t = !!(KEYS.KeyQ || pugClick || (APP.touch && TOUCH.horn)); if (APP.touch) horn = false;
     ARMS.trigger = false; if (!G.down && t && !HERO.punchHeld) throwPugCar(pugClick); HERO.punchHeld = t;
-  } else ARMS.trigger = !G.down && !!P && ARMS.cur > 0 && gunsOn() && !!KEYS.KeyQ;
+  } else if (INV.tool && P && !G.plane) { const t = !G.down && !!(KEYS.KeyQ || ARMS.mouse.btn || (APP.touch && TOUCH.horn)); if (APP.touch && TOUCH.horn) horn = false; ARMS.trigger = false; invToolInput(t, pugClick); }
+  else { ARMS.trigger = !G.down && !!P && ARMS.cur > 0 && gunsOn() && !!KEYS.KeyQ; if (INV.tool) invToolInput(false, false); }
   const park = G.down || !P ? 1 : 0;
   let jet = !!(KEYS.KeyJ || TOUCH.jet);
   if (park) { thr = 0; brk = 0; steer = 0; hand = false; nitro = false; horn = false; jet = false; }
@@ -669,10 +686,10 @@ function loadWorld(id) {
   DECALS.clear();
   W.group = buildWorldMeshes(W); W.group.matrixAutoUpdate = false; scene.matrixAutoUpdate = false; scene.add(W.group);   // neither ever moves: then the thousands of static tiles inside skip their matrix sums each frame
   buildShops(); initStructs(); osmbInit(); hillsInit(); namesInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
-  for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } VEH.list.push(v); }
+  for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } if (pk.plate) plateQuiet(v, pk.plate); VEH.list.push(v); }
   spawnForSale(); clearThieves();
   APP.worldId = id;
-  missionsLoad(); setupPickups(); setupMedkits(); clearWeapons();
+  missionsLoad(); setupPickups(); setupMedkits(); clearWeapons(); setupLoot();
   $('#mapLabel').textContent = W.name;
   netWorldLoaded();
 }
@@ -763,7 +780,7 @@ function respawn() {
   if (HELI.active) { HELI.active = false; scene.remove(HELI.obj, HELI.beam, HELI.spot); }
   if (G.onFoot) heroHide();
   if (G.plane) { G.plane.pilot = false; G.plane = null; } HERO.chute = null; HERO.chuteDrop = null;
-  HERO.hp = HERO.maxHp; HERO.armor = 0; resetArms();
+  HERO.hp = HERO.maxHp; armorReset(); resetArms();
   if (G.downKind === 'busted' && G.player) { G.player.remove(); G.player = null; }
   addCash(G.downKind === 'busted' ? -250 : -100, G.downKind === 'busted' ? 'bail and impound fees' : 'hospital bill');
   spawnPlayer(pick(W.spawns));
@@ -792,13 +809,13 @@ function gameUpdate(rdt) {
     if (v.ai) (v.police ? aiPolice : aiTraffic)(v, dt);
     else if (v !== P) { const I = v.input; I.throttle = 0; I.brake = 0; I.steer = 0; I.hand = 0; I.nitro = 0; I.park = v.abandoned && GT - (v.abandonT || 0) < 2.5 && v.speed > 4 ? 0 : 1; }
   }
-  const sub = clamp(Math.ceil(dt * 90), 1, 5), h = dt / sub;
+  const sub = clamp(Math.ceil(dt * Math.max(90, P && !P.plane ? Math.hypot(P.vx, P.vz) * 1.5 : 0)), 1, 8), h = dt / sub;   // a car on turbo moves under a metre a step, so it can't skip through a wall
   for (let s = 0; s < sub; s++) { for (const v of VEH.list) { stepVehicle(v, h); collideStatic(v); } collideVehicles(); }
   netUpdate(dt); updatePlanes(dt);
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt); updateGunship(dt);
   if (OSMB.on) { const F = PF(); osmbStream(dt, camera.position.x, camera.position.z, 0, F ? F.x : camera.position.x, F ? F.z : camera.position.z); }
   if (HILL.on) hillsStream(camera.position.x, camera.position.z);
-  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt);
+  updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt); updateLoot(dt); invUpdate(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
   FX.smoke.update(dt); FX.blood.update(dt); FX.debris.update(dt); FX.fire.update(dt); DECALS.update(dt);
@@ -988,7 +1005,7 @@ function onResize() {
 }
 window.addEventListener('resize', onResize);
 function boot() {
-  initChat(); initFriends(); initTextures(); initMaterials(); initColors(); initWorldMats(); initFX(); initBoom(); initPeds(); initScene(); initGarage(); initHUD(); initTouch(); initMissionVisuals(); initSkids(); initWeapons(); resetArms(); initBigMap(); initNet();
+  initChat(); initFriends(); initTextures(); initMaterials(); initColors(); initWorldMats(); initFX(); initBoom(); initPeds(); initScene(); initGarage(); initHUD(); initTouch(); initMissionVisuals(); initSkids(); initWeapons(); resetArms(); armorReset(); invBuildUI(); invLoad(); initBigMap(); initNet();
   // map previews
   for (const card of $$('.mapcard')) {
     if (card.dataset.map === 'perth') setTimeout(() => osmPreview(card.querySelector('canvas')), 30);   // the real map draws its own, without building it

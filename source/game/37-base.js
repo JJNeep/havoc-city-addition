@@ -142,7 +142,7 @@ function updateTankSpots(dt) {
     if (s.v && VEH.list.includes(s.v) && !s.v.wrecked && Math.hypot(s.v.x - s.x, s.v.z - s.z) < 20) continue;
     const near = VEH.list.find(q => q.tank && !q.wrecked && Math.hypot(q.x - s.x, q.z - s.z) < 6); if (near) { s.v = near; continue; }
     if (Math.hypot(P.x - s.x, P.z - s.z) < 150 || VEH.list.some(q => Math.hypot(q.x - s.x, q.z - s.z) < 5)) continue;
-    const v = new Vehicle(tankCfg(s.col), 'parked'); v.place(s.x, s.z, s.h, 0); VEH.list.push(v); s.v = v;
+    const v = new Vehicle(tankCfg(s.col), 'parked'); v.place(s.x, s.z, s.h, 0); if (s.plate) plateQuiet(v, s.plate); VEH.list.push(v); s.v = v;
   }
 }
 function milTower(W, x, z) {   // fence watchtower on four legs
@@ -263,7 +263,7 @@ BLOCK_FILL.tankpark = (W, b, rng) => {   // rows of tanks, open-sided vehicle sh
   W.tankSpots = W.tankSpots || [];
   for (let r = 0; r < 3; r++) for (let k = 0; k < 6; k++) {
     const x = b.x0 + 26 + k * 26, z = b.z0 + 40 + r * 44, col = rng() < 0.5 ? MILC.olive : MILC.camo;
-    if (r === 0) { W.tankSpots.push({ x, z, h: 0, col }); W.parked.push({ x, z, h: 0, cfg: tankCfg(col) }); }   // the front row is fuelled up and ready to drive
+    if (r < 2) { const plate = r === 0 ? (k % 2 ? 2 : 0) : k < 3 ? 3 : 4; W.tankSpots.push({ x, z, h: 0, col, plate }); W.parked.push({ x, z, h: 0, cfg: tankCfg(col), plate }); }   // the front two rows are fuelled up and ready to drive; the second row wears heavy armour plating
     else milTank(W, x, z, 0, col);
   }
   for (const z0 of [b.z1 - 78, b.z1 - 40]) {

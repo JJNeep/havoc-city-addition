@@ -101,6 +101,7 @@ function drawBigMap() {
   if (W.helipads && W.helipads.length) { const h = W.helipads, cx = h.reduce((a, p) => a + p.x, 0) / h.length, cz = h.reduce((a, p) => a + p.z, 0) / h.length; badge(cx, cz, 'H', '#9fd36b', { t: 'helipads' }); }
   if (W.tankSpots && W.tankSpots.length) { const h = W.tankSpots, cx = h.reduce((a, p) => a + p.x, 0) / h.length, cz = h.reduce((a, p) => a + p.z, 0) / h.length; badge(cx, cz, 'T', '#c2a36b', { t: 'tanks' }); }
   if (W.construct) badge(W.construct.cx, W.construct.cz, 'C', '#ff9f43', { t: 'construct' });
+  lootBigMap(g, toS, s, u, badge, w, h, poi);
   for (const q of (W.tz && W.tz.pois) || []) badge(q.x, q.z, q.ch, q.col, { t: 'tz', q });
   // gas stations
   for (const st of [...SHOP.list, ...MECH.list]) {
@@ -218,6 +219,8 @@ function bmInfo(h) {
     case 'airport': return { k: 'Airport', title: W.id === 'base' ? 'Airfield' : 'Airport', text: 'Open terminal with check-in, security and boarding gates. Light planes and jets are parked on the apron, ready to fly.', meta: [] };
     case 'stadium': return { k: 'Stadium', title: 'Perth Stadium', text: 'Drive in through the tunnels onto the oval. There is usually a game on.', meta: [] };
     case 'helipads': return { k: 'Fort Redrock', title: 'Helipads', text: 'Hornet attack and Mule transport helicopters. Land on a pad to rearm rockets. Taking one puts the base on alert.', meta: [] };
+    case 'bench': return { k: 'Workbench', title: 'Workbench', text: 'Walk up and press F to fit attachments to your guns: scopes, extended mags, suppressors and laser sights. You find attachments in crates or buy them at the gun store.', meta: [] };
+    case 'crate': return { k: 'Loot', title: CRATE_T[h.c.t].name, text: ['Ammo, medkits, dynamite, gasoline, light armour and steel plating. Sometimes a gun.', 'Better armour and plating, attachments, dynamite, and a good chance of a new gun: AK-47, grenade launcher, flamethrower, even a Barrett or a minigun.', 'The best loot in the game: heavy armour and Juggernaut suits, tank-grade plating, Barretts and miniguns.', 'Sticks of dynamite, and sometimes a can of gasoline.'][h.c.t] + ' Walk or drive into it to open it.', meta: [] };
     case 'tanks': return { k: 'Fort Redrock', title: 'Tank park', text: 'Ironclad tanks, fuelled and ready. The turret follows where you look; Q or click fires the cannon. Stealing one puts the base on alert.', meta: [] };
     case 'tz': return { k: 'Testing Zone', title: h.q.title, text: h.q.text, meta: [] };
     case 'construct': return { k: 'Landmark', title: 'Construction site', text: 'A half-built tower, a crane, a stack of steel pipes and the fuel tanks. The Chain Reaction job starts here.', meta: [] };

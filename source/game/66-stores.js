@@ -256,12 +256,23 @@ function buildMechs() {
 const MENU = { st: null, items: [], el: null };
 function storeMenuItems(st) {
   if (st.kind === 'gun') {
-    const it = [];
-    if (gunsOn()) for (const [i, n, price] of [[1, 48, 50], [2, 120, 120], [3, 18, 90], [4, 3, 350]]) {
-      const w = WEAPONS[i], cap = w.ammo0 * 3;
-      it.push({ label: `${w.name} ammo`, sub: `+${n}`, price, can: () => ARMS.ammo[i] + ARMS.mag[i] < cap, buy: () => { ARMS.ammo[i] = Math.min(cap, ARMS.ammo[i] + n); if (ARMS.mag[i] === 0 && ARMS.cur === i) startReload(); SFX.reload(); } });
+    const it = [], gi = id => WEAPONS.findIndex(w => w.id === id);
+    if (gunsOn()) {
+      // guns you don't have yet (they go in your backpack with some ammo)
+      for (const [id, price] of [['ak', 2500], ['flamer', 4500], ['gl', 6000], ['sniper', 9000], ['minigun', 12000]]) {
+        if (invHasGun(id)) continue; const w = WEAPONS[gi(id)];
+        it.push({ label: w.name, sub: GUN_DESC[id].split('.')[0], price, can: () => !invHasGun(id), buy: () => { lootGive([['g:' + id, 1]], 'Bought'); SFX.reload(); } });
+      }
+      // ammo for the guns you carry
+      for (const [id, n, price] of [['pistol', 48, 50], ['smg', 120, 120], ['shotgun', 18, 90], ['rpg', 3, 350], ['ak', 90, 150], ['sniper', 10, 300], ['minigun', 300, 400], ['gl', 6, 300], ['flamer', 200, 200]]) {
+        const i = gi(id), w = WEAPONS[i], cap = w.ammo0 * 3; if (!invHasGun(id)) continue;
+        it.push({ label: ITEMS[AMMO_OF[id]].name, sub: `+${n} for the ${w.name}`, price, can: () => ARMS.ammo[i] + ARMS.mag[i] < cap, buy: () => { ARMS.ammo[i] = Math.min(cap, ARMS.ammo[i] + n); if (ARMS.mag[i] === 0 && ARMS.cur === i) startReload(); SFX.reload(); } });
+      }
     }
-    it.push({ label: 'Body armour', sub: 'Soaks up damage', price: 200, can: () => HERO.armor < 100, buy: () => { HERO.armor = 100; SFX.reload(); } });
+    for (const [t, price] of [[1, 200], [2, 600], [3, 1500]]) it.push({ label: ARMOR[t].name, sub: `${ARMOR[t].max} armour, takes ${Math.round(ARMOR[t].abs * 100)}% of each hit`, price, can: () => invCount('armor' + t) < 3, buy: () => { lootGive([['armor' + t, 1]], 'Bought'); SFX.reload(); } });
+    for (const [t, price] of [[1, 800], [2, 2000]]) it.push({ label: PLATE[t].name, sub: `For your car: ${PLATE[t].hp}× the body, bullets do ${Math.round(PLATE[t].bullet * 100)}%`, price, can: () => invCount('plate' + t) < 5, buy: () => { lootGive([['plate' + t, 1]], 'Bought'); SFX.reload(); } });
+    if (gunsOn()) for (const k in ATTS) it.push({ label: ATTS[k].name, sub: ATTS[k].desc + ' · fit it at a workbench', price: 750, can: () => invCount('x:' + k) < 10, buy: () => { lootGive([['x:' + k, 1]], 'Bought'); SFX.reload(); } });
+    it.push({ label: 'Dynamite ×2', sub: 'A three-second fuse and a very big bang', price: 300, can: () => invCount('dynamite') < 50, buy: () => { lootGive([['dynamite', 2]], 'Bought'); SFX.reload(); } });
     return it;
   }
   if (st.kind === 'dealer') return dealerMenu(st);
@@ -278,7 +289,7 @@ function openMenu(st) {
   $('#buyTitle').textContent = st.name; const list = $('#buyList'); list.innerHTML = '';
   MENU.items.forEach((it, i) => {
     const b = document.createElement('button'); b.className = 'buyItem'; b.type = 'button';
-    b.innerHTML = `<kbd>${i + 1}</kbd><b></b><small></small><em>${it.price ? '$' + it.price : 'Free'}</em>`;
+    b.innerHTML = `${i < 9 ? `<kbd>${i + 1}</kbd>` : "<kbd style=\"visibility:hidden\">0</kbd>"}<b></b><small></small><em>${it.price ? '$' + it.price : 'Free'}</em>`;
     b.querySelector('b').textContent = it.label; b.querySelector('small').textContent = it.sub;
     b.onclick = () => buyItem(i); list.appendChild(b); it.el = b;
   });
@@ -430,8 +441,8 @@ function updateStores(dt) {
   MECH.fade = fadeT;
   if (fade) { const o = fadeT.toFixed(2); if (fade.style.opacity !== o) fade.style.opacity = o; }
   // armour on the HUD
-  const ar = Math.round(HERO.armor || 0);
-  if (MECH.ar !== ar) { MECH.ar = ar; const a = $('#arFill'); if (a) { a.style.width = ar + '%'; $('#arRow').hidden = ar <= 0; $('#arLabel').hidden = ar <= 0; } }
+  const ar = Math.round((HERO.armor || 0) / (HERO.armorMax || 100) * 100), atier = HERO.armorTier || 0;
+  if (MECH.ar !== ar || MECH.atier !== atier) { MECH.ar = ar; MECH.atier = atier; const a = $('#arFill'); if (a) { a.style.width = ar + '%'; a.style.background = atier ? RAR[ARMOR[atier].rar] : ''; $('#arRow').hidden = ar <= 0; $('#arLabel').hidden = ar <= 0; $('#arLabel').textContent = 'Armour' + (atier ? ' ' + ['', 'I', 'II', 'III', 'IV'][atier] : ''); } }
   if (MENU.st && SHOP.menu !== MENU.st) closeMenu();
   else if (MENU.st && ((GT * 4) | 0) !== MENU.tick) { MENU.tick = (GT * 4) | 0; refreshMenu(); }
 }

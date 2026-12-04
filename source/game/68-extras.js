@@ -544,7 +544,7 @@ function updateExtras(dt) {
 }
 
 // ---------- healing on the run: regen, first-aid kits in the street, pocket medkits (X) ----------
-const MED = { list: [], mesh: null, max: 3 };
+const MED = { list: [], mesh: null, max: 10 };
 function setupMedkits() {
   MED.list = [];
   if (!MED.mesh) {

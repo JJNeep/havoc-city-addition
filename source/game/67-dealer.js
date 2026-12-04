@@ -94,7 +94,8 @@ function updateDealer(dt) {
 function gasMenu() {
   return [
     { label: 'Carrot', sub: 'Shove it up a car exhaust. Boom after a short drive', price: 25, can: () => (HERO.carrots || 0) < CARROT_MAX, buy: () => { HERO.carrots = (HERO.carrots || 0) + 1; feed(`Carrots: ${HERO.carrots}. Stand behind a car and ${APP.touch ? 'tap CAR' : 'press G'}`, 'green'); } },
-    { label: 'First-aid kit', sub: 'Carry up to 3 · X to heal on the run', price: 40, can: () => (HERO.meds || 0) < MED.max, buy: () => { HERO.meds = (HERO.meds || 0) + 1; SFX.ding(); } },
+    { label: 'Gasoline can', sub: 'Pour a trail, then shoot it', price: 60, can: () => invCount('gascan') < 10, buy: () => { lootGive([['gascan', 1]], 'Bought'); SFX.ding(); } },
+    { label: 'First-aid kit', sub: 'Carry up to 10 · X to heal on the run', price: 40, can: () => (HERO.meds || 0) < MED.max, buy: () => { HERO.meds = (HERO.meds || 0) + 1; SFX.ding(); } },
     { label: 'Energy drink', sub: '+40 health', price: 15, can: () => HERO.hp < HERO.maxHp, buy: () => { HERO.hp = Math.min(HERO.maxHp, HERO.hp + 40); SFX.ding(); } },
     { label: 'Scratchcard', sub: 'Win up to $10,000', price: 10, can: () => true, buy: scratchcard }
   ];

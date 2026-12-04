@@ -25,7 +25,7 @@ function heroDamage(amt, cause) {
   if (G.down || !G.onFoot) return;
   if (GT < (HERO.bailUntil || 0) && HERO.p && HERO.p.rag) return; // still tumbling from a bail-out
   if (HERO.hurtT > 0 && amt < 50) return;
-  if (HERO.armor > 0) { const a = Math.min(HERO.armor, amt * 0.75); HERO.armor -= a; amt -= a; }
+  if (HERO.armor > 0) { const a = Math.min(HERO.armor, amt * (HERO.armorAbs || 0.75)); HERO.armor -= a; amt -= a; }
   HERO.hp -= amt; HERO.hurtT = 0.45; HERO.lastCause = cause || 'car'; HERO.lastHurt = GT;
   if (HERO.hp <= 0) {
     HERO.hp = 0; const p = HERO.p; p.dead = true;
@@ -80,6 +80,7 @@ function toggleVehicle() {
     if (HERO.enter) { HERO.enter = null; return; }
     if (HERO.chute) return;
     if (pugToggle()) return;
+    if (LOOT.bench) { if (BENCH.open) closeBench(); else openBench(); return; }
     const pl = nearPlane(); if (pl) { enterPlane(pl); return; }
     const v = findEnterable();
     if (v && v.showroom && bodyLocked(v.cfg.body)) { feed(`The ${BODIES[v.cfg.body].name} is locked: ${UNLOCK_HOW[BODIES[v.cfg.body].unlock] || 'finish its job'} to unlock it`, 'red'); return; }
