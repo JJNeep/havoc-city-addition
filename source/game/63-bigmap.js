@@ -113,11 +113,15 @@ function drawBigMap() {
   // parked planes
   if (typeof PLANES !== 'undefined') for (const pl of PLANES.list) { if (pl.dead) continue; const [x, y] = toS(pl.x, pl.z); drawPlaneGlyph(g, x, y, Math.PI - pl.yaw, 7 * u, pl === G.plane ? '#7fd3ff' : '#cfd6e0'); poi(x, y, 10 * u, { t: 'plane', pl }); }
   // missions
-  if (!MIS.active) for (const gv of MIS.givers) {
-    const [x, y] = toS(gv.d.giver[0], gv.d.giver[1]), k = 9 * u;
-    g.fillStyle = MIS.done[gv.d.id] ? '#47d18c' : '#ffb21e'; g.strokeStyle = '#0c0e13'; g.lineWidth = 2 * u;
-    g.beginPath(); g.moveTo(x, y - k); g.lineTo(x + k, y); g.lineTo(x, y + k); g.lineTo(x - k, y); g.closePath(); g.fill(); g.stroke();
-    poi(x, y, k, { t: 'mission', d: gv.d });
+  if (!MIS.active) {   // coloured by difficulty; smaller when zoomed right out, since big maps have hundreds
+    const kk = clamp(BM.s / BM.fit, 0.55, 1.3);
+    for (const gv of MIS.givers) {
+      const [x, y] = toS(gv.d.giver[0], gv.d.giver[1]); if (x < -20 || y < -20 || x > w + 20 || y > h + 20) continue;
+      const wp = gv.d === JOBS.wp, done = !!MIS.done[gv.d.id], k = (wp ? 12 : done ? 6 : 8.5) * u * (wp ? 1 : kk);
+      g.fillStyle = done ? '#47d18c' : JOB_TIERS[jobTier(gv.d)].col; g.strokeStyle = wp ? '#ffffff' : '#0c0e13'; g.lineWidth = (wp ? 3 : 2) * u;
+      g.beginPath(); g.moveTo(x, y - k); g.lineTo(x + k, y); g.lineTo(x, y + k); g.lineTo(x - k, y); g.closePath(); g.fill(); g.stroke();
+      poi(x, y, Math.max(k, 8 * u), { t: 'mission', d: gv.d });
+    }
   } else if (MIS.objX != null) {
     const [x, y] = toS(MIS.objX, MIS.objZ);
     g.fillStyle = '#ffe14a'; g.strokeStyle = '#0c0e13'; g.lineWidth = 2 * u; g.beginPath(); g.arc(x, y, 10 * u, 0, TAU); g.fill(); g.stroke(); poi(x, y, 10 * u, { t: 'objective' });
@@ -176,10 +180,11 @@ function bmInfo(h) {
   const enter = APP.touch ? 'tap CAR' : 'press F';
   switch (h.t) {
     case 'mission': {
-      const d = h.d, done = !!MIS.done[d.id], meta = ['Reward ' + $$m(d.reward)];
+      const d = h.d, done = !!MIS.done[d.id], tier = JOB_TIERS[jobTier(d)], meta = [tier.name, jobKind(d), 'Reward ' + $$m(d.reward)];
+      if (d.area) meta.splice(2, 0, d.area);
       if (d.time) meta.push('Time limit ' + mmss(d.time));
       meta.push(done ? 'Completed. You can play it again' : 'Not done yet');
-      return { k: 'Mission', title: d.name, text: d.blurb, meta, hint: MIS.active ? 'Finish or abandon your current job first' : 'Walk or drive into the orange marker to start' };
+      return { k: 'Job', title: d.name, text: d.blurb, meta, gps: d, hint: MIS.active ? 'Finish or abandon your current job first' : 'Walk or drive into its marker to start' };
     }
     case 'objective': return { k: 'Current objective', title: MIS.active ? MIS.active.name : 'Objective', text: MIS.objText || 'Head here', meta: MIS.timeLeft > 0 ? ['Time left ' + mmss(MIS.timeLeft)] : [] };
     case 'shop': {
@@ -224,6 +229,8 @@ function bmShowInfo(h) {
   $('#bmInfoK').textContent = I.k; $('#bmInfoT').textContent = I.title; $('#bmInfoP').textContent = I.text;
   const m = $('#bmInfoM'); m.textContent = ''; for (const s of I.meta) { const sp = document.createElement('span'); sp.textContent = s; m.append(sp); }
   const hi = $('#bmInfoH'); hi.textContent = I.hint || ''; hi.hidden = !I.hint;
+  const go = $('#bmInfoGo'); go.hidden = !I.gps || !!MIS.active; go.textContent = I.gps && JOBS.wp === I.gps ? 'On your GPS' : 'Set GPS';
+  go.onclick = () => { if (!I.gps || MIS.active) return; jobSetGPS(I.gps); go.textContent = 'On your GPS'; drawBigMap(); };
   $('#bmInfo').hidden = false;
 }
 function bmHideInfo() { if (!BM.sel && $('#bmInfo').hidden) return; BM.sel = null; $('#bmInfo').hidden = true; drawBigMap(); }

@@ -178,6 +178,19 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
 .ntag.friend{box-shadow:0 0 0 2px #47d18c}
 .ntag.friend span::before{content:"★ ";color:#47d18c}
 #settings{z-index:30}
+#jobs{z-index:30}
+#jobs .modal-card{width:min(640px,100%)}
+#jobsList{display:flex;flex-direction:column;gap:5px;max-height:min(56vh,560px);overflow:auto;padding-right:2px}
+.jobRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;text-align:left;background:rgba(255,255,255,.04);border:0;border-radius:4px;padding:9px 12px;color:var(--text);font:inherit;cursor:pointer}
+.jobRow:hover,.jobRow:focus-visible{background:var(--slab-2)}
+.jobRow.on{box-shadow:inset 0 0 0 2px var(--sodium)}
+.jobRow.done{opacity:.6}
+.jobT{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:3px;color:#111;white-space:nowrap}
+.jobN{font-weight:700;font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.jobN small,.jobR small{display:block;color:var(--muted);font-weight:500;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jobR{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:14px}
+#bmInfoGo{margin-top:10px}
+@media (max-width:480px){.jobRow{grid-template-columns:minmax(0,1fr) auto}.jobT{grid-column:1/-1;justify-self:start}}
 #loading{z-index:40}
 #pause .btn{width:100%}
 .pstats{display:grid;grid-template-columns:1fr auto;gap:4px 12px;font-size:15px;color:var(--muted);padding-top:8px;border-top:1px solid var(--line);margin-top:4px}
@@ -449,7 +462,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
     <div id="xhair" hidden></div>
     <div id="hookret" hidden><i></i></div>
     <div id="fps" hidden></div>
-    <div id="help"><kbd>WASD</kbd> move · <kbd>F</kbd> get in/out · <kbd>Q</kbd> or click shoot · <kbd>1</kbd>–<kbd>5</kbd> weapons · <kbd>R</kbd> reload/flip · <kbd>Space</kbd> drift/jump · <kbd>Shift</kbd> nitro/sprint · <kbd>M</kbd> map · <kbd>B</kbd> bomb · <kbd>H</kbd> hook: hold to swing, tap to zip (aim with the camera) · <kbd>X</kbd> medkit · <kbd>L</kbd> lock car · <kbd>V</kbd> missile at the police chopper · <kbd>N</kbd> AC-130 gunship · <kbd>J</kbd> thrusters (Roadster, Volt RR) · <kbd>Z</kbd> clear debris · <kbd>C</kbd> camera / first person · right-drag look · <kbd>Ctrl</kbd> shift-lock · scroll zoom · <kbd>K</kbd> show these keys · <kbd>Esc</kbd> pause</div>
+    <div id="help"><kbd>WASD</kbd> move · <kbd>F</kbd> get in/out · <kbd>Q</kbd> or click shoot · <kbd>1</kbd>–<kbd>5</kbd> weapons · <kbd>R</kbd> reload/flip · <kbd>Space</kbd> drift/jump · <kbd>Shift</kbd> nitro/sprint · <kbd>M</kbd> map · <kbd>U</kbd> job board · <kbd>B</kbd> bomb · <kbd>H</kbd> hook: hold to swing, tap to zip (aim with the camera) · <kbd>X</kbd> medkit · <kbd>L</kbd> lock car · <kbd>V</kbd> missile at the police chopper · <kbd>N</kbd> AC-130 gunship · <kbd>J</kbd> thrusters (Roadster, Volt RR) · <kbd>Z</kbd> clear debris · <kbd>C</kbd> camera / first person · right-drag look · <kbd>Ctrl</kbd> shift-lock · scroll zoom · <kbd>K</kbd> show these keys · <kbd>Esc</kbd> pause</div>
     <button id="pauseBtn" aria-label="Pause">II</button>
   </div>
   <div id="mbanner" hidden><h2 id="mbTitle"></h2><p id="mbSub"></p></div>
@@ -458,8 +471,8 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
     <canvas id="bmCv"></canvas>
     <div class="bm-head"><b id="bmTitle"></b><span>Drag to move · scroll or pinch to zoom · click a place to see what it is</span></div>
     <button id="bmClose" aria-label="Close map">&#x2715;</button>
-    <div class="bm-legend"><span><i class="lg-you"></i>You</span><span><i class="lg-mis"></i>Mission</span><span><i class="lg-gas"></i>Gas station</span><span><i class="lg-air"></i>Plane</span><span><i class="lg-cop"></i>Police</span></div>
-    <div id="bmInfo" hidden role="status" aria-live="polite"><button id="bmInfoX" aria-label="Close">&#x2715;</button><div id="bmInfoK"></div><div id="bmInfoT"></div><p id="bmInfoP"></p><div id="bmInfoM"></div><div id="bmInfoH" hidden></div></div>
+    <div class="bm-legend"><span><i class="lg-you"></i>You</span><span><i class="lg-mis" style="background:#4fc3f7"></i>Easy</span><span><i class="lg-mis"></i>Medium</span><span><i class="lg-mis" style="background:#ff5a3d"></i>Hard</span><span><i class="lg-mis" style="background:#c86bff"></i>Legend</span><span><i class="lg-mis" style="background:#47d18c"></i>Done</span><span><i class="lg-gas"></i>Gas station</span><span><i class="lg-air"></i>Plane</span><span><i class="lg-cop"></i>Police</span></div>
+    <div id="bmInfo" hidden role="status" aria-live="polite"><button id="bmInfoX" aria-label="Close">&#x2715;</button><div id="bmInfoK"></div><div id="bmInfoT"></div><p id="bmInfoP"></p><div id="bmInfoM"></div><div id="bmInfoH" hidden></div><button class="btn small primary" id="bmInfoGo" hidden>Set GPS</button></div>
     <div class="bm-zoom"><button id="bmIn" aria-label="Zoom in">+</button><button id="bmOut" aria-label="Zoom out">&minus;</button><button id="bmMe" aria-label="Centre on me">&#x25CE;</button></div>
   </div>
   <div id="touch" hidden>
@@ -550,6 +563,15 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
     </div>
   </section>
   <div id="frReq" hidden><span id="frReqText"></span><button class="btn small primary" id="frYes">Accept</button><button class="btn small" id="frNo">Decline</button></div>
+  <section id="jobs" class="screen modal" hidden>
+    <div class="modal-card" role="dialog" aria-labelledby="jobsTitle">
+      <h2 id="jobsTitle">Job board</h2>
+      <div class="seg" id="jobsTabs" role="group" aria-label="Difficulty"></div>
+      <div id="jobsList"></div>
+      <p id="jobsNote" class="frEmpty"></p>
+      <button class="btn" id="jobsClose">Close</button>
+    </div>
+  </section>
   <section id="pause" class="screen modal" hidden>
     <div class="modal-card" role="dialog" aria-labelledby="pauseTitle">
       <h2 id="pauseTitle">Paused</h2>
@@ -558,6 +580,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
       <button class="btn" id="pSettings">Settings</button>
       <button class="btn" id="pFriends">Friends</button>
       <button class="btn" id="pGarage">Garage</button>
+      <button class="btn" id="pJobs">Job board</button>
       <button class="btn" id="pAbandon" hidden>Abandon mission</button>
       <button class="btn" id="pRespawn">Get a fresh car</button>
       <button class="btn" id="pQuit">Quit to menu</button>

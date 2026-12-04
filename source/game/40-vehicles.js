@@ -1108,7 +1108,7 @@ function manageTraffic(dt, initial) {
     const v = VEH.list[i]; if (v === G.player || v.remote) continue;
     const d = Math.hypot(v.x - P.x, v.z - P.z);
     const vis = d < draw; v.obj.visible = vis;
-    if (v.kind === 'parked' && (!v.abandoned || v.mission || v.locked || d < 240)) continue;
+    if (v.mission || (v.kind === 'parked' && (!v.abandoned || v.locked || d < 240))) continue;   // a job's marked car stays, however far away
     const lim = isCop(v) && wanted.stars ? 260 : (v.wrecked || v.flipped) ? 160 : 230;
     if (d > lim) { v.remove(); continue; }
     if (isCop(v)) police++; else if (v.kind === 'traffic' && !v.wrecked && !v.flipped) traffic++;

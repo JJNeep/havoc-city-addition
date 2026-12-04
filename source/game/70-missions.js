@@ -114,9 +114,12 @@ function flipDef(id) {
       { t: 'flip', ramp, text: 'Hit a ramp fast, hold S in the air to backflip, and land on your wheels' }] };
 }
 for (const id of ['sand', ...Object.keys(CONSTRUCT_SITES)]) { const d = MISSIONS[id] && flipDef(id); if (d) MISSIONS[id].push(d); }
-for (const id of Object.keys(CONSTRUCT_SITES)) if (MISSIONS[id]) MISSIONS[id].push({ id: 'chain', name: 'Chain Reaction', reward: 4000, giver: constructGiver(id),
-  blurb: 'A developer wants the half-built tower gone, and it has to look like an accident. Ram the stack of steel pipes so they roll into the fuel tanks. The blast should take out the crane, and the crane should take out the tower.',
-  steps: [{ t: 'rube', text: 'Ram the pipe stack at speed to start the chain reaction' }] });
+function chainDef(id) {
+  return CONSTRUCT_SITES[id] ? { id: 'chain', name: 'Chain Reaction', reward: 4000, giver: constructGiver(id),
+    blurb: 'A developer wants the half-built tower gone, and it has to look like an accident. Ram the stack of steel pipes so they roll into the fuel tanks. The blast should take out the crane, and the crane should take out the tower.',
+    steps: [{ t: 'rube', text: 'Ram the pipe stack at speed to start the chain reaction' }] } : null;
+}
+for (const id of Object.keys(CONSTRUCT_SITES)) if (MISSIONS[id]) { const d = chainDef(id); if (d) MISSIONS[id].push(d); }
 const MIS = { unlocked: store.get('havoc.unlocked', {}) || {}, defs: [], active: null, idx: 0, s: null, timeLeft: 0, cash: +store.get('havoc.cash', 0) || 0, done: store.get('havoc.done', {}) || {}, group: null, givers: [], car: null, objText: '', objX: null, objZ: null, block: null, jumpBest: 0, mat: null };
 function initMissionVisuals() {
   const cyl = new THREE.CylinderGeometry(1, 1, 1, 36, 1, true); cyl.translate(0, 0.5, 0);
@@ -130,6 +133,7 @@ function initMissionVisuals() {
     arrow: new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.2, 0.2) }) };
   MIS.group = new THREE.Group(); scene.add(MIS.group);
   MIS.arrow = new THREE.Mesh(MIS.geo.arrow, MIS.mat.arrow); MIS.arrow.visible = false; scene.add(MIS.arrow);
+  initJobVisuals(); initJobBoard();
 }
 function makeMarker(x, z, r, mat, h, icon) {
   const g = new THREE.Group();
@@ -141,10 +145,15 @@ function makeMarker(x, z, r, mat, h, icon) {
 function missionsLoad() {
   if (MIS.active) cleanupMission();
   while (MIS.group.children.length) MIS.group.remove(MIS.group.children[0]);
-  if (MISSIONS[W.id] && !MISSIONS[W.id].some(d => d.id === 'snatch')) { const d = snatchDef(); if (d) MISSIONS[W.id].push(d); }
-  MIS.defs = MISSIONS[W.id] || []; MIS.givers = [];
-  for (const d of MIS.defs) { const done = !!MIS.done[d.id]; const m = makeMarker(d.giver[0], d.giver[1], 1.4, done ? MIS.mat.done : MIS.mat.giver, 2.4, done ? MIS.mat.iconDone : MIS.mat.icon); MIS.givers.push({ d, m }); }
+  if (W.osm) {   // 1:1 Perth: hundreds of jobs made from its suburbs, streets and landmarks, plus the story jobs where their sites ended up
+    const t0 = performance.now();
+    MISSIONS[W.id] = [...buildJobs(), heistDef(W.id), flipDef(W.id), chainDef(W.id), snatchDef()].filter(Boolean);
+    JOBS.genMs = Math.round(performance.now() - t0);
+  } else if (MISSIONS[W.id] && !MISSIONS[W.id].some(d => d.id === 'snatch')) { const d = snatchDef(); if (d) MISSIONS[W.id].push(d); }
+  MIS.defs = MISSIONS[W.id] || []; MIS.givers = []; JOBS.wp = null;
+  for (const d of MIS.defs) { const m = makeMarker(d.giver[0], d.giver[1], 1.4, giverMat(d), 2.4, MIS.done[d.id] ? MIS.mat.iconDone : MIS.mat.icon); m.visible = false; MIS.givers.push({ d, m }); }
 }
+function giverMat(d) { return MIS.done[d.id] ? MIS.mat.done : (JOBS.giverMat || [])[jobTier(d)] || MIS.mat.giver; }
 function saveProgress() { store.set('havoc.cash', MIS.cash); store.set('havoc.done', MIS.done); store.set('havoc.unlocked', MIS.unlocked); }
 function addCash(n, why) { MIS.cash = Math.max(0, MIS.cash + n); saveProgress(); if (why) feed(`${n >= 0 ? '+' : '−'}$${Math.abs(n).toLocaleString()} ${why}`, n >= 0 ? 'green' : 'red'); }
 function mbanner(title, sub, kind, t) {
@@ -154,11 +163,11 @@ function mbanner(title, sub, kind, t) {
 function startMission(d) {
   MIS.active = d; MIS.idx = -1; MIS.timeLeft = d.time || 0; MIS.car = null; MIS.jumpBest = 0;
   for (const g of MIS.givers) g.m.visible = false;
-  mbanner(d.name, d.blurb, 'intro', 4.5); SFX.ding();
+  mbanner(d.name, (d.area ? d.area + ' · ' : '') + JOB_TIERS[jobTier(d)].name + '. ' + d.blurb, 'intro', 5); SFX.ding(); JOBS.wp = null;
   nextStep();
 }
 function nextStep() {
-  const s = MIS.s; if (s) clearStepVisuals(s);
+  const s = MIS.s; if (s) { clearStepVisuals(s); const S = STEP[s.st.t]; if (S.stop) S.stop(s.st, s); }
   MIS.idx++; const st = MIS.active.steps[MIS.idx];
   if (!st) { passMission(); return; }
   MIS.s = { st }; MIS.objX = MIS.objZ = null; MIS.objText = '';
@@ -167,12 +176,12 @@ function nextStep() {
 function clearStepVisuals(s) { for (const m of s.markers || []) MIS.group.remove(m); if (s.marker) MIS.group.remove(s.marker); MIS.arrow.visible = false; }
 function cleanupMission() {
   const d = MIS.active; if (!d) return;
-  if (MIS.s) clearStepVisuals(MIS.s);
+  if (MIS.s) { clearStepVisuals(MIS.s); const S = STEP[MIS.s.st.t]; if (S.stop) S.stop(MIS.s.st, MIS.s); }
   if (MIS.s && MIS.s.ped && MIS.s.ped.active && !MIS.s.ped.rag) { MIS.s.ped.mission = false; MIS.s.ped.state = 'walk'; }
   if (MIS.partner) { MIS.partner = false; }
   if (MIS.car) { MIS.car.mission = false; if (MIS.car !== G.player) MIS.car.abandoned = true; }
   MIS.active = null; MIS.s = null; MIS.car = null; MIS.objX = MIS.objZ = null; MIS.block = d.id;
-  for (const g of MIS.givers) g.m.visible = true;
+  for (const g of MIS.givers) g.m.visible = false;   // updateMissions shows the ones close by
 }
 function failMission(why) { if (!MIS.active) return; mbanner('Mission failed', why, 'failed'); SFX.fail(); cleanupMission(); }
 function passMission() {
@@ -180,7 +189,7 @@ function passMission() {
   mbanner('Mission passed', `+$${d.reward.toLocaleString()}`, 'passed'); SFX.passed();
   cleanupMission();
   if (d.unlock && !MIS.unlocked[d.unlock]) { MIS.unlocked[d.unlock] = true; saveProgress(); const nb = Object.values(BODIES).find(q => q.unlock === d.unlock); setTimeout(() => { mbanner(nb && nb.bike ? 'New bike unlocked' : 'New car unlocked', `The ${nb ? nb.name : 'new ride'} is waiting in your Garage`, 'passed', 5); SFX.ding(); }, 3900); }
-  const g = MIS.givers.find(g => g.d === d); if (g) { MIS.group.remove(g.m); g.m = makeMarker(d.giver[0], d.giver[1], 1.4, MIS.mat.done, 2.4, MIS.mat.iconDone); }
+  const g = MIS.givers.find(g => g.d === d); if (g) { MIS.group.remove(g.m); g.m = makeMarker(d.giver[0], d.giver[1], 1.4, MIS.mat.done, 2.4, MIS.mat.iconDone); g.m.visible = false; }
 }
 function abandonMission() { if (MIS.active) failMission('You walked away from the job'); }
 function setObj(text, x, z) { MIS.objText = text; MIS.objX = x == null ? null : x; MIS.objZ = z == null ? null : z; }
@@ -352,20 +361,27 @@ const STEP = {
   destroy: { start(st, s) { s.base = G.stats.cars + G.stats.cops; }, update(st, s) { const n = G.stats.cars + G.stats.cops - s.base; setObj(`${st.text} <small>${n} of ${st.n}</small>`); if (n >= st.n) nextStep(); } },
   jump: {
     start(st, s) { MIS.jumpBest = 0; },
-    update(st) { const u = settings.units === 'mph'; setObj(`${st.text} <small>best so far ${u ? Math.round(MIS.jumpBest * 3.281) + ' ft' : Math.round(MIS.jumpBest) + ' m'}</small>`, -45, 92); if (MIS.jumpBest >= st.d) nextStep(); }
+    update(st) { const u = settings.units === 'mph'; setObj(`${st.text} <small>best so far ${u ? Math.round(MIS.jumpBest * 3.281) + ' ft' : Math.round(MIS.jumpBest) + ' m'}</small>`, st.at ? st.at[0] : W.id === 'sand' ? -45 : null, st.at ? st.at[1] : 92); if (MIS.jumpBest >= st.d) nextStep(); }
   },
   survive: {
     start(st, s) { s.t = st.dur; },
-    update(st, s, dt) { s.t -= dt; if (settings.police !== 'off' && wanted.stars < 2) { wanted.heat = 2.5; wanted.stars = 2; } setObj(`${st.text} <small>${fmtTime(s.t)} left</small>`); if (s.t <= 0) { resetWantedSoft(); nextStep(); } }
+    update(st, s, dt) { s.t -= dt; const k = st.stars || 2; if (settings.police !== 'off' && wanted.stars < k) { wanted.heat = k + 0.5; wanted.stars = k; } setObj(`${st.text} <small>${fmtTime(s.t)} left</small>`); if (s.t <= 0) { resetWantedSoft(); nextStep(); } }
   }
 };
 function resetWantedSoft() { wanted.heat = 0; wanted.stars = 0; wanted.unseen = 0; }
 const fmtTime = t => { t = Math.max(0, Math.ceil(t)); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 function updateMissions(dt) {
-  for (const g of MIS.givers) { if (!g.m.visible) continue; const ic = g.m.userData.icon; if (ic) { ic.rotation.y += dt * 1.6; ic.position.y = 3.2 + Math.sin(GT * 2.2) * 0.15; } }
-  const T = PF(); if (!T || G.down) return;
+  const T = PF();
+  updateJobs(dt);
+  for (const g of MIS.givers) {   // there can be hundreds: only the ones close by are drawn
+    const near = !MIS.active && !!T && Math.abs(T.x - g.d.giver[0]) < 700 && Math.abs(T.z - g.d.giver[1]) < 700;
+    if (g.m.visible !== near) g.m.visible = near;
+    if (!near) continue; const ic = g.m.userData.icon; if (ic) { ic.rotation.y += dt * 1.6; ic.position.y = 3.2 + Math.sin(GT * 2.2) * 0.15; }
+  }
+  if (!T || G.down) return;
   if (!MIS.active) {
     for (const g of MIS.givers) {
+      if (Math.abs(T.x - g.d.giver[0]) > 30 || Math.abs(T.z - g.d.giver[1]) > 30) { if (MIS.block === g.d.id) MIS.block = null; continue; }
       const d = Math.hypot(T.x - g.d.giver[0], T.z - g.d.giver[1]);
       if (MIS.block === g.d.id) { if (d > 9) MIS.block = null; continue; }
       if (d < (G.onFoot ? 2.0 : 6.0) && T.speed < 9) { startMission(g.d); break; }
@@ -377,6 +393,13 @@ function updateMissions(dt) {
 }
 function updateMissionHUD() {
   const o = el('obj');
+  if (!MIS.active && JOBS.wp) {   // no job on, but one picked on the board: where it is
+    const d = JOBS.wp, T = PF(), u = settings.units === 'mph', dist = T ? Math.hypot(T.x - d.giver[0], T.z - d.giver[1]) : 0, tier = JOB_TIERS[jobTier(d)];
+    o.hidden = false; el('objName').textContent = 'GPS: ' + d.name; el('objTime').textContent = ''; el('objTime').classList.remove('low');
+    const t = `<span style="color:${tier.col}">${tier.name}</span> · ${d.area || jobKind(d)} · $${d.reward.toLocaleString()} <small>${u ? (dist / 1609).toFixed(1) + ' mi' : jDist(dist)}</small>`;
+    if (o.dataset.t !== t) { el('objText').innerHTML = t; o.dataset.t = t; }
+    return;
+  }
   if (!MIS.active) { o.hidden = true; return; }
   o.hidden = false;
   el('objName').textContent = MIS.active.name;

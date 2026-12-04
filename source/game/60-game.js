@@ -76,7 +76,8 @@ const SFX = {
   splash() { this.play('splash', 0.5, this.vary(0.1)); },
   splashBig(v) { if (!this.ok('splashBig', 200)) return; this.play('splashBig', v, this.vary(0.06)); },
   beep(x, z) { if (!this.ok('beep', 300)) return; this.play('honk', this.att(x, z) * 0.8, this.vary(0.08)); },
-  scream(x, z) { if (!this.ok('scream', 1400)) return; const a = this.att(x, z); this.play('scream' + (1 + (Math.random() * 3 | 0)), a * 0.55, this.vary(0.08)); },
+  // screams are rare and quiet: only from someone close by, and at most one every ten seconds or so
+  scream(x, z) { const d = Math.hypot(x - camera.position.x, z - camera.position.z); if (d > 40 || Math.random() < 0.55 || !this.ok('scream', 9000 + Math.random() * 6000)) return; this.play('scream' + (1 + (Math.random() * 3 | 0)), (1 - d / 40) * 0.26, this.vary(0.08)); },
   sting() { if (!this.ok('sting', 500)) return; this.play('wanted', 0.75); },
   down() { this.play('wasted', 0.95); },
   gun(id, v) {
@@ -503,10 +504,20 @@ function drawMinimap() {
   g.setTransform(1, 0, 0, 1, 0, 0);
   const flash = (GT * 4) % 2 < 1;
   const toS = (x, z, edge) => { const dx = x - P.x, dz = z - P.z; let sx = half + s * (rx * dx + rz * dz), sy = half - s * (fx * dx + fz * dz); if (edge) { const ex = sx - half, ey = sy - half, el = Math.hypot(ex, ey); if (el > half - edge) { sx = half + ex / el * (half - edge); sy = half + ey / el * (half - edge); } } return [sx, sy]; };
-  if (!MIS.active) for (const gv of MIS.givers) {
-    const [sx, sy] = toS(gv.d.giver[0], gv.d.giver[1], 8), k = size * 0.035;
-    g.fillStyle = MIS.done[gv.d.id] ? '#47d18c' : '#ffb21e'; g.strokeStyle = '#0c0e13'; g.lineWidth = 2;
-    g.beginPath(); g.moveTo(sx, sy - k); g.lineTo(sx + k, sy); g.lineTo(sx, sy + k); g.lineTo(sx - k, sy); g.closePath(); g.fill(); g.stroke();
+  if (!MIS.active) {
+    // there can be hundreds of jobs: draw the ones on the minimap, pin the nearest few (and the GPS pick) to its edge
+    const near = [], R = half / s;
+    for (const gv of MIS.givers) {
+      const dx = gv.d.giver[0] - P.x, dz = gv.d.giver[1] - P.z, d2 = dx * dx + dz * dz, on = d2 < R * R;
+      if (on || gv.d === JOBS.wp) near.push([gv, on ? -1 : d2]); else if (!MIS.done[gv.d.id]) { near.push([gv, d2]); if (near.length > 40) { near.sort((a, b) => a[1] - b[1]); near.length = 30; } }
+    }
+    near.sort((a, b) => a[1] - b[1]); let edge = 0;
+    for (const [gv, d2] of near) {
+      if (d2 >= 0 && gv.d !== JOBS.wp && edge++ >= 3) continue;
+      const [sx, sy] = toS(gv.d.giver[0], gv.d.giver[1], 8), wp = gv.d === JOBS.wp, k = size * (wp ? 0.05 : d2 >= 0 ? 0.026 : 0.035);
+      g.fillStyle = MIS.done[gv.d.id] ? '#47d18c' : JOB_TIERS[jobTier(gv.d)].col; g.strokeStyle = wp && flash ? '#ffffff' : '#0c0e13'; g.lineWidth = wp ? 3 : 2;
+      g.beginPath(); g.moveTo(sx, sy - k); g.lineTo(sx + k, sy); g.lineTo(sx, sy + k); g.lineTo(sx - k, sy); g.closePath(); g.fill(); g.stroke();
+    }
   } else if (MIS.objX != null) {
     const [sx, sy] = toS(MIS.objX, MIS.objZ, 9);
     g.fillStyle = '#ffe14a'; g.strokeStyle = '#0c0e13'; g.lineWidth = 2; g.beginPath(); g.arc(sx, sy, size * (0.04 + (flash ? 0.01 : 0)), 0, TAU); g.fill(); g.stroke();
@@ -538,6 +549,7 @@ window.addEventListener('keydown', e => {
   if (APP.mode === 'game' && !APP.paused && !BM.open && !e.repeat && (e.code === 'ControlLeft' || e.code === 'ControlRight')) { toggleShiftLock(); return; }
   if (e.repeat) return;
   if (APP.mode === 'game' && BM.open) { if (e.code === 'KeyM' || e.code === 'Escape') closeBigMap(); return; }
+  if (APP.mode === 'game' && JOBS.open) { if (e.code === 'KeyU' || e.code === 'Escape') closeJobs(true); return; }
   if (APP.mode === 'game') {
     if ((e.code === 'KeyT' || e.code === 'Enter') && NET.R && !APP.paused && !CHAT.open) { e.preventDefault(); openChat(); return; }
     if (e.code === 'Escape' || e.code === 'KeyP') togglePause();
@@ -550,6 +562,7 @@ window.addEventListener('keydown', e => {
       else if (/^Digit[1-5]$/.test(e.code)) selectWeapon(+e.code.slice(5) - 1);
       else if (e.code === 'Tab') { e.preventDefault(); cycleWeapon(1); }
       else if (e.code === 'KeyM') toggleBigMap();
+      else if (e.code === 'KeyU') openJobs();
       else if (e.code === 'KeyB') dropBomb();
       else if (e.code === 'KeyG') useCarrot();
       else if (e.code === 'KeyX') useMedkit();

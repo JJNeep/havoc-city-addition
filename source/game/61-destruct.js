@@ -135,7 +135,7 @@ function collapseStruct(s, bx, bz, quiet) {
   BOOM.sounds.push({ t: GT + camD / 340, v: clamp(1.1 - camD / 400, 0.1, 1), big: H > 20, far: camD, collapse: true });
   G.shake = Math.max(G.shake, clamp(1 - camD / (60 + H * 2), 0, 1) * 1.4);
   if (s.station) { if (s.kind === 'shop') { s.station.wrecked = true; s.station.rob = 0; if (s.station.kind !== 'gas' && SHOP.inside === s.station) closeMenu(); const c = s.station.clerk; if (c && c.active && !c.dead) { killPed(c, s.byPlayer); toRagdoll(c, rand(-2, 2), rand(-2, 2), 4, null); } } }
-  if (s.byPlayer) { G.stats.buildings = (G.stats.buildings || 0) + 1; addHeat(s.kind === 'bldg' ? 0.8 : 0.4, 2, true); }
+  if (s.byPlayer) { G.stats.buildings = (G.stats.buildings || 0) + 1; jobCollapse(cx, cz); addHeat(s.kind === 'bldg' ? 0.8 : 0.4, 2, true); }
 }
 // a fallen building has no hitbox left: you can drive, walk, shoot and fly straight through the rubble
 function clearStructBoxes(s) {
