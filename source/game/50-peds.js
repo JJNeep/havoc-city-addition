@@ -87,8 +87,15 @@ function initPed(p, x, z, kind) {
   const lk = LOOKS[kind] || {};
   pedColors(p, { skin: pick(SKIN), hair: lk.hair || pick(HAIR), shirt: lk.shirt || pick(SHIRT), pants: lk.pants || pick(PANTS) });
 }
+const _nlq = [];
 function nearestLoopCorner(x, z) {
   let best = 0, bk = 0, bd = 1e18;
+  if (W.big && W.loopGrid) {   // big maps: look nearby first
+    for (const r of [120, 600, 3000]) {
+      for (const lp of W.loopGrid.query(x - r, z - r, x + r, z + r, _nlq)) for (let k = 0; k < 4; k++) { const d = (lp.pts[k][0] - x) ** 2 + (lp.pts[k][1] - z) ** 2; if (d < bd) { bd = d; best = lp.i; bk = k; } }
+      if (bd < 1e18) return { loop: best, corner: bk };
+    }
+  }
   for (let i = 0; i < W.loops.length; i++) { const lp = W.loops[i]; if (Math.abs(lp.cx - x) > 110 || Math.abs(lp.cz - z) > 110) continue; for (let k = 0; k < 4; k++) { const d = (lp.pts[k][0] - x) ** 2 + (lp.pts[k][1] - z) ** 2; if (d < bd) { bd = d; best = i; bk = k; } } }
   return { loop: best, corner: bk };
 }

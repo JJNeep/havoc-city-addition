@@ -491,12 +491,15 @@ function drawMinimap() {
   const a = s * rx, c = s * rz, b = -s * fx, d = -s * fz, e = half - (a * P.x + c * P.z), f = half - (b * P.x + d * P.z);
   g.setTransform(a, b, c, d, e, f);
   const M = W.mini;
-  if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); drawMiniWater(g, M); }
-  g.fillStyle = W.miniFlat || '#1f232b'; g.fill(M.flats);
-  if (M.air) { g.fillStyle = '#3d434d'; g.fill(M.air); } if (M.runway) { g.fillStyle = '#7a818c'; g.fill(M.runway); }
-  g.fillStyle = '#2a2f39'; g.fill(M.blocks); g.fillStyle = '#2b5132'; g.fill(M.parks);
-  g.fillStyle = '#48505f'; g.fill(M.bldgs);
-  g.strokeStyle = '#7b8494'; g.lineWidth = W.hw * 2; g.lineCap = 'square'; g.stroke(M.roads);
+  if (W.miniDraw) W.miniDraw(g, P.x - R * 1.42, P.z - R * 1.42, P.x + R * 1.42, P.z + R * 1.42, s, 1);   // the real map: pictures in tiles
+  else {
+    if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); drawMiniWater(g, M); }
+    g.fillStyle = W.miniFlat || '#1f232b'; g.fill(M.flats);
+    if (M.air) { g.fillStyle = '#3d434d'; g.fill(M.air); } if (M.runway) { g.fillStyle = '#7a818c'; g.fill(M.runway); }
+    g.fillStyle = '#2a2f39'; g.fill(M.blocks); g.fillStyle = '#2b5132'; g.fill(M.parks);
+    g.fillStyle = '#48505f'; g.fill(M.bldgs);
+    g.strokeStyle = '#7b8494'; g.lineWidth = W.hw * 2; g.lineCap = 'square'; g.stroke(M.roads);
+  }
   g.setTransform(1, 0, 0, 1, 0, 0);
   const flash = (GT * 4) % 2 < 1;
   const toS = (x, z, edge) => { const dx = x - P.x, dz = z - P.z; let sx = half + s * (rx * dx + rz * dz), sy = half - s * (fx * dx + fz * dz); if (edge) { const ex = sx - half, ey = sy - half, el = Math.hypot(ex, ey); if (el > half - edge) { sx = half + ex / el * (half - edge); sy = half + ey / el * (half - edge); } } return [sx, sy]; };
@@ -970,7 +973,8 @@ function boot() {
   initChat(); initFriends(); initTextures(); initMaterials(); initColors(); initWorldMats(); initFX(); initBoom(); initPeds(); initScene(); initGarage(); initHUD(); initTouch(); initMissionVisuals(); initSkids(); initWeapons(); resetArms(); initBigMap(); initNet();
   // map previews
   for (const card of $$('.mapcard')) {
-    const Wd = genWorld(card.dataset.map); drawMapPreview(card.querySelector('canvas'), Wd);
+    if (card.dataset.map === 'perth') setTimeout(() => osmPreview(card.querySelector('canvas')), 30);   // the real map draws its own, without building it
+    else { const Wd = genWorld(card.dataset.map); drawMapPreview(card.querySelector('canvas'), Wd); }
     card.onclick = () => { settings.map = card.dataset.map; saveSettings(); for (const c of $$('.mapcard')) c.setAttribute('aria-checked', String(c === card)); };
   }
   $('#playBtn').onclick = startGame;

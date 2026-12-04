@@ -74,14 +74,19 @@ function drawBigMap() {
   const tx = w / 2 - BM.cx * s, ty = h / 2 - BM.cz * s;
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = BM_BG[W.id] || '#0f1217'; g.fillRect(0, 0, w, h);
   g.setTransform(s, 0, 0, s, tx, ty);
-  if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); drawMiniWater(g, M); }
-  g.fillStyle = (W.miniFlat || '#1f232b'); g.fill(M.flats);
-  if (M.air) { g.fillStyle = '#343941'; g.fill(M.air); }
-  g.fillStyle = '#2a2f39'; g.fill(M.blocks); g.fillStyle = '#2b5132'; g.fill(M.parks);
-  g.fillStyle = '#4b5466'; g.fill(M.bldgs);
-  if (M.rubble) { g.fillStyle = '#6b5640'; g.fill(M.rubble); }
-  g.strokeStyle = '#7b8494'; g.lineWidth = W.hw * 2; g.lineCap = 'square'; g.stroke(M.roads);
-  if (M.runway) { g.fillStyle = '#9aa1ab'; g.fill(M.runway); }
+  if (W.miniDraw) {   // the real map: pictures in tiles, a few more each frame until the view is sharp
+    cancelAnimationFrame(BM.more || 0);
+    if (W.miniDraw(g, -tx / s, -ty / s, (w - tx) / s, (h - ty) / s, s, 4) >= 4) BM.more = requestAnimationFrame(() => drawBigMap());
+  } else {
+    if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); drawMiniWater(g, M); }
+    g.fillStyle = (W.miniFlat || '#1f232b'); g.fill(M.flats);
+    if (M.air) { g.fillStyle = '#343941'; g.fill(M.air); }
+    g.fillStyle = '#2a2f39'; g.fill(M.blocks); g.fillStyle = '#2b5132'; g.fill(M.parks);
+    g.fillStyle = '#4b5466'; g.fill(M.bldgs);
+    if (M.rubble) { g.fillStyle = '#6b5640'; g.fill(M.rubble); }
+    g.strokeStyle = '#7b8494'; g.lineWidth = W.hw * 2; g.lineCap = 'square'; g.stroke(M.roads);
+    if (M.runway) { g.fillStyle = '#9aa1ab'; g.fill(M.runway); }
+  }
   g.setTransform(1, 0, 0, 1, 0, 0);
   const toS = (x, z) => [x * s + tx, z * s + ty];
   const P = BM.pois = [], poi = (x, y, r, o) => { P.push(Object.assign({ sx: x, sy: y, r }, o)); };

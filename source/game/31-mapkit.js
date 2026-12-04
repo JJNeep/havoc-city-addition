@@ -12,9 +12,9 @@ function routeTo(Wd, t) {
   const hk = [0], hv = [t];   // binary heap of (distance, node)
   const push = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= hk[i]) break; [hk[p], hk[i]] = [hk[i], hk[p]]; [hv[p], hv[i]] = [hv[i], hv[p]]; i = p; } };
   const pop = () => { const v = hv[0], k = hk[0], lk = hk.pop(), lv = hv.pop(); if (hk.length) { hk[0] = lk; hv[0] = lv; let i = 0; for (;;) { const l = 2 * i + 1, r2 = l + 1; let m = i; if (l < hk.length && hk[l] < hk[m]) m = l; if (r2 < hk.length && hk[r2] < hk[m]) m = r2; if (m === i) break; [hk[m], hk[i]] = [hk[i], hk[m]]; [hv[m], hv[i]] = [hv[i], hv[m]]; i = m; } } return [k, v]; };
-  while (hk.length) {
+  while (hk.length) {   // (a one-way street only leads here from its start)
     const [d, u] = pop(); if (d > dist[u]) continue;
-    for (const eid of Wd.nodes[u].edges) { const e = Wd.edges[eid], v = e.a === u ? e.b : e.a, nd = d + e.len; if (nd < dist[v]) { dist[v] = nd; next[v] = u; push(nd, v); } }
+    for (const eid of Wd.nodes[u].edges) { const e = Wd.edges[eid], v = e.a === u ? e.b : e.a, nd = d + e.len; if (e.one && e.a !== v) continue; if (nd < dist[v]) { dist[v] = nd; next[v] = u; push(nd, v); } }
   }
   r = { dist, next };
   if (Wd.routes.size > 48) Wd.routes.delete(Wd.routes.keys().next().value);

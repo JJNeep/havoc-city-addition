@@ -81,7 +81,7 @@ function genWorld(id) {
     W.spawnEdges = [[nid(3, 3), nid(3, 4)], [nid(1, 1), nid(2, 1)], [nid(5, 4), nid(5, 5)]];
     W.groundCol = '#2a2c30'; W.miniBg = 'rgba(14,16,21,.92)'; W.miniFlat = '#1f232b';
   } else if (id === 'perth') {
-    genPerth(W, rng, addNode, addEdge);
+    genPerthOSM(W, rng, addNode, addEdge);
   } else if (id === 'perthlegacy') {
     genPerthLegacy(W, rng, addNode, addEdge);
   } else if (id === 'nyc') {
@@ -366,6 +366,7 @@ function finalizeWorld(W) {
     const i = 1.6;
     W.loops.push({ b, pts: [[b.x0 + i, b.z0 + i], [b.x1 - i, b.z0 + i], [b.x1 - i, b.z1 - i], [b.x0 + i, b.z1 - i]], cross: [[], [], [], []], cx: (b.x0 + b.x1) / 2, cz: (b.z0 + b.z1) / 2 });
   }
+  if (W.osm) osmEdgeLoops(W, W.loops);   // the real map: along the footpaths of the streets
   // crossings between facing sidewalk corners (looked up through grids, so big maps stay quick; same order as a full scan)
   const cg = new Grid(24, 'c'), lg = new Grid(32, 'L'), cq = [], nq = [];
   W.loops.forEach((lp, a) => lp.pts.forEach((p, k) => cg.insert({ a, k, x: p[0], z: p[1] }, p[0], p[1], p[0], p[1])));
@@ -388,7 +389,7 @@ function finalizeWorld(W) {
   W.spawns = W.spawnEdges.map(([a, b]) => { const e = W.edges.find(e => (e.a === a && e.b === b) || (e.a === b && e.b === a)); return { edge: e.id, from: a }; });
   // minimap paths
   const mini = { roads: new Path2D(), blocks: new Path2D(), bldgs: new Path2D(), flats: new Path2D(), water: new Path2D(), parks: new Path2D() };
-  for (const e of W.edges) { const A = W.nodes[e.a], B = W.nodes[e.b]; mini.roads.moveTo(A.x, A.z); mini.roads.lineTo(B.x, B.z); }
+  if (!W.osm) for (const e of W.edges) { const A = W.nodes[e.a], B = W.nodes[e.b]; mini.roads.moveTo(A.x, A.z); mini.roads.lineTo(B.x, B.z); }   // the real map draws its own (63o)
   for (const b of W.blocks) (b.top === 'grass' ? mini.parks : mini.blocks).rect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
   for (const b of W.bldgs) mini.bldgs.rect(b.x0, b.z0, b.x1 - b.x0, b.z1 - b.z0);
   for (const r of W.miniRects || []) mini.bldgs.rect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0);
@@ -399,7 +400,7 @@ function finalizeWorld(W) {
   for (const L of W.loopTracks || []) mini.bldgs.rect(Math.min(L.ex - L.R, L.ex + L.R), L.ez - 4, 2 * L.R, L.off + 8);
   for (const r of W.waters || []) mini.water.rect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0);
   for (const d of W.dry) if (!d.deck) mini.flats.rect(d.x0, d.z0, d.x1 - d.x0, d.z1 - d.z0);
-  if (W.wmask) mini.waterImg = waterCanvas(W);
+  if (W.wmask && !W.osm) mini.waterImg = waterCanvas(W);
   if (W.miniExtra) W.miniExtra(mini);
   W.mini = mini;
 }
@@ -596,14 +597,14 @@ function buildWorldMeshes(W) {
   const root = new THREE.Group(), rng = mulberry32(W.id === 'neon' ? 5 : 6), hw = W.hw;
   const L = { road: [], asph: [], mark: [], side: [], grass: [], dirt: [], lot: [], sand: [], office: [], house: [], brick: [], glass: [], shopf: [], bill: [], screen: [], far: [], stand: [], roof: [], neon: [], ramp: [], pool: [], water: [] };
   // ground
-  const gsize = W.big ? 10000 : 6000, gg = new THREE.PlaneGeometry(gsize, gsize); gg.rotateX(-Math.PI / 2);
+  const gsize = W.osm ? Math.max(W.bounds.x1 - W.bounds.x0, W.bounds.z1 - W.bounds.z0) + 12000 : W.big ? 10000 : 6000, gg = new THREE.PlaneGeometry(gsize, gsize); gg.rotateX(-Math.PI / 2);
   gg.translate(W.big ? (W.bounds.x0 + W.bounds.x1) / 2 : 0, -0.03, W.big ? (W.bounds.z0 + W.bounds.z1) / 2 : 0);
   { const uv = gg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * gsize / 8, uv.getY(i) * gsize / 8); }
   const groundMat = W.id === 'neon' || W.id === 'nyc' ? new THREE.MeshStandardMaterial({ color: C(W.groundCol), roughness: 1 }) : W.style === 'perth' ? new THREE.MeshStandardMaterial({ map: TEX.grass, color: C('#c8c48e'), roughness: 1 }) : new THREE.MeshStandardMaterial({ map: TEX.sand, color: C('#bea47e'), roughness: 1 });
   groundMat.polygonOffset = true; groundMat.polygonOffsetFactor = 4; groundMat.polygonOffsetUnits = 8;
   const ground = new THREE.Mesh(gg, groundMat); ground.receiveShadow = true; root.add(ground);
   // rolling hills and dunes beyond the playable area, so the world doesn't end on a flat plane
-  if (['sand', 'base', 'perth', 'perthlegacy', 'test'].includes(W.id)) {
+  if (!W.osm && ['sand', 'base', 'perth', 'perthlegacy', 'test'].includes(W.id)) {
     const B = W.bounds, mx = (B.x0 + B.x1) / 2, mz = (B.z0 + B.z1) / 2, size = W.big ? W.big.hills : 3800, n = W.big ? 190 : 120, M2 = 45;
     const hg = new THREE.PlaneGeometry(size, size, n, n); hg.rotateX(-Math.PI / 2); hg.translate(mx, 0, mz);
     const hp = hg.attributes.position, huv = hg.attributes.uv;
@@ -619,13 +620,13 @@ function buildWorldMeshes(W) {
     const hills = new THREE.Mesh(hg, hm); hills.receiveShadow = true; root.add(hills);
   }
   // roads
-  for (const e of W.edges) {
+  if (!W.osm) for (const e of W.edges) {
     const A = W.nodes[e.a], B = W.nodes[e.b];
     if (e.ang) { const ux = (B.x - A.x) / e.len, uz = (B.z - A.z) / e.len, s = Math.min(hw, e.len / 2 - 0.1); L.road.push(quadO(A.x + ux * s, A.z + uz * s, B.x - ux * s, B.z - uz * s, hw, 0.01 + (e.id % 3) * 0.002)); continue; }
     if (e.axis === 'z') { const x = A.x, z0 = Math.min(A.z, B.z) + hw, z1 = Math.max(A.z, B.z) - hw; L.road.push(quadF(x - hw, z0, x + hw, z1, 0.01, (px, pz) => [(px - (x - hw)) / (2 * hw), (pz - z0) / 8])); }
     else { const z = A.z, x0 = Math.min(A.x, B.x) + hw, x1 = Math.max(A.x, B.x) - hw; L.road.push(quadF(x0, z - hw, x1, z + hw, 0.01, (px, pz) => [(pz - (z - hw)) / (2 * hw), (px - x0) / 8])); }
   }
-  for (const nd of W.nodes) {
+  if (!W.osm) for (const nd of W.nodes) {
     if (!nd.deg) continue;
     if (nd.round) junctionG(W, nd, L);
     else L.asph.push(quadF(nd.x - hw, nd.z - hw, nd.x + hw, nd.z + hw, 0.012, tile(16)));
@@ -732,7 +733,9 @@ function buildWorldMeshes(W) {
   }
   if (!W.hideWalls) for (const b of W.boxes) if (b.kind === 'wall') L.roof.push(boxG(b.x1 - b.x0, b.h, b.z1 - b.z0, (b.x0 + b.x1) / 2, b.h / 2, (b.z0 + b.z1) / 2, C(W.id === 'neon' ? '#8d8f93' : '#b5a88f')));
   // far background
-  if (W.id === 'perth') {
+  if (W.osm) {
+    // the real map has the Darling Scarp on its horizon instead (osmPost)
+  } else if (W.id === 'perth') {
     const B = W.bounds, n = 46;
     for (let k = 0; k < n; k++) { const z = B.z0 - 900 + k * (B.z1 - B.z0 + 1800) / n + rng() * 40, h = 70 + rng() * 110; const m = new THREE.ConeGeometry(180 + rng() * 140, h, 7); m.translate(B.x1 + 650 + rng() * 260, h / 2 - 2, z); L.far.push(colorize(m, C(rp(rng, ['#7d8a6c', '#6f7d63', '#8b937a', '#77806a'])))); }
   } else if (W.id === 'perthlegacy') {
@@ -766,13 +769,14 @@ function buildWorldMeshes(W) {
   };
   add(L.road, WMAT.road); add(L.asph, WMAT.asph); add(L.mark, WMAT.mark); add(L.side, WMAT.side); add(L.grass, WMAT.grass); add(L.dirt, WMAT.dirt); add(L.lot, WMAT.lot); add(L.sand, WMAT.sand);
   W.meshes = { office: add(L.office, WMAT.office, true), house: add(L.house, WMAT.house, true), brick: add(L.brick, WMAT.brick, true), glass: add(L.glass, WMAT.glass, true), shopf: add(L.shopf, WMAT.shopf, true), bill: add(L.bill, WMAT.bill, true), screen: add(L.screen, WMAT.screen), roof: add(L.roof, WMAT.roof, true), neon: add(L.neon, WMAT.neon) }; add(L.ramp, WMAT.roof, true); add(L.pool, WMAT.pool); add(L.far, WMAT.far, false, true); add(L.stand, WMAT.stand, true);
-  if (W.wmask) root.add(waterMaskMesh(W));
+  if (W.osmMeshes) W.osmMeshes(W, L, add);   // the real map's roads and ground, built tile by tile
+  if (W.wmask && !W.osm) root.add(waterMaskMesh(W));
   else if (W.waters) { const wl = []; for (const r of W.waters) for (const q of subtractRects(r, W.dry)) wl.push(quadF(q.x0, q.z0, q.x1, q.z1, -0.015, () => [0, 0])); const wm = new THREE.Mesh(mergeGeos(wl), WMAT.water); wm.receiveShadow = true; root.add(wm); }
   // ---- instanced trees ----
   // Trees are split into map tiles. Each tile carries its own bounds, so three.js skips tiles that are off screen (and out
   // of the shadow camera), tiles beyond the fog are hidden, and tiles past the detail distance swap to simple trees.
   W.inst = { trees: {}, props: {}, tl: null, treeTiles: [] };
-  const TILE = 170;
+  const TILE = W.treeTile || 170;
   for (const type of ['oak', 'palm', 'cactus', 'pine', 'rock']) {
     const list = W.trees.filter(t => t.type === type); if (!list.length) continue;
     for (const t of list) { t.y = heightAt(t.x, t.z); t.tint = 0.85 + rng() * 0.3; }   // same random sequence as before, so the world doesn't change

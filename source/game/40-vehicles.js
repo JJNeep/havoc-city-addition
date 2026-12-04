@@ -825,7 +825,7 @@ function aiSetEdge(v, eid, from) {
 }
 function bez(ai, t, o) { const u = 1 - t; o.x = u * u * ai.Ex + 2 * u * t * ai.Cx + t * t * ai.Xx; o.z = u * u * ai.Ez + 2 * u * t * ai.Cz + t * t * ai.Xz; return o; }
 function aiChooseNext(v, node, fromEdge) {
-  const N = W.nodes[node], opts = N.edges.filter(e => e !== fromEdge);
+  const N = W.nodes[node], all = N.edges.filter(e => e !== fromEdge), fwd = all.filter(eid => { const E = W.edges[eid]; return !E.one || E.a === node; }), opts = fwd.length ? fwd : all;   // one-way streets only the right way
   if (!opts.length) return -1;
   const other = eid => { const E = W.edges[eid]; return E.a === node ? E.b : E.a; };
   if (v.ai && v.ai.target != null) {
@@ -968,6 +968,7 @@ function aiSnapToRoad(v) {
     const toA = W.routeDist(e.a, v.ai.target), toB = W.routeDist(e.b, v.ai.target);
     from = toB < toA ? e.a : e.b;
   }
+  if (e.one) from = e.a;
   aiSetEdge(v, e.id, from);
 }
 const POL_SEEN = { any: false };
@@ -1078,7 +1079,7 @@ function randomLanePoint(cx, cz, minR, maxR, avoidView) {
   camera.getWorldDirection(_v4);
   const pool = W.big ? lanePool(cx, cz, maxR) : null; if (pool && !pool.n) return null;
   for (let tries = 0; tries < 40; tries++) {
-    const e = pool ? poolPick(pool) : pick(W.edges), from = Math.random() < 0.5 ? e.a : e.b, A = W.nodes[from], B = W.nodes[from === e.a ? e.b : e.a];
+    const e = pool ? poolPick(pool) : pick(W.edges), from = e.one || Math.random() < 0.5 ? e.a : e.b, A = W.nodes[from], B = W.nodes[from === e.a ? e.b : e.a];
     const dx = (B.x - A.x) / e.len, dz = (B.z - A.z) / e.len, s = rand(W.hw + 6, e.len - W.hw - 12);
     const x = A.x + dx * s - dz * LO, z = A.z + dz * s + dx * LO;
     const d = Math.hypot(x - cx, z - cz); if (d < minR || d > maxR) continue;
