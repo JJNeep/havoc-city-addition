@@ -128,9 +128,10 @@ function collapseStruct(s, bx, bz, quiet) {
   for (const b of s.boxes) b.h0 = b.h;
   for (const m of s.hide) if (m) m.visible = false;
   STR.active.push(s);
-  if (quiet) { s.t = s.dur * 0.995; if (s.station && s.kind === 'shop') s.station.wrecked = true; return; }   // it fell before we got here: skip straight to rubble
+  if (quiet) { s.t = s.dur * 0.995; if (s.station && s.kind === 'shop') s.station.wrecked = true; if (s.osm != null) osmbCollapsed(s); return; }   // it fell before we got here: skip straight to rubble
   if (!s.vox) collapseChunks(s);   // chunks peel off the walls as it comes down (61b-rubble.js)
-  if (!s.netRemote && !BOOM.quietNet) netFx(['c', STR.list.indexOf(s)]);
+  if (s.osm != null) osmbCollapsed(s);   // a real Perth building (35b-osmbldg.js): stays down, and the other players hear about it
+  else if (!s.netRemote && !BOOM.quietNet) netFx(['c', STR.list.indexOf(s)]);
   const camD = Math.hypot(cx - camera.position.x, cz - camera.position.z);
   BOOM.sounds.push({ t: GT + camD / 340, v: clamp(1.1 - camD / 400, 0.1, 1), big: H > 20, far: camD, collapse: true });
   G.shake = Math.max(G.shake, clamp(1 - camD / (60 + H * 2), 0, 1) * 1.4);

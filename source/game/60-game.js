@@ -225,7 +225,7 @@ function rbxPointer(ask) {
 // how far along the line from the player to the camera the first tall building is (1 = nothing in the way)
 function camOcclude(sx, sz, sy, tx, tz) {
   let best = 1;
-  if (!SHOP.inside) for (const b of W.tallBoxes) { if (b.x1 < Math.min(sx, tx) - 1 || b.x0 > Math.max(sx, tx) + 1 || b.z1 < Math.min(sz, tz) - 1 || b.z0 > Math.max(sz, tz) + 1) continue; if (b.h < sy) continue; const t = segBox(sx, sz, tx, tz, { x0: b.x0 - 0.4, z0: b.z0 - 0.4, x1: b.x1 + 0.4, z1: b.z1 + 0.4 }); if (t >= 0 && t < best) best = t; }
+  if (!SHOP.inside) for (const b of tallNear(sx, sz, tx, tz)) { if (b.x1 < Math.min(sx, tx) - 1 || b.x0 > Math.max(sx, tx) + 1 || b.z1 < Math.min(sz, tz) - 1 || b.z0 > Math.max(sz, tz) + 1) continue; if (b.h < sy) continue; const t = segBox(sx, sz, tx, tz, { x0: b.x0 - 0.4, z0: b.z0 - 0.4, x1: b.x1 + 0.4, z1: b.z1 + 0.4 }); if (t >= 0 && t < best) best = t; }
   return best;
 }
 const CAM_MODES = [{ d: 7.4, h: 2.7, look: 3.5, name: 'Chase' }, { d: 12, h: 4.4, look: 4, name: 'Far chase' }, { d: 0, h: 0, look: 0, name: 'Hood' }];
@@ -314,7 +314,7 @@ function updateCamera(dt) {
     let tx = F.x - fx * d, tz = F.z - fz * d;
     const sx = F.x, sz = F.z;
     let best = 1;
-    if (!SHOP.inside) for (const b of W.tallBoxes) { if (b.x1 < Math.min(sx, tx) - 1 || b.x0 > Math.max(sx, tx) + 1 || b.z1 < Math.min(sz, tz) - 1 || b.z0 > Math.max(sz, tz) + 1) continue; if (b.h < sy) continue; const t = segBox(sx, sz, tx, tz, { x0: b.x0 - 0.4, z0: b.z0 - 0.4, x1: b.x1 + 0.4, z1: b.z1 + 0.4 }); if (t >= 0 && t < best) best = t; }
+    if (!SHOP.inside) for (const b of tallNear(sx, sz, tx, tz)) { if (b.x1 < Math.min(sx, tx) - 1 || b.x0 > Math.max(sx, tx) + 1 || b.z1 < Math.min(sz, tz) - 1 || b.z0 > Math.max(sz, tz) + 1) continue; if (b.h < sy) continue; const t = segBox(sx, sz, tx, tz, { x0: b.x0 - 0.4, z0: b.z0 - 0.4, x1: b.x1 + 0.4, z1: b.z1 + 0.4 }); if (t >= 0 && t < best) best = t; }
     const want = best < 1 ? Math.max(0.18, best - 0.04) : 1;
     CAM.frac = want < (CAM.frac || 1) ? want : lerp(CAM.frac || 1, want, damp(2.5, dt));
     tx = sx + (tx - sx) * CAM.frac; tz = sz + (tz - sz) * CAM.frac;
@@ -665,7 +665,7 @@ function loadWorld(id) {
   PROPS.active.length = 0; PROPS.emitters.length = 0; clearBoom();
   W = genWorld(id);
   DECALS.clear();
-  W.group = buildWorldMeshes(W); scene.add(W.group); buildShops(); initStructs(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
+  W.group = buildWorldMeshes(W); scene.add(W.group); buildShops(); initStructs(); osmbInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
   for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } VEH.list.push(v); }
   spawnForSale(); clearThieves();
   APP.worldId = id;
@@ -793,6 +793,7 @@ function gameUpdate(rdt) {
   for (let s = 0; s < sub; s++) { for (const v of VEH.list) { stepVehicle(v, h); collideStatic(v); } collideVehicles(); }
   netUpdate(dt); updatePlanes(dt);
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt); updateGunship(dt);
+  if (OSMB.on) { const F = PF(); osmbStream(dt, camera.position.x, camera.position.z, 0, F ? F.x : camera.position.x, F ? F.z : camera.position.z); }
   updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }

@@ -118,6 +118,7 @@ function netWD() {
   const out = [];
   for (let i = 0; i < STR.list.length && out.length < 160; i++) if (STR.list[i].state) out.push(i.toString(36));
   SHOP.list.forEach((st, i) => { if (st.blown) out.push('g' + i); });
+  if (OSMB.on) { let n = 0; for (const id of OSMB.gone) { if (n++ > 240) break; out.push('~' + id.toString(36)); } }   // real Perth buildings that came down
   return out.join(',');
 }
 function netApplyWD(N, s) {
@@ -125,6 +126,7 @@ function netApplyWD(N, s) {
   N.wdSeen = s.wd;
   for (const tok of s.wd.split(',')) {
     if (!tok) continue;
+    if (tok[0] === '~') { osmbNetCollapse(parseInt(tok.slice(1), 36), true); continue; }
     if (tok[0] === 'g') { const st = SHOP.list[parseInt(tok.slice(1), 10)]; if (st && !st.blown) try { netApplyFx(N, [0, 'g', parseInt(tok.slice(1), 10)]); } catch (e) { } continue; }
     const st = STR.list[parseInt(tok, 36)];
     if (st && !st.state) { st.netRemote = true; st.byPlayer = false; collapseStruct(st, (st.x0 + st.x1) / 2, (st.z0 + st.z1) / 2, true); }
@@ -155,6 +157,8 @@ function netApplyFx(N, e) {
   } else if (t === 'c') {
     const s = STR.list[nnum(e[2], -1)];
     if (s && !s.state) { s.netRemote = true; s.byPlayer = false; collapseStruct(s, (s.x0 + s.x1) / 2 + rand(-5, 5), (s.z0 + s.z1) / 2 + rand(-5, 5)); }
+  } else if (t === 'co') {   // another player knocked down a real Perth building
+    osmbNetCollapse(Math.round(nnum(e[2], NaN)), false);
   } else if (t === 'g') {
     const st = SHOP.list[nnum(e[2], -1)];
     if (st && !st.blown) {

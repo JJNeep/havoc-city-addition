@@ -127,7 +127,8 @@ function vehGround(v) {
 }
 // a car coming down hard on a building goes through the roof (and the floors under it, while it's still falling fast enough)
 function roofSmash(v, b, gh, imp) {
-  const S = b && b.struct; if (!S || S.kind !== 'bldg' || S.state || v.remote) return false;
+  const S = b && b.struct; if (S && S.kind === 'osm' && !S.state && !v.remote && imp > 12) { hitStruct(S, (imp - 8) * 14 * Math.sqrt(v.mass / 1400), v.x, gh, v.z, v === G.player ? 'hero' : null); return false; }   // a real Perth building: a hard landing shakes it, enough and it falls
+  if (!S || S.kind !== 'bldg' || S.state || v.remote) return false;
   const need = 12 * Math.sqrt(1400 / v.mass); if (imp < need) return false;
   const r = clamp(Math.max(v.front, -v.rear) + 0.6 + (imp - need) * 0.05, 2.2, 4.6);
   const n = voxCarve(S, v.x, gh - 0.45, v.z, r, imp * 0.12, v === G.player, voxCrashShock(v.mass, imp) * (voxIsSmall(S) ? 1 : 0.15));
@@ -1024,7 +1025,7 @@ function segBox(x0, z0, x1, z1, b) {
 }
 function segmentBlocked(x0, z0, x1, z1) {
   const mnx = Math.min(x0, x1), mxx = Math.max(x0, x1), mnz = Math.min(z0, z1), mxz = Math.max(z0, z1);
-  for (const b of W.tallBoxes) { if (b.h < 4 || b.x1 < mnx || b.x0 > mxx || b.z1 < mnz || b.z0 > mxz) continue; if (segBox(x0, z0, x1, z1, b) >= 0) return true; }
+  for (const b of tallNear(x0, z0, x1, z1)) { if (b.h < 4 || b.x1 < mnx || b.x0 > mxx || b.z1 < mnz || b.z0 > mxz) continue; if (segBox(x0, z0, x1, z1, b) >= 0) return true; }
   return false;
 }
 

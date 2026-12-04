@@ -4,6 +4,14 @@
 let W = null;
 let GT = 0; // game time (seconds)
 const LO = 3; // lane offset from road centre
+// tall things near a line: a big map asks its box grid instead of looking through every one
+const _tbq = [];
+function tallNear(x0, z0, x1, z1) {
+  if (!W.big) return W.tallBoxes;
+  W.boxGrid.query(Math.min(x0, x1) - 1, Math.min(z0, z1) - 1, Math.max(x0, x1) + 1, Math.max(z0, z1) + 1, _tbq);
+  let n = 0; for (const b of _tbq) if (b.h > 2.5 && !b.gone && b.kind !== 'wall' && b.kind !== 'tree') _tbq[n++] = b;
+  _tbq.length = n; return _tbq;
+}
 class Grid {
   constructor(cell, tag) { this.c = cell; this.m = new Map(); this.st = 1; this.f = '_g' + tag; }
   k(ix, iz) { return ix * 100003 + iz; }
@@ -357,7 +365,7 @@ function finalizeWorld(W) {
   W.nodeGrid = new Grid(48, 'n'); for (const nd of W.nodes) W.nodeGrid.insert(nd, nd.x, nd.z, nd.x, nd.z);
   W.blockGrid = new Grid(32, 'b'); for (const b of W.blocks) W.blockGrid.insert(b, b.x0, b.z0, b.x1, b.z1);
   W.boxGrid = new Grid(16, 'x'); for (const b of W.boxes) W.boxGrid.insert(b, b.x0, b.z0, b.x1, b.z1);
-  W.tallBoxes = W.boxes.filter(b => b.h > 2.5 && b.kind !== 'wall');
+  W.tallBoxes = W.boxes.filter(b => b.h > 2.5 && b.kind !== 'wall' && !(W.big && b.kind === 'tree'));
   if (W.shapes && W.shapes.length) { W.shapeGrid = new Grid(24, 's'); for (const s of W.shapes) W.shapeGrid.insert(s, s.bx0, s.bz0, s.bx1, s.bz1); }
   // pedestrian loops around each block on the sidewalk
   W.loops = [];
