@@ -7,7 +7,8 @@
 const STORE_SITES = {
   neon: [[108, -108, 'x0', 'gun'], [-180, 36, 'x1', 'jewel'], [36, 180, 'z0', 'disguise'], [-36, 108, 'z0', 'bank'], [180, 36, 'x0', 'mech']],
   sand: [[0, -45, 'z1', 'gun'], [-90, -135, 'z1', 'jewel'], [-180, 45, 'x1', 'disguise'], [90, 45, 'z0', 'bank'], [180, 135, 'z0', 'mech']],
-  perth: [[55, -60, 'z1', 'gun'], [125, -120, 'z1', 'jewel'], [-85, -280, 'z1', 'disguise'], [-15, -60, 'z1', 'bank'], [265, 0, 'x0', 'mech']],
+  perthlegacy: [[55, -60, 'z1', 'gun'], [125, -120, 'z1', 'jewel'], [-85, -280, 'z1', 'disguise'], [-15, -60, 'z1', 'bank'], [265, 0, 'x0', 'mech']],
+  perth: [],   // picked on Perth's real streets by perthLand (35g-perthgen.js)
   base: [[-305, -35, 'z1', 'gun'], [-395, 55, 'z0', 'jewel'], [-485, -35, 'z1', 'disguise'], [-395, -35, 'z1', 'bank'], [-305, 55, 'z0', 'mech']],
   nyc: [[72.5, -26, 'x0', 'gun'], [-97.5, -78, 'z1', 'jewel'], [72.5, 78, 'z0', 'disguise'], [-97.5, -234, 'z1', 'bank'], [157.5, 78, 'x1', 'mech']]
 };

@@ -7,7 +7,8 @@
 // stunt run along the front (a long run-up, a big kicker, a dirt landing strip and space to stop)
 const CONSTRUCT_SITES = {
   neon: { b: [78, 150, 210, 210], face: 'z1' },
-  perth: { b: [166, -144, 294, -96], face: 'z0' },
+  perthlegacy: { b: [166, -144, 294, -96], face: 'z0' },
+  perth: { b: [548.5, 231.5, 676.5, 279.5], face: 'z1' },   // Lathlain, below the stadium: perthLand keeps this plot clear
   nyc: { b: [121, 110, 194, 254], face: 'x0' }
 };
 const CON = { site: null, state: 'ready', t: 0, runs: 0, crane: null, pipes: [], tanks: null, resetT: 0 };

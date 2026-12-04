@@ -98,14 +98,16 @@ function spawnPedAt(x, z, kind) {
   const n = nearestLoopCorner(x, z); p.loop = n.loop; p.corner = n.corner; p.tx = W.loops[n.loop].pts[n.corner][0]; p.tz = W.loops[n.loop].pts[n.corner][1];
   return p;
 }
+const _plq = [];
 function spawnPed(minR, maxR) {
   const P = PF(), slot = PED.list.find(p => !p.active && !p.reserved); if (!P || !slot || !W.loops.length) return;
+  const pool = W.big ? W.loopGrid.query(P.x - maxR, P.z - maxR, P.x + maxR, P.z + maxR, _plq) : W.loops; if (!pool.length) return;
   for (let t = 0; t < 25; t++) {
-    const L = pick(W.loops); const k = (Math.random() * 4) | 0, k2 = (k + 1) % 4, f = Math.random();
+    const L = pick(pool); const k = (Math.random() * 4) | 0, k2 = (k + 1) % 4, f = Math.random();
     const x = lerp(L.pts[k][0], L.pts[k2][0], f), z = lerp(L.pts[k][1], L.pts[k2][1], f);
     const d = Math.hypot(x - P.x, z - P.z); if (d < minR || d > maxR) continue;
     const p = slot; initPed(p, x, z, 'civ');
-    p.loop = W.loops.indexOf(L); p.corner = p.dir > 0 ? k2 : k;
+    p.loop = L.i != null ? L.i : W.loops.indexOf(L); p.corner = p.dir > 0 ? k2 : k;
     const tg = L.pts[p.corner]; p.tx = tg[0]; p.tz = tg[1]; p.h = Math.atan2(p.tx - x, p.tz - z);
     return p;
   }

@@ -31,6 +31,21 @@ const MISSIONS = {
         { t: 'deliver', at: CHOP, r: 7, minHealth: 0.3, text: 'Deliver the cruiser to the chop shop' }] }
   ],
   perth: [
+    { id: 'pr1', name: 'Freeway Lap', blurb: 'A lap of the river: west along Mounts Bay Road, over the Narrows Bridge, down the Kwinana Freeway into South Perth, back over the Causeway and along Riverside Drive.', giver: [41, 75.4], reward: 1600, time: 150,
+      steps: [{ t: 'cps', pts: [[-167.1, 92.6], [-291.9, 200.7], [-288.7, 279.8], [-265.8, 429], [56.7, 484.7], [362.1, 417.1], [446.2, 287.2], [303.1, 182.5], [155.7, 187.5], [56.4, 147.8]], text: 'Checkpoint' }] },
+    { id: 'pr2', name: 'Quay Run', blurb: 'A crate of champagne for a launch at Elizabeth Quay, from a bar in Northbridge. Every bump costs you.', giver: [-7.5, -204], reward: 1200, time: 75,
+      steps: [{ t: 'goto', car: true, at: [-23, 117.6], r: 7, maxLoss: 0.3, text: 'Deliver the crate to Elizabeth Quay' }] },
+    { id: 'pr3', name: 'Stadium Heist', blurb: 'A yellow Comet R is parked outside Perth Stadium on Burswood. A buyer in West Perth wants it in one piece.', giver: [300.1, -129.3], reward: 2000, time: 190,
+      steps: [{ t: 'steal', at: [618, 22, Math.PI / 2], car: { body: 'comet', paint: '#f5c400', finish: 'metallic', spoiler: 'wing', rim: 'mesh', rimColor: '#1b1d21', tint: 2, stripes: true, stripe: '#121316' }, text: 'Steal the yellow Comet R at the stadium' },
+        { t: 'deliver', at: [-285.4, -131.1], r: 8, minHealth: 0.5, text: 'Deliver it to the buyer by the freeway in West Perth' }] },
+    { id: 'pr4', name: 'City Beach Getaway', blurb: 'Grab some heat by Kings Park, shake the police, then lie low at City Beach.', giver: [-386.9, -12.1], reward: 2400,
+      steps: [{ t: 'wanted', stars: 3 }, { t: 'evade', text: 'Lose the police' }, { t: 'goto', car: true, at: [-1901.1, -563.6], r: 8, text: 'Lie low at City Beach' }] },
+    { id: 'pr5', name: 'Swan Dive', blurb: 'An insurance job. Take the silver Brute SS parked by the zoo in South Perth and sink it in the Swan River, then swim back.', giver: [-167.9, 409.1], reward: 2200, time: 200,
+      steps: [{ t: 'steal', at: [-80.1, 475.4, Math.PI / 2], car: { body: 'brute', paint: '#b8bcc2', finish: 'metallic', rim: 'classic', rimColor: '#c9ccd2' }, text: 'Steal the silver Brute SS' },
+        { t: 'sink', text: 'Drive it into the Swan River', at: [-100, 300] },
+        { t: 'goto', at: [-100, 404], r: 6, foot: true, text: 'Swim back to the South Perth foreshore' }] }
+  ],
+  perthlegacy: [
     { id: 'p1', name: 'Freeway Lap', blurb: 'A lap of the city: Mounts Bay Road, Fraser Avenue, the Narrows Bridge, South Perth and back over the Causeway.', giver: [60, -21.5], reward: 1600, time: 160,
       steps: [{ t: 'cps', pts: [[160, -30], [230, -30], [300, -90], [300, -30], [300, 160], [300, 370], [180, 450], [-20, 450], [-120, 370], [-120, 160], [-120, 30], [-330, 30], [-330, -60], [-200, -60], [-120, -60], [-50, -90]], text: 'Checkpoint' }] },
     { id: 'p2', name: 'Quay Run', blurb: 'A crate of champagne for a launch at Elizabeth Quay. Every bump costs you.', giver: [55, -241.5], reward: 1200, time: 70,
@@ -72,7 +87,7 @@ const MISSIONS = {
   ]
 };
 // ---------- the airport heist: Vic waits outside the terminal ----------
-const HIDEOUTS = { base: [-620, -215], nyc: [-250, 240], neon: [-238, 150], sand: [-265, 120], perth: [-490, -100] };
+const HIDEOUTS = { base: [-620, -215], nyc: [-250, 240], neon: [-238, 150], sand: [-265, 120], perth: [347.9, -144], perthlegacy: [-490, -100] };   // Perth: a lock-up in East Perth
 function heistDef(id) {
   const A = AIRPORT_SITES[id], P = (u, v) => [A.ox + u * A.ux + v * A.vx, A.oz + u * A.uz + v * A.vz], yaw = (du, dv) => Math.atan2(du * A.ux + dv * A.vx, du * A.uz + dv * A.vz);
   const van = P(-262, 96), gate = P(-248, 64.6);
@@ -87,7 +102,7 @@ function heistDef(id) {
       { t: 'evade', text: 'Lose the police (a respray at the mechanic helps)' },
       { t: 'deliver', at: HIDEOUTS[id], r: 8, minHealth: 0.08, text: 'Get the gold to the hideout' }] };
 }
-for (const id of ['neon', 'sand', 'perth', 'nyc']) if (MISSIONS[id] && AIRPORT_SITES[id]) MISSIONS[id].push(heistDef(id));
+for (const id of ['neon', 'sand', 'perth', 'perthlegacy', 'nyc']) if (MISSIONS[id] && AIRPORT_SITES[id]) MISSIONS[id].push(heistDef(id));
 const FLIP_BLURB = 'A freestyle team is scouting riders. Take their dirt bike, hit a ramp, pull a backflip in the air and land it clean. Nail it and they give you their best bike.';
 function flipDef(id) {
   let giver, at, ramp = null;

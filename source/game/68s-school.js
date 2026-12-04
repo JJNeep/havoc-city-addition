@@ -6,8 +6,8 @@
 //  any trouble nearby. Weapons can't be used on school grounds.
 // =====================================================================
 // [x, z, face]: a point inside the block to turn into a school, and the street it faces
-const SCHOOL_SITES = { neon: [-180, 180, 'z0'], sand: [180, -135, 'z1'], perth: [-280, -350, 'z1'], nyc: [157.5, -78, 'z0'], base: [-305, 145, 'z0'] };
-const SCHOOL_NAMES = { neon: 'NEON HEIGHTS PRIMARY SCHOOL', sand: 'SANDPORT PRIMARY SCHOOL', perth: 'PERTH NORTH PRIMARY SCHOOL', nyc: 'P.S. 42 ELEMENTARY', base: 'DUST CREEK ELEMENTARY' };
+const SCHOOL_SITES = { neon: [-180, 180, 'z0'], sand: [180, -135, 'z1'], perth: null, perthlegacy: [-280, -350, 'z1'], nyc: [157.5, -78, 'z0'], base: [-305, 145, 'z0'] };
+const SCHOOL_NAMES = { neon: 'NEON HEIGHTS PRIMARY SCHOOL', sand: 'SANDPORT PRIMARY SCHOOL', perth: 'PERTH NORTH PRIMARY SCHOOL', perthlegacy: 'PERTH NORTH PRIMARY SCHOOL', nyc: 'P.S. 42 ELEMENTARY', base: 'DUST CREEK ELEMENTARY' };
 function markSchoolBlocks(W, id) {
   const s = SCHOOL_SITES[id]; if (!s) return;
   const b = W.blocks.find(q => s[0] > q.x0 && s[0] < q.x1 && s[1] > q.z0 && s[1] < q.z1);
@@ -58,7 +58,7 @@ BLOCK_FILL.school = (W, b, rng) => {
     }
     for (let k = 0; k < 3; k++) { const bu = gu + 2 + k * 4, bv = yard1 - 1.2; Dt(bu - 1, bv - 0.25, bu + 1, bv + 0.25, 0.35, 0.45, '#6b5a45'); }
   }
-  for (const [u, v] of [[yu1 - 1.5, yard1 - 1.5], [yu0 + 1.5, yard1 - 1.5]]) { const [x, z] = gsPt(F, u, v); addTree(W, W.id === 'neon' || W.id === 'nyc' || W.id === 'perth' ? 'oak' : 'palm', x, z, 0.75); }
+  for (const [u, v] of [[yu1 - 1.5, yard1 - 1.5], [yu0 + 1.5, yard1 - 1.5]]) { const [x, z] = gsPt(F, u, v); addTree(W, W.id === 'neon' || W.id === 'nyc' || W.style === 'perth' ? 'oak' : 'palm', x, z, 0.75); }
   // the playground fence, with a pedestrian gate by the side path (cars can't get in)
   const gate = [bw + 2.2, bw + 4]; const fh = 2.2, fruns = [];
   fruns.push(['u', yard0, yu0 - 0.5, gate[0]], ['u', yard0, gate[1], yu1 + 0.5], ['u', yard1 + 0.5, yu0 - 0.5, yu1 + 0.5], ['v', yu0 - 0.5, yard0, yard1 + 0.5], ['v', yu1 + 0.5, yard0, yard1 + 0.5]);

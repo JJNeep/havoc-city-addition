@@ -157,9 +157,9 @@ function colorize(g, col) {
   for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
 }
-function mergeGeos(list) {
-  let total = 0; const parts = [], ranges = [];
-  for (const g0 of list) { if (!g0) { ranges.push(null); continue; } const g = g0.index ? g0.toNonIndexed() : g0; ranges.push([total, g.attributes.position.count]); parts.push(g); total += g.attributes.position.count; }
+function mergeGeos(list, order) {
+  let total = 0; const parts = [], ranges = new Array(list.length).fill(null);
+  for (const i of order || list.keys()) { const g0 = list[i]; if (!g0) continue; const g = g0.index ? g0.toNonIndexed() : g0; ranges[i] = [total, g.attributes.position.count]; parts.push(g); total += g.attributes.position.count; }
   const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2), col = new Float32Array(total * 3);
   let o = 0, anyCol = false;
   for (const g of parts) {

@@ -71,7 +71,7 @@ function updatePlaneGun(dt) {
 }
 
 // ---------- the secret pug ----------
-const PUG_SITES = { base: [-470, 160], neon: [-58, -14], sand: [270, 150], perth: [-300, -20], nyc: [-120, 248] };
+const PUG_SITES = { base: [-470, 160], neon: [-58, -14], sand: [270, 150], perth: [-500, 150], perthlegacy: [-300, -20], nyc: [-120, 248] };
 const PUG = { obj: null, rain: [], geo: null, mat: null, found: false, squish: 0 };
 function buildPug(sc) {
   const g = new THREE.Group(), M = (c, r) => new THREE.MeshStandardMaterial({ color: C(c), roughness: r == null ? 0.95 : r });
@@ -385,7 +385,7 @@ function setupMedkits() {
     MED.mesh = new THREE.InstancedMesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: C('#5a1414'), emissiveIntensity: 0.5 }), 24);
     MED.mesh.frustumCulled = false; scene.add(MED.mesh);
   }
-  const rng = mulberry32(991 + W.id.length * 13);
+  const rng = mulberry32(991 + W.sid.length * 13);
   for (let k = 0; k < 16 && W.loops.length; k++) {
     const L = W.loops[(rng() * W.loops.length) | 0], c = (rng() * 4) | 0, c2 = (c + 1) % 4, f = 0.25 + rng() * 0.5;
     MED.list.push({ x: lerp(L.pts[c][0], L.pts[c2][0], f), z: lerp(L.pts[c][1], L.pts[c2][1], f), t: 0 });

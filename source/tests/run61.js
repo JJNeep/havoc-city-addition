@@ -1,9 +1,9 @@
-// smoke: every map loads cleanly; Perth: drive south out of South Perth past the old wall
+// smoke: every map loads cleanly; Perth (Legacy): drive south out of South Perth past the old wall
 const { chromium } = require('playwright');
 const SP = process.argv[2];
 (async () => {
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  for (const MAP of ['perth', 'neon', 'sand', 'nyc', 'base']) {
+  for (const MAP of ['perth', 'perthlegacy', 'neon', 'sand', 'nyc', 'base', 'test']) {
     const page = await browser.newPage({ viewport: { width: 1000, height: 600 } });
     const errs = [];
     page.on('pageerror', e => errs.push('pageerror: ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 3).join(' | ')));
@@ -15,7 +15,7 @@ const SP = process.argv[2];
     await page.evaluate(m => { Object.assign(window.__havoc.settings, { map: m, quality: 'medium', trafficDensity: 20, pedDensity: 20, police: 'off', time: 'day' }); }, MAP);
     await page.click(`.mapcard[data-map="${MAP}"]`); await page.click('#playBtn'); await page.waitForTimeout(4000);
     let extra = '';
-    if (MAP === 'perth') {
+    if (MAP === 'perthlegacy') {
       await page.evaluate(() => { const H = window.__havoc, v = H.G.player; v.place(80, 452, 0, 0); });
       await page.keyboard.down('KeyW'); const zs = [];
       for (let k = 0; k < 60; k++) { const z = await page.evaluate(() => Math.round(window.__havoc.G.player.z)); zs.push(z); if (z > 600) break; await page.waitForTimeout(400); }

@@ -67,14 +67,14 @@ function bigMapZoom(f, sx, sy) {
   BM.cx = wx - (px - w / 2) / BM.s; BM.cz = wz - (py - h / 2) / BM.s;
   if (BM.s !== s0) { clampBigMap(); drawBigMap(); }
 }
-const BM_BG = { base: '#211d16', nyc: '#0f1217', neon: '#0f1217', sand: '#211d16', perth: '#1a2119', test: '#22201b' };
+const BM_BG = { base: '#211d16', nyc: '#0f1217', neon: '#0f1217', sand: '#211d16', perth: '#1a2119', perthlegacy: '#1a2119', test: '#22201b' };
 function drawBigMap() {
   if (!BM.open) return;
   const cv = BM.cv, g = BM.g, w = cv.width, h = cv.height, M = W.mini, s = BM.s, u = BM.dpr;
   const tx = w / 2 - BM.cx * s, ty = h / 2 - BM.cz * s;
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = BM_BG[W.id] || '#0f1217'; g.fillRect(0, 0, w, h);
   g.setTransform(s, 0, 0, s, tx, ty);
-  if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); }
+  if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); drawMiniWater(g, M); }
   g.fillStyle = (W.miniFlat || '#1f232b'); g.fill(M.flats);
   if (M.air) { g.fillStyle = '#343941'; g.fill(M.air); }
   g.fillStyle = '#2a2f39'; g.fill(M.blocks); g.fillStyle = '#2b5132'; g.fill(M.parks);

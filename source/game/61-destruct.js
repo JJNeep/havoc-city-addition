@@ -47,9 +47,9 @@ function initStructs() {
     if (c) STR.list.push(c); STR.list.push(s);
   }
   // ordinary buildings: a base with its own collider, plus any tiers stacked on top
-  const tiers = [];
+  const tiers = [], bg = new Grid(16, 'B'), bq = []; for (const q of bBoxes) bg.insert(q, q.x0, q.z0, q.x1, q.z1);
   for (const b of W.bldgs) {
-    const box = bBoxes.find(q => Math.abs(q.x0 - b.x0) < 0.05 && Math.abs(q.x1 - b.x1) < 0.05 && Math.abs(q.z0 - b.z0) < 0.05 && Math.abs(q.z1 - b.z1) < 0.05 && Math.abs(q.h - (b.y + b.h)) < 0.2 && !q.struct);
+    const box = bg.query(b.x0, b.z0, b.x1, b.z1, bq).find(q => Math.abs(q.x0 - b.x0) < 0.05 && Math.abs(q.x1 - b.x1) < 0.05 && Math.abs(q.z0 - b.z0) < 0.05 && Math.abs(q.z1 - b.z1) < 0.05 && Math.abs(q.h - (b.y + b.h)) < 0.2 && !q.struct);
     if (!box) { tiers.push(b); continue; }
     const s = newStruct(b.x0, b.z0, b.x1, b.z1, b.y, b.y + b.h, b.col, 'bldg');
     s.boxes.push(box); s.bldgs.push(b); box.struct = s;

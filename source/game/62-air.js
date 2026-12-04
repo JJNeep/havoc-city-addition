@@ -8,7 +8,7 @@ const PLANE_DEFS = {
   stinger: { name: 'Stinger', kind: 'jet', len: 11.6, span: 8.8, thrust: 17, vmax: 138, vstall: 36, vrot: 44, roll: 2.5, pitchRate: 1.2, turnMax: 1.45, yawAssist: 0.75, hp: 150, camD: 19, camH: 5.2, eye: 2.32, cockZ: 3.2, pitchMax: 1.15, mass: 4200, fus: [[0, 3.6], [0, 0.8], [0, -2.4]], fusR: 1.1 }
 };
 // [x, z, face] of the airport's city-facing edge; v points away from the city
-const AIRPORT_SITES = { nyc: { ox: 252, oz: 0, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' }, neon: { ox: 262, oz: 0, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' }, sand: { ox: -310, oz: 0, ux: 0, uz: 1, vx: -1, vz: 0, tex: 'sand' }, perth: { ox: 600, oz: 60, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' } };
+const AIRPORT_SITES = { perthlegacy: { ox: 600, oz: 60, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' }, nyc: { ox: 252, oz: 0, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' }, neon: { ox: 262, oz: 0, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' }, sand: { ox: -310, oz: 0, ux: 0, uz: 1, vx: -1, vz: 0, tex: 'sand' }, perth: { ox: 1702, oz: -172, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass', from: W => W.airportNode } };
 const PLANES = { list: [], spots: [], mats: null, chute: null };
 const _pf = new THREE.Vector3(), _pv = new THREE.Vector3(), _bxA = [];
 
@@ -86,7 +86,7 @@ function genAirport(W, id) {
   }
   // access road from the nearest city intersection to the terminal kerb
   const dir = A.vx;   // +1 airport to the east, -1 to the west
-  let best = null; for (const n of W.nodes) { if (!best || n.x * dir > best.x * dir + 0.5 || (Math.abs(n.x - best.x) < 0.5 && Math.abs(n.z - A.oz) < Math.abs(best.z - A.oz))) best = n; }
+  let best = A.from ? W.nodes[A.from(W)] : null; if (!best) for (const n of W.nodes) { if (!best || n.x * dir > best.x * dir + 0.5 || (Math.abs(n.x - best.x) < 0.5 && Math.abs(n.z - A.oz) < Math.abs(best.z - A.oz))) best = n; }
   const x0 = best.x + dir * W.hw, x1 = A.ox + dir * 7;
   ap.roads.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z: best.z });
   const [lx, lz] = pt(0, 29); ap.lx = lx; ap.lz = lz;

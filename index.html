@@ -501,10 +501,11 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
       <div class="maps" role="radiogroup" aria-label="Choose a map">
         <button class="mapcard" data-map="neon" role="radio" aria-checked="true"><canvas width="320" height="200"></canvas><div><b>Neon Heights</b><span>Dense downtown grid of glass towers.</span></div></button>
         <button class="mapcard" data-map="sand" role="radio" aria-checked="false"><canvas width="320" height="200"></canvas><div><b>Sandport</b><span>Beach town with a stunt park full of ramps.</span></div></button>
-        <button class="mapcard" data-map="perth" role="radio" aria-checked="false"><canvas width="320" height="200"></canvas><div><b>Perth</b><span>Swan River, Kings Park, the Narrows and Cottesloe.</span></div></button>
+        <button class="mapcard" data-map="perth" role="radio" aria-checked="false"><canvas width="320" height="200"></canvas><div><b>Perth</b><span>Traced from a real map, with traffic where the city really jams up.</span></div></button>
         <button class="mapcard" data-map="base" role="radio" aria-checked="false"><canvas width="320" height="200"></canvas><div><b>Fort Redrock</b><span>A huge desert army base with jets, tanks and attack choppers, plus a dusty town.</span></div></button>
         <button class="mapcard" data-map="nyc" role="radio" aria-checked="false"><canvas width="320" height="200"></canvas><div><b>New York</b><span>Skyscraper canyons, Times Square and Central Park.</span></div></button>
         <button class="mapcard" data-map="test" role="radio" aria-checked="false"><canvas width="320" height="200"></canvas><div><b>Testing Zone</b><span>A proving ground: loop-the-loops, a mega ramp, jumps, bumps, a banked bowl and a drag strip.</span></div></button>
+        <button class="mapcard" data-map="perthlegacy" role="radio" aria-checked="false"><canvas width="320" height="200"></canvas><div><b>Perth (Legacy)</b><span>The original Perth map: Swan River, Kings Park, the Narrows and Cottesloe.</span></div></button>
       </div>
       <div class="online" id="online" hidden>
         <div class="on-row"><b>Play with friends</b><span id="onStatus" aria-live="polite">Offline</span></div>
@@ -741,9 +742,9 @@ function colorize(g, col) {
   for (let i = 0; i < n; i++) { a[i * 3] = col.r; a[i * 3 + 1] = col.g; a[i * 3 + 2] = col.b; }
   g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g;
 }
-function mergeGeos(list) {
-  let total = 0; const parts = [], ranges = [];
-  for (const g0 of list) { if (!g0) { ranges.push(null); continue; } const g = g0.index ? g0.toNonIndexed() : g0; ranges.push([total, g.attributes.position.count]); parts.push(g); total += g.attributes.position.count; }
+function mergeGeos(list, order) {
+  let total = 0; const parts = [], ranges = new Array(list.length).fill(null);
+  for (const i of order || list.keys()) { const g0 = list[i]; if (!g0) continue; const g = g0.index ? g0.toNonIndexed() : g0; ranges[i] = [total, g.attributes.position.count]; parts.push(g); total += g.attributes.position.count; }
   const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), uv = new Float32Array(total * 2), col = new Float32Array(total * 3);
   let o = 0, anyCol = false;
   for (const g of parts) {
@@ -1855,9 +1856,10 @@ const rp = (rng, a) => a[(rng() * a.length) | 0];
 
 function genWorld(id) {
   const rng = mulberry32(id === 'neon' ? 90210 : 31337);
-  const W = { id, nodes: [], edges: [], blocks: [], bldgs: [], details: [], boxes: [], ramps: [], props: [], trees: [], parked: [], flats: [], neons: [], marks: [], decor: [], custom: [], roofs: [], bills: [], waters: null, dry: [], hw: 6, rng, rng2: mulberry32(id.length * 977 + 13) };
+  const sid = id === 'perthlegacy' ? 'perth' : id;   // the legacy Perth rolls the same dice as the Perth it was
+  const W = { id, sid, nodes: [], edges: [], blocks: [], bldgs: [], details: [], boxes: [], ramps: [], props: [], trees: [], parked: [], flats: [], neons: [], marks: [], decor: [], custom: [], roofs: [], bills: [], waters: null, dry: [], hw: 6, rng, rng2: mulberry32(sid.length * 977 + 13) };
   const addNode = (x, z) => { W.nodes.push({ id: W.nodes.length, x, z, edges: [] }); return W.nodes.length - 1; };
-  const addEdge = (a, b) => { const A = W.nodes[a], B = W.nodes[b]; const e = { id: W.edges.length, a, b, len: Math.hypot(B.x - A.x, B.z - A.z), axis: Math.abs(B.x - A.x) > Math.abs(B.z - A.z) ? 'x' : 'z' }; W.edges.push(e); A.edges.push(e.id); B.edges.push(e.id); };
+  const addEdge = (a, b) => { const A = W.nodes[a], B = W.nodes[b]; const e = { id: W.edges.length, a, b, len: Math.hypot(B.x - A.x, B.z - A.z), axis: Math.abs(B.x - A.x) > Math.abs(B.z - A.z) ? 'x' : 'z', ang: Math.abs(B.x - A.x) > 0.01 && Math.abs(B.z - A.z) > 0.01 }; W.edges.push(e); A.edges.push(e.id); B.edges.push(e.id); return e; };
   W.addBox = (x0, z0, x1, z1, h, kind) => { const b = { x0, z0, x1, z1, h, kind }; W.boxes.push(b); return b; };
   const allSides = { n: 1, s: 1, e: 1, w: 1 };
   if (id === 'neon') {
@@ -1881,6 +1883,8 @@ function genWorld(id) {
     W.groundCol = '#2a2c30'; W.miniBg = 'rgba(14,16,21,.92)'; W.miniFlat = '#1f232b';
   } else if (id === 'perth') {
     genPerth(W, rng, addNode, addEdge);
+  } else if (id === 'perthlegacy') {
+    genPerthLegacy(W, rng, addNode, addEdge);
   } else if (id === 'nyc') {
     genNYC(W, rng, addNode, addEdge);
   } else if (id === 'base') {
@@ -2138,12 +2142,20 @@ function sideProps(W, b, rng) {
 
 function finalizeWorld(W) {
   const n = W.nodes.length, rng = W.rng;
-  for (const nd of W.nodes) { nd.deg = nd.edges.length; nd.lit = nd.deg >= 3; nd.lightOff = rng() * 18; nd.lastState = ''; }
-  const D = new Float32Array(n * n).fill(1e9), NX = new Int16Array(n * n).fill(-1);
-  for (let i = 0; i < n; i++) { D[i * n + i] = 0; NX[i * n + i] = i; }
-  for (const e of W.edges) { D[e.a * n + e.b] = D[e.b * n + e.a] = e.len; NX[e.a * n + e.b] = e.b; NX[e.b * n + e.a] = e.a; }
-  for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) { const dik = D[i * n + k]; if (dik >= 1e9) continue; for (let j = 0; j < n; j++) { const d = dik + D[k * n + j]; if (d < D[i * n + j]) { D[i * n + j] = d; NX[i * n + j] = NX[i * n + k]; } } }
-  W.dist = D; W.next = NX;
+  for (const nd of W.nodes) { nd.deg = nd.edges.length; nd.lit = W.litNode ? W.litNode(nd) : nd.deg >= 3; nd.lightOff = rng() * 18; nd.lastState = ''; }
+  roadPhases(W);
+  W.routes = new Map();
+  if (n <= 400) {   // small maps: every route up front
+    const D = new Float32Array(n * n).fill(1e9), NX = new Int16Array(n * n).fill(-1);
+    for (let i = 0; i < n; i++) { D[i * n + i] = 0; NX[i * n + i] = i; }
+    for (const e of W.edges) { D[e.a * n + e.b] = D[e.b * n + e.a] = e.len; NX[e.a * n + e.b] = e.b; NX[e.b * n + e.a] = e.a; }
+    for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) { const dik = D[i * n + k]; if (dik >= 1e9) continue; for (let j = 0; j < n; j++) { const d = dik + D[k * n + j]; if (d < D[i * n + j]) { D[i * n + j] = d; NX[i * n + j] = NX[i * n + k]; } } }
+    W.routeNext = (a, t) => NX[a * n + t]; W.routeDist = (a, t) => D[a * n + t];
+  } else {          // big maps: worked out per destination when someone first heads there
+    W.routeNext = (a, t) => routeTo(W, t).next[a]; W.routeDist = (a, t) => routeTo(W, t).dist[a];
+  }
+  W.edgeGrid = new Grid(48, 'e'); for (const e of W.edges) { const A = W.nodes[e.a], B = W.nodes[e.b]; W.edgeGrid.insert(e, Math.min(A.x, B.x) - 1, Math.min(A.z, B.z) - 1, Math.max(A.x, B.x) + 1, Math.max(A.z, B.z) + 1); }
+  W.nodeGrid = new Grid(48, 'n'); for (const nd of W.nodes) W.nodeGrid.insert(nd, nd.x, nd.z, nd.x, nd.z);
   W.blockGrid = new Grid(32, 'b'); for (const b of W.blocks) W.blockGrid.insert(b, b.x0, b.z0, b.x1, b.z1);
   W.boxGrid = new Grid(16, 'x'); for (const b of W.boxes) W.boxGrid.insert(b, b.x0, b.z0, b.x1, b.z1);
   W.tallBoxes = W.boxes.filter(b => b.h > 2.5 && b.kind !== 'wall');
@@ -2155,17 +2167,24 @@ function finalizeWorld(W) {
     const i = 1.6;
     W.loops.push({ b, pts: [[b.x0 + i, b.z0 + i], [b.x1 - i, b.z0 + i], [b.x1 - i, b.z1 - i], [b.x0 + i, b.z1 - i]], cross: [[], [], [], []], cx: (b.x0 + b.x1) / 2, cz: (b.z0 + b.z1) / 2 });
   }
+  // crossings between facing sidewalk corners (looked up through grids, so big maps stay quick; same order as a full scan)
+  const cg = new Grid(24, 'c'), lg = new Grid(32, 'L'), cq = [], nq = [];
+  W.loops.forEach((lp, a) => lp.pts.forEach((p, k) => cg.insert({ a, k, x: p[0], z: p[1] }, p[0], p[1], p[0], p[1])));
+  for (const nd of W.nodes) if (nd.lit) lg.insert(nd, nd.x, nd.z, nd.x, nd.z);
+  W.loopGrid = new Grid(64, 'l'); W.loops.forEach((lp, a) => { lp.i = a; W.loopGrid.insert(lp, lp.b.x0, lp.b.z0, lp.b.x1, lp.b.z1); });
   for (let a = 0; a < W.loops.length; a++) for (let k = 0; k < 4; k++) {
     const [px, pz] = W.loops[a].pts[k];
-    for (let c = 0; c < W.loops.length; c++) { if (c === a) continue; for (let q = 0; q < 4; q++) {
-      const [qx, qz] = W.loops[c].pts[q]; let axis = null;
+    cg.query(px - 17, pz - 17, px + 17, pz + 17, cq); cq.sort((u, v) => u.a - v.a || u.k - v.k);
+    for (const o of cq) { if (o.a === a) continue;
+      const qx = o.x, qz = o.z; let axis = null;
       if (Math.abs(px - qx) < 0.5 && Math.abs(pz - qz) > 2 && Math.abs(pz - qz) < 17) axis = 'z';
       else if (Math.abs(pz - qz) < 0.5 && Math.abs(px - qx) > 2 && Math.abs(px - qx) < 17) axis = 'x';
       if (!axis) continue;
       const mx = (px + qx) / 2, mz = (pz + qz) / 2; let node = null, bd = 22;
-      for (const nd of W.nodes) { if (!nd.lit) continue; const d = Math.hypot(nd.x - mx, nd.z - mz); if (d < bd) { bd = d; node = nd; } }
-      W.loops[a].cross[k].push({ loop: c, k: q, axis, node, mx, mz });
-    } }
+      lg.query(mx - 22, mz - 22, mx + 22, mz + 22, nq); nq.sort((u, v) => u.id - v.id);
+      for (const nd of nq) { const d = Math.hypot(nd.x - mx, nd.z - mz); if (d < bd) { bd = d; node = nd; } }
+      W.loops[a].cross[k].push({ loop: o.a, k: o.k, axis, node, mx, mz });
+    }
   }
   W.spawns = W.spawnEdges.map(([a, b]) => { const e = W.edges.find(e => (e.a === a && e.b === b) || (e.a === b && e.b === a)); return { edge: e.id, from: a }; });
   // minimap paths
@@ -2181,15 +2200,17 @@ function finalizeWorld(W) {
   for (const L of W.loopTracks || []) mini.bldgs.rect(Math.min(L.ex - L.R, L.ex + L.R), L.ez - 4, 2 * L.R, L.off + 8);
   for (const r of W.waters || []) mini.water.rect(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0);
   for (const d of W.dry) if (!d.deck) mini.flats.rect(d.x0, d.z0, d.x1 - d.x0, d.z1 - d.z0);
+  if (W.wmask) mini.waterImg = waterCanvas(W);
+  if (W.miniExtra) W.miniExtra(mini);
   W.mini = mini;
 }
 function drawMapPreview(canvas, Wd) {
   const g = canvas.getContext('2d'), w = canvas.width, h = canvas.height, B = Wd.bounds;
-  g.fillStyle = Wd.id === 'neon' || Wd.id === 'nyc' ? '#14171d' : Wd.id === 'perth' ? '#263122' : '#2a251c'; g.fillRect(0, 0, w, h);
+  g.fillStyle = Wd.id === 'neon' || Wd.id === 'nyc' ? '#14171d' : Wd.style === 'perth' ? '#263122' : '#2a251c'; g.fillRect(0, 0, w, h);
   const s = Math.min(w / (B.x1 - B.x0 + 30), h / (B.z1 - B.z0 + 30));
   g.save(); g.translate(w / 2, h / 2); g.scale(s, s); g.translate(-(B.x0 + B.x1) / 2, -(B.z0 + B.z1) / 2);
-  if (Wd.waters) { g.fillStyle = '#1d4d66'; g.fill(Wd.mini.water); }
-  g.fillStyle = Wd.id === 'neon' || Wd.id === 'nyc' ? '#252a33' : Wd.id === 'perth' ? '#3b4a30' : '#4a3f2c'; g.fill(Wd.mini.flats);
+  if (Wd.waters) { g.fillStyle = '#1d4d66'; g.fill(Wd.mini.water); drawMiniWater(g, Wd.mini); }
+  g.fillStyle = Wd.id === 'neon' || Wd.id === 'nyc' ? '#252a33' : Wd.style === 'perth' ? '#3b4a30' : '#4a3f2c'; g.fill(Wd.mini.flats);
   g.fillStyle = '#2b303a'; g.fill(Wd.mini.blocks); g.fillStyle = '#2f5a35'; g.fill(Wd.mini.parks);
   g.fillStyle = Wd.id === 'sand' ? '#8a7a63' : '#56607a'; g.fill(Wd.mini.bldgs);
   g.strokeStyle = '#ffb21e'; g.globalAlpha = 0.85; g.lineWidth = 9; g.lineCap = 'square'; g.stroke(Wd.mini.roads);
@@ -2303,6 +2324,7 @@ function treeGeo(type, lo) {
 // each frame: hide tree tiles beyond the fog, use the simple trees past the detail distance
 const TREE_DETAIL = { low: 70, medium: 115, high: 170 };
 function updateTreeTiles() {
+  updateTiles();
   const T = W && W.inst && W.inst.treeTiles; if (!T || !T.length) return;
   const c = camera.position, far = scene.fog.far + 20, near = TREE_DETAIL[settings.quality] || 115;
   for (const t of T) {
@@ -2374,39 +2396,49 @@ function buildWorldMeshes(W) {
   const root = new THREE.Group(), rng = mulberry32(W.id === 'neon' ? 5 : 6), hw = W.hw;
   const L = { road: [], mark: [], side: [], grass: [], dirt: [], lot: [], sand: [], office: [], house: [], brick: [], glass: [], shopf: [], bill: [], screen: [], far: [], stand: [], roof: [], neon: [], ramp: [], pool: [], water: [] };
   // ground
-  const gsize = 6000, gg = new THREE.PlaneGeometry(gsize, gsize); gg.rotateX(-Math.PI / 2); gg.translate(0, -0.03, 0);
+  const gsize = W.big ? 10000 : 6000, gg = new THREE.PlaneGeometry(gsize, gsize); gg.rotateX(-Math.PI / 2);
+  gg.translate(W.big ? (W.bounds.x0 + W.bounds.x1) / 2 : 0, -0.03, W.big ? (W.bounds.z0 + W.bounds.z1) / 2 : 0);
   { const uv = gg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * gsize / 8, uv.getY(i) * gsize / 8); }
-  const groundMat = W.id === 'neon' || W.id === 'nyc' ? new THREE.MeshStandardMaterial({ color: C(W.groundCol), roughness: 1 }) : W.id === 'perth' ? new THREE.MeshStandardMaterial({ map: TEX.grass, color: C('#c8c48e'), roughness: 1 }) : new THREE.MeshStandardMaterial({ map: TEX.sand, color: C('#bea47e'), roughness: 1 });
+  const groundMat = W.id === 'neon' || W.id === 'nyc' ? new THREE.MeshStandardMaterial({ color: C(W.groundCol), roughness: 1 }) : W.style === 'perth' ? new THREE.MeshStandardMaterial({ map: TEX.grass, color: C('#c8c48e'), roughness: 1 }) : new THREE.MeshStandardMaterial({ map: TEX.sand, color: C('#bea47e'), roughness: 1 });
   groundMat.polygonOffset = true; groundMat.polygonOffsetFactor = 4; groundMat.polygonOffsetUnits = 8;
   const ground = new THREE.Mesh(gg, groundMat); ground.receiveShadow = true; root.add(ground);
   // rolling hills and dunes beyond the playable area, so the world doesn't end on a flat plane
-  if (['sand', 'base', 'perth', 'test'].includes(W.id)) {
-    const B = W.bounds, mx = (B.x0 + B.x1) / 2, mz = (B.z0 + B.z1) / 2, size = 3800, n = 120, M2 = 45;
+  if (['sand', 'base', 'perth', 'perthlegacy', 'test'].includes(W.id)) {
+    const B = W.bounds, mx = (B.x0 + B.x1) / 2, mz = (B.z0 + B.z1) / 2, size = W.big ? W.big.hills : 3800, n = W.big ? 190 : 120, M2 = 45;
     const hg = new THREE.PlaneGeometry(size, size, n, n); hg.rotateX(-Math.PI / 2); hg.translate(mx, 0, mz);
     const hp = hg.attributes.position, huv = hg.attributes.uv;
     for (let i = 0; i < hp.count; i++) {
       const x = hp.getX(i), z = hp.getZ(i), dx = Math.max(B.x0 - M2 - x, 0, x - B.x1 - M2), dz = Math.max(B.z0 - M2 - z, 0, z - B.z1 - M2), d = Math.hypot(dx, dz);
       const nz = Math.sin(x * 0.0093 + 1.7) * Math.cos(z * 0.0081 - 0.4) * 0.55 + Math.sin((x - z) * 0.0047) * 0.3 + Math.sin(x * 0.027 + z * 0.019) * 0.15;
-      let y = d <= 0 ? -0.8 : -0.8 + Math.min(1, d / 240) ** 1.3 * (W.id === 'base' ? 60 : W.id === 'perth' ? 34 : 44) * (0.55 + 0.45 * nz) + Math.min(1, d / 60) * 0.8;
-      if (W.waters && waterAtRects(W, x, z)) y = -4;
+      let y = d <= 0 ? -0.8 : -0.8 + Math.min(1, d / 240) ** 1.3 * (W.id === 'base' ? 60 : W.style === 'perth' ? 34 : 44) * (0.55 + 0.45 * nz) + Math.min(1, d / 60) * 0.8;
+      if (W.waters && waterAtW(W, x, z)) y = -4;
       hp.setY(i, y); huv.setXY(i, x / 10, z / 10);
     }
     hg.computeVertexNormals();
-    const hm = W.id === 'perth' ? new THREE.MeshStandardMaterial({ map: TEX.grass, color: C('#b7bd86'), roughness: 1 }) : new THREE.MeshStandardMaterial({ map: TEX.sand, color: C(W.id === 'base' ? '#c99a6a' : '#cdb08a'), roughness: 1 });
+    const hm = W.style === 'perth' ? new THREE.MeshStandardMaterial({ map: TEX.grass, color: C('#b7bd86'), roughness: 1 }) : new THREE.MeshStandardMaterial({ map: TEX.sand, color: C(W.id === 'base' ? '#c99a6a' : '#cdb08a'), roughness: 1 });
     const hills = new THREE.Mesh(hg, hm); hills.receiveShadow = true; root.add(hills);
   }
   // roads
   for (const e of W.edges) {
     const A = W.nodes[e.a], B = W.nodes[e.b];
+    if (e.ang) { const ux = (B.x - A.x) / e.len, uz = (B.z - A.z) / e.len, s = Math.min(hw, e.len / 2 - 0.1); L.road.push(quadO(A.x + ux * s, A.z + uz * s, B.x - ux * s, B.z - uz * s, hw, 0.01 + (e.id % 3) * 0.002)); continue; }
     if (e.axis === 'z') { const x = A.x, z0 = Math.min(A.z, B.z) + hw, z1 = Math.max(A.z, B.z) - hw; L.road.push(quadF(x - hw, z0, x + hw, z1, 0.01, (px, pz) => [(px - (x - hw)) / (2 * hw), (pz - z0) / 8])); }
     else { const z = A.z, x0 = Math.min(A.x, B.x) + hw, x1 = Math.max(A.x, B.x) - hw; L.road.push(quadF(x0, z - hw, x1, z + hw, 0.01, (px, pz) => [(pz - (z - hw)) / (2 * hw), (px - x0) / 8])); }
   }
   for (const nd of W.nodes) {
     if (!nd.deg) continue;
-    L.road.push(quadF(nd.x - hw, nd.z - hw, nd.x + hw, nd.z + hw, 0.012, () => [0.25, 0.35]));
+    if (nd.round) L.road.push(discG(nd.x, nd.z, nd.cap, 0.016, [0.25, 0.35]));
+    else L.road.push(quadF(nd.x - hw, nd.z - hw, nd.x + hw, nd.z + hw, 0.012, () => [0.25, 0.35]));
     if (!nd.lit) continue;
     for (const eid of nd.edges) {
       const e = W.edges[eid], O = W.nodes[e.a === nd.id ? e.b : e.a];
+      if (nd.round) {   // zebra and stop line square to the road, whatever its angle
+        const l = Math.hypot(O.x - nd.x, O.z - nd.z), ux = (O.x - nd.x) / l, uz = (O.z - nd.z) / l, c0 = nd.cap;
+        for (let k = 0; k < 6; k++) { const c = -hw + 1.3 + k * (2 * hw - 2.6) / 5, cx = nd.x + ux * (c0 + 1.8) - uz * c, cz = nd.z + uz * (c0 + 1.8) + ux * c; L.mark.push(quadO(cx - ux * 1.2, cz - uz * 1.2, cx + ux * 1.2, cz + uz * 1.2, 0.42, 0.019, [0, 0])); }
+        const sx = nd.x + ux * (c0 + 3.9) + uz * LO, sz = nd.z + uz * (c0 + 3.9) - ux * LO;
+        L.mark.push(quadO(sx - uz * 2.8, sz + ux * 2.8, sx + uz * 2.8, sz - ux * 2.8, 0.25, 0.019, [0, 0]));
+        continue;
+      }
       const dx = Math.sign(O.x - nd.x), dz = Math.sign(O.z - nd.z);
       for (let k = 0; k < 6; k++) {
         const c = -hw + 1.3 + k * (2 * hw - 2.6) / 5, cx = nd.x + dx * (hw + 1.8) + (dz !== 0 ? c : 0), cz = nd.z + dz * (hw + 1.8) + (dx !== 0 ? c : 0);
@@ -2433,7 +2465,7 @@ function buildWorldMeshes(W) {
   }
   // buildings
   // facade styles: concrete offices, brick walk-ups, glass towers (stacked tiers keep their base's style)
-  { const sr = mulberry32(W.id.length * 31 + 7); let prev = null;
+  { const sr = mulberry32(W.sid.length * 31 + 7); let prev = null;
     for (const b of W.bldgs) {
       if (b.tex === 'office' && !b.keepTex) {
         const tier = prev && b.y > prev.y + 0.5 && b.x0 >= prev.x0 - 0.1 && b.x1 <= prev.x1 + 0.1 && b.z0 >= prev.z0 - 0.1 && b.z1 <= prev.z1 + 0.1;
@@ -2501,6 +2533,9 @@ function buildWorldMeshes(W) {
   if (!W.hideWalls) for (const b of W.boxes) if (b.kind === 'wall') L.roof.push(boxG(b.x1 - b.x0, b.h, b.z1 - b.z0, (b.x0 + b.x1) / 2, b.h / 2, (b.z0 + b.z1) / 2, C(W.id === 'neon' ? '#8d8f93' : '#b5a88f')));
   // far background
   if (W.id === 'perth') {
+    const B = W.bounds, n = 46;
+    for (let k = 0; k < n; k++) { const z = B.z0 - 900 + k * (B.z1 - B.z0 + 1800) / n + rng() * 40, h = 70 + rng() * 110; const m = new THREE.ConeGeometry(180 + rng() * 140, h, 7); m.translate(B.x1 + 650 + rng() * 260, h / 2 - 2, z); L.far.push(colorize(m, C(rp(rng, ['#7d8a6c', '#6f7d63', '#8b937a', '#77806a'])))); }
+  } else if (W.id === 'perthlegacy') {
     for (let k = 0; k < 22; k++) { const z = -760 + k * 76 + rng() * 30, h = 40 + rng() * 60; const m = new THREE.ConeGeometry(120 + rng() * 90, h, 7); m.translate(1250 + rng() * 150, h / 2 - 2, z); L.far.push(colorize(m, C(rp(rng, ['#7d8a6c', '#6f7d63', '#8b937a'])))); }
   } else if (W.id === 'nyc') {
     nycSkyline(W, L, rng);
@@ -2520,10 +2555,19 @@ function buildWorldMeshes(W) {
       if (mesa) { const cap = new THREE.CylinderGeometry(w * 0.6, w * 0.66, h * 0.12, 7); cap.translate(x, h - 2 - h * 0.06, z); L.far.push(colorize(cap, C(red ? '#7e4630' : '#8a6c4c'))); }
     }
   }
-  const add = (list, mat, cast) => { if (!list.length) return null; const m = new THREE.Mesh(mergeGeos(list), mat); m.castShadow = !!cast; m.receiveShadow = true; root.add(m); return m; };
+  W.tiles = [];
+  const add = (list, mat, cast, whole) => {
+    if (!list.length) return null;
+    if (W.big && !whole && list.length > 24) {   // one mesh keeps every piece (for breaking buildings); tiles of it are what's drawn
+      const { keys, order } = tileOrder(list, W.big.tile), geo = mergeGeos(list, order), m = new THREE.Mesh(geo, mat);
+      m.castShadow = !!cast; m.receiveShadow = true; tileViews(geo, keys, order, mat, cast, root, W.tiles); return m;
+    }
+    const m = new THREE.Mesh(mergeGeos(list), mat); m.castShadow = !!cast; m.receiveShadow = true; root.add(m); return m;
+  };
   add(L.road, WMAT.road); add(L.mark, WMAT.mark); add(L.side, WMAT.side); add(L.grass, WMAT.grass); add(L.dirt, WMAT.dirt); add(L.lot, WMAT.lot); add(L.sand, WMAT.sand);
-  W.meshes = { office: add(L.office, WMAT.office, true), house: add(L.house, WMAT.house, true), brick: add(L.brick, WMAT.brick, true), glass: add(L.glass, WMAT.glass, true), shopf: add(L.shopf, WMAT.shopf, true), bill: add(L.bill, WMAT.bill, true), screen: add(L.screen, WMAT.screen), roof: add(L.roof, WMAT.roof, true), neon: add(L.neon, WMAT.neon) }; add(L.ramp, WMAT.roof, true); add(L.pool, WMAT.pool); add(L.far, WMAT.far); add(L.stand, WMAT.stand, true);
-  if (W.waters) { const wl = []; for (const r of W.waters) for (const q of subtractRects(r, W.dry)) wl.push(quadF(q.x0, q.z0, q.x1, q.z1, -0.015, () => [0, 0])); const wm = new THREE.Mesh(mergeGeos(wl), WMAT.water); wm.receiveShadow = true; root.add(wm); }
+  W.meshes = { office: add(L.office, WMAT.office, true), house: add(L.house, WMAT.house, true), brick: add(L.brick, WMAT.brick, true), glass: add(L.glass, WMAT.glass, true), shopf: add(L.shopf, WMAT.shopf, true), bill: add(L.bill, WMAT.bill, true), screen: add(L.screen, WMAT.screen), roof: add(L.roof, WMAT.roof, true), neon: add(L.neon, WMAT.neon) }; add(L.ramp, WMAT.roof, true); add(L.pool, WMAT.pool); add(L.far, WMAT.far, false, true); add(L.stand, WMAT.stand, true);
+  if (W.wmask) root.add(waterMaskMesh(W));
+  else if (W.waters) { const wl = []; for (const r of W.waters) for (const q of subtractRects(r, W.dry)) wl.push(quadF(q.x0, q.z0, q.x1, q.z1, -0.015, () => [0, 0])); const wm = new THREE.Mesh(mergeGeos(wl), WMAT.water); wm.receiveShadow = true; root.add(wm); }
   // ---- instanced trees ----
   // Trees are split into map tiles. Each tile carries its own bounds, so three.js skips tiles that are off screen (and out
   // of the shadow camera), tiles beyond the fog are hidden, and tiles past the detail distance swap to simple trees.
@@ -2572,9 +2616,9 @@ function buildWorldMeshes(W) {
     if (!nd.lit) continue;
     for (const eid of nd.edges) {
       const e = W.edges[eid], O = W.nodes[e.a === nd.id ? e.b : e.a];
-      const dx = Math.sign(nd.x - O.x), dz = Math.sign(nd.z - O.z); // travel direction into node
-      const rx = -dz, rz = dx, k = hw + 0.8;
-      heads.push({ node: nd, axis: e.axis, x: nd.x + dx * k + rx * k, z: nd.z + dz * k + rz * k, ry: Math.atan2(dx, dz) });
+      const l = Math.hypot(nd.x - O.x, nd.z - O.z), dx = nd.round ? (nd.x - O.x) / l : Math.sign(nd.x - O.x), dz = nd.round ? (nd.z - O.z) / l : Math.sign(nd.z - O.z); // travel direction into node
+      const rx = -dz, rz = dx, k = (nd.round ? nd.cap : hw) + 0.8;
+      heads.push({ node: nd, axis: phaseAt(nd, eid, e), x: nd.x + dx * k + rx * k, z: nd.z + dz * k + rz * k, ry: Math.atan2(dx, dz) });
     }
   }
   if (heads.length) {
@@ -2684,15 +2728,193 @@ function updateProps(dt) {
   }
 }
 // =====================================================================
-//  PERTH: a compressed, game-scale take on Perth WA
-//  (Swan River, CBD, Northbridge, Kings Park, Elizabeth Quay, South Perth,
-//   Burswood stadium, Cottesloe Beach). x = east, z = south.
+//  MAP KIT: what a big, real-shaped map needs on top of the grid maps.
+//  Roads at any angle, water drawn from a mask (coastlines, rivers, lakes), bridge decks over it,
+//  routes worked out on demand, and the merged city meshes cut into tiles so far-off parts aren't drawn.
+// =====================================================================
+
+// ---------- routes: shortest way to a node, worked out when first asked for ----------
+function routeTo(Wd, t) {
+  let r = Wd.routes.get(t); if (r) return r;
+  const n = Wd.nodes.length, dist = new Float64Array(n).fill(1e9), next = new Int32Array(n).fill(-1);
+  dist[t] = 0; next[t] = t;
+  const hk = [0], hv = [t];   // binary heap of (distance, node)
+  const push = (k, v) => { let i = hk.length; hk.push(k); hv.push(v); while (i > 0) { const p = (i - 1) >> 1; if (hk[p] <= hk[i]) break; [hk[p], hk[i]] = [hk[i], hk[p]]; [hv[p], hv[i]] = [hv[i], hv[p]]; i = p; } };
+  const pop = () => { const v = hv[0], k = hk[0], lk = hk.pop(), lv = hv.pop(); if (hk.length) { hk[0] = lk; hv[0] = lv; let i = 0; for (;;) { const l = 2 * i + 1, r2 = l + 1; let m = i; if (l < hk.length && hk[l] < hk[m]) m = l; if (r2 < hk.length && hk[r2] < hk[m]) m = r2; if (m === i) break; [hk[m], hk[i]] = [hk[i], hk[m]]; [hv[m], hv[i]] = [hv[i], hv[m]]; i = m; } } return [k, v]; };
+  while (hk.length) {
+    const [d, u] = pop(); if (d > dist[u]) continue;
+    for (const eid of Wd.nodes[u].edges) { const e = Wd.edges[eid], v = e.a === u ? e.b : e.a, nd = d + e.len; if (nd < dist[v]) { dist[v] = nd; next[v] = u; push(nd, v); } }
+  }
+  r = { dist, next };
+  if (Wd.routes.size > 48) Wd.routes.delete(Wd.routes.keys().next().value);
+  Wd.routes.set(t, r); return r;
+}
+// ---------- traffic light phases ----------
+// On a grid the north-south roads share a green and the east-west ones share the other. Where roads meet at an angle,
+// the ones that line up with the busiest road get the first green and the rest the second.
+function roadPhases(Wd) {
+  const hw = Wd.hw;
+  for (const nd of Wd.nodes) {
+    nd.ph = {}; nd.cap = hw;
+    const es = nd.edges.map(eid => { const e = Wd.edges[eid], O = Wd.nodes[e.a === nd.id ? e.b : e.a]; return [eid, Math.atan2(O.z - nd.z, O.x - nd.x), e]; });
+    if (!es.some(q => q[2].ang)) { for (const [eid, , e] of es) nd.ph[eid] = e.axis; continue; }
+    nd.round = true; nd.cap = hw * 1.42;
+    let a0 = es[0][1], best = -1; for (const [, a, e] of es) { const w = (e.tr || 0) * 100 + e.len; if (w > best) { best = w; a0 = a; } }
+    for (const [eid, a] of es) { let d = Math.abs(((a - a0) % Math.PI + Math.PI) % Math.PI); d = Math.min(d, Math.PI - d); nd.ph[eid] = d < Math.PI / 4 ? 'z' : 'x'; }
+  }
+}
+function phaseAt(nd, eid, e) { return (nd.ph && nd.ph[eid]) || e.axis; }
+// ---------- geometry ----------
+// a flat strip from a to b, hw either side, v running along it every 8 m (the road texture's lane marks)
+function quadO(ax, az, bx, bz, hw, y, uvConst) {
+  const l = Math.hypot(bx - ax, bz - az) || 1e-6, rx = -(bz - az) / l * hw, rz = (bx - ax) / l * hw;
+  const P = [[ax - rx, az - rz], [ax + rx, az + rz], [bx + rx, bz + rz], [bx - rx, bz - rz]], V = [0, 0, l / 8, l / 8], U = [0, 1, 1, 0];
+  const pos = [], uv = [], nor = [];
+  // two triangles wound to face up
+  for (const i of [0, 1, 2, 0, 2, 3]) { pos.push(P[i][0], y, P[i][1]); nor.push(0, 1, 0); if (uvConst) uv.push(uvConst[0], uvConst[1]); else uv.push(U[i], V[i]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  return g;
+}
+function discG(x, z, r, y, uvConst) {
+  const g = new THREE.CircleGeometry(r, 18); g.rotateX(-Math.PI / 2); g.translate(x, y, z);
+  const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uvConst[0], uvConst[1]);
+  return g;
+}
+// ---------- water from a mask ----------
+// m: { f: Uint8Array w*h (0 land .. 255 water, softened), w, h, x0, z0, s (metres per texel) }
+function maskWater(m, x, z) {
+  let u = (x - m.x0) / m.s - 0.5, v = (z - m.z0) / m.s - 0.5;
+  u = u < 0 ? 0 : u > m.w - 1.001 ? m.w - 1.001 : u; v = v < 0 ? 0 : v > m.h - 1.001 ? m.h - 1.001 : v;
+  const i = u | 0, j = v | 0, fu = u - i, fv = v - j, f = m.f, k = j * m.w + i;
+  const a = f[k] + (f[k + 1] - f[k]) * fu, b = f[k + m.w] + (f[k + m.w + 1] - f[k + m.w]) * fu;
+  return a + (b - a) * fv > 127.5;
+}
+function onDeck(Wd, x, z) {
+  const g = Wd.deckGrid; if (!g) return false;
+  const a = g.m.get(g.k(Math.floor(x / g.c), Math.floor(z / g.c))); if (!a) return false;
+  for (const d of a) { const t = clamp(((x - d.ax) * d.dx + (z - d.az) * d.dz), 0, d.len), px = d.ax + d.dx * t - x, pz = d.az + d.dz * t - z; if (px * px + pz * pz <= d.hw * d.hw) return true; }
+  return false;
+}
+function waterAtW(Wd, x, z) {
+  if (!Wd || !Wd.waters) return false;
+  if (Wd.wmask) return maskWater(Wd.wmask, x, z) && !onDeck(Wd, x, z);
+  return waterAtRects(Wd, x, z);
+}
+// rle: one row per source line, 'start,length,...' in hex, rows split by ';'
+function buildWaterMask(Wd, rle, w, h, x0, z0, s, edits) {
+  const raw = new Uint8Array(w * h), rows = rle.split(';');
+  for (let y = 0; y < h && y < rows.length; y++) { if (!rows[y]) continue; const r = rows[y].split(','); for (let k = 0; k + 1 < r.length; k += 2) { const a = parseInt(r[k], 16), n = parseInt(r[k + 1], 16); raw.fill(1, y * w + a, y * w + a + n); } }
+  if (edits) edits(raw, w, h);
+  // soften the edges a little (3x3), so the shoreline the bilinear lookup traces is smooth
+  const f = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    let s9 = 0; for (let dy = -1; dy <= 1; dy++) { const yy = y + dy < 0 ? 0 : y + dy >= h ? h - 1 : y + dy; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx < 0 ? 0 : x + dx >= w ? w - 1 : x + dx; s9 += raw[yy * w + xx]; } }
+    f[y * w + x] = Math.round(s9 * 255 / 9);
+  }
+  Wd.wmask = { f, w, h, x0, z0, s };
+}
+function waterMaskMesh(Wd) {
+  const m = Wd.wmask, data = new Uint8Array(m.w * m.h * 4);
+  for (let i = 0; i < m.w * m.h; i++) { const v = m.f[i]; data[i * 4] = data[i * 4 + 1] = data[i * 4 + 2] = data[i * 4 + 3] = v; }
+  const tex = new THREE.DataTexture(data, m.w, m.h, THREE.RGBAFormat);
+  tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true;
+  const B = Wd.bounds, cx = (B.x0 + B.x1) / 2, cz = (B.z0 + B.z1) / 2, size = Math.max(B.x1 - B.x0, B.z1 - B.z0) + 7000;
+  const g = new THREE.PlaneGeometry(size, size, 1, 1); g.rotateX(-Math.PI / 2); g.translate(cx, -0.015, cz);
+  const p = g.attributes.position, uv = g.attributes.uv, W2 = m.w * m.s, H2 = m.h * m.s;
+  for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) - m.x0) / W2, (p.getZ(i) - m.z0) / H2);
+  const mat = WMAT.water.clone(); mat.alphaMap = tex; mat.alphaTest = 0.5;
+  const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.frustumCulled = false;
+  return mesh;
+}
+// a small picture of the water for the minimap and the big map
+function waterCanvas(Wd) {
+  const m = Wd.wmask, cv = document.createElement('canvas'); cv.width = m.w; cv.height = m.h;
+  const g = cv.getContext('2d'), im = g.createImageData(m.w, m.h);
+  for (let i = 0; i < m.w * m.h; i++) { const a = m.f[i] > 127 ? 255 : 0; im.data[i * 4] = 27; im.data[i * 4 + 1] = 74; im.data[i * 4 + 2] = 99; im.data[i * 4 + 3] = a; }
+  g.putImageData(im, 0, 0);
+  return { cv, x0: m.x0, z0: m.z0, w: m.w * m.s, h: m.h * m.s };
+}
+function addDeck(Wd, ax, az, bx, bz, hw) {
+  const len = Math.hypot(bx - ax, bz - az); if (len < 0.5) return;
+  const d = { ax, az, bx, bz, len, dx: (bx - ax) / len, dz: (bz - az) / len, hw };
+  (Wd.decks = Wd.decks || []).push(d);
+  if (!Wd.deckGrid) Wd.deckGrid = new Grid(24, 'd');
+  Wd.deckGrid.insert(d, Math.min(ax, bx) - hw, Math.min(az, bz) - hw, Math.max(ax, bx) + hw, Math.max(az, bz) + hw);
+}
+// ---------- tiles ----------
+// The merged mesh keeps every piece (so breaking a building still finds its vertices), but it isn't drawn itself:
+// each map tile gets its own view of the same vertex buffers, with its own bounds, so three.js can skip tiles off screen
+// and we can hide the ones lost in the fog.
+function tileOrder(list, T) {
+  const keys = list.map(g => { if (!g) return 0; const p = g.attributes.position; let x = 0, z = 0; const n = Math.min(p.count, 8); for (let i = 0; i < n; i++) { x += p.getX(i); z += p.getZ(i); } return (Math.floor(x / n / T) + 512) * 1024 + Math.floor(z / n / T) + 512; });
+  return { keys, order: list.map((_, i) => i).sort((a, b) => keys[a] - keys[b] || a - b) };
+}
+function tileViews(geo, keys, order, mat, cast, root, out) {
+  const R = geo.userData.ranges, pos = geo.attributes.position;
+  let i = 0;
+  while (i < order.length) {
+    const k = keys[order[i]]; let start = -1, end = -1;
+    while (i < order.length && keys[order[i]] === k) { const r = R[order[i]]; if (r) { if (start < 0) start = r[0]; end = r[0] + r[1]; } i++; }
+    if (start < 0) continue;
+    const g = new THREE.BufferGeometry();
+    for (const nm in geo.attributes) g.setAttribute(nm, geo.attributes[nm]);
+    g.setDrawRange(start, end - start);
+    const bb = new THREE.Box3(); for (let v = start; v < end; v++) { const y = pos.getY(v); if (y < -100) continue; _v1.set(pos.getX(v), y, pos.getZ(v)); bb.expandByPoint(_v1); }
+    if (bb.isEmpty()) continue;
+    g.boundingBox = bb; g.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 2;
+    const m = new THREE.Mesh(g, mat); m.castShadow = !!cast; m.receiveShadow = true; root.add(m);
+    out.push(m);
+  }
+}
+// hide tiles that are wholly inside the fog
+function updateTiles() {
+  if (!W || !W.tiles || !W.tiles.length) return;
+  const c = camera.position, far = (scene.fog ? scene.fog.far : 900) + 30;
+  for (const m of W.tiles) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - c.x, s.center.z - c.z) - s.radius < far; }
+}
+// ---------- traffic from the live map's colours ----------
+// e.tr: -1/undefined a side street (not on the live map), 0 green, 1 orange, 2 red, 3 dark red
+const TR_W = [0.35, 1, 2.6, 4.6, 6.4], TR_SPD = [0.85, 1.3, 1.0, 0.72, 0.52];
+const trIdx = e => (e.tr == null || e.tr < 0 ? -1 : e.tr) + 1;
+function roadSpeed(e) { return TR_SPD[trIdx(e)]; }
+function turnWeight(e) { return trIdx(e) ? 2.5 : 1; }
+const _lpq = [];
+// roads within R, each weighted by how busy it is and how long, for picking where a car appears
+function lanePool(cx, cz, R) {
+  W.edgeGrid.query(cx - R, cz - R, cx + R, cz + R, _lpq);
+  const es = [], cum = []; let t = 0;
+  for (const e of _lpq) { if (e.len < W.hw * 2 + 20 || e.noSpawn) continue; t += TR_W[trIdx(e)] * e.len; es.push(e); cum.push(t); }
+  return { es, cum, n: es.length, t };
+}
+function poolPick(p) { const r = Math.random() * p.t; let lo = 0, hi = p.n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (p.cum[m] < r) lo = m + 1; else hi = m; } return p.es[lo]; }
+// how many cars an area gets next to the usual number: more where the roads around you were red, fewer out in
+// quiet back streets (measured against the whole map, so the map as a whole keeps the traffic setting)
+function trafficMul(x, z) {
+  if (W._trAvg == null) { let t = 0, L = 0; for (const e of W.edges) { if (e.len < W.hw * 2 + 20 || e.noSpawn) continue; t += TR_W[trIdx(e)] * e.len; L += e.len; } W._trAvg = L ? t / L : 1; }
+  const c = W._tm || (W._tm = { x: 1e9, z: 0, v: 1 });
+  if (Math.hypot(x - c.x, z - c.z) > 30) { const p = lanePool(x, z, 200); let L = 0; for (const e of p.es) L += e.len; c.v = clamp(L ? p.t / L / W._trAvg : 1, 0.5, 1.8); c.x = x; c.z = z; }
+  return c.v;
+}
+function drawMiniWater(g, M) {
+  const w = M.waterImg; if (!w) return;
+  g.imageSmoothingEnabled = true; g.drawImage(w.cv, w.x0, w.z0, w.w, w.h);
+}
+// Perth as seen from above: the main roads (with how busy they were) and the water, traced off a live-traffic map.
+// Coordinates are pixels x10 of the 1500x825 source, 1 km = 70 px. Each road is x,y,level,x,y,level,...,x,y (level 0 clear .. 3 jammed).
+// Water is one row per pixel line: hex start,length pairs.
+const PERTH_SRC = { w: 1500, h: 825 };
+const PERTH_ROADS = [[2740,4300,0,2850,4430,0,2940,4460],[8350,5060,0,8370,5000,0,8360,4840,0,8250,4800],[1290,7070,0,1220,6990,0,1160,6660,0,1130,6420,0,1160,6110,0,1150,5990],[7720,7620,0,8160,7590],[6110,5100,0,6160,4950],[6110,5100,1,6020,5100],[6362,4628,0,6350,4730,0,6320,4750,0,6300,4840,1,6160,4950],[6220,3230,0,6350,3690,0,6350,3790,0,6320,3840,0,6350,4450],[12800,7340,0,12790,7380,0,12620,7550,0,12560,7570],[6750,4550,0,6740,3880,0,6680,3770,0,6480,3150,0,6480,3020],[6750,4550,0,6860,4590,0,6910,4650,0,6990,4690],[6750,4550,3,6710,4580,0,6610,4600,0,6530,4590,0,6362,4628],[2790,4810,0,2680,4810,0,2220,4660,0,1970,4690,0,1750,4760],[11185,2340,0,11180,2300,0,11210,2250,0,11200,1990,0,11180,1950,0,11130,1940,0,11090,1900,0,11090,1860,0,11000,1720],[11185,2340,0,11020,2320,1,10760,2200],[7985,4520,0,8060,4530,0,8220,4690,1,8250,4800],[8250,4800,0,8030,5170,0,7970,5210],[1230,1440,0,1250,1460,0,1660,1460],[3710,5425,0,4230,5420,0,4320,5390],[3710,5425,0,3710,5670,0,3750,5800,0,3750,5980,0,3770,6020],[6160,4950,0,6080,4880,0,6000,4860],[7320,5620,0,7360,5620,0,7420,5520],[6450,410,0,6550,380,0,6750,240,0,6850,140,0,6880,30],[7960,4390,0,7940,4500,0,7985,4520],[7960,4390,1,7890,4360,0,7470,3940],[6990,7480,0,6730,7340,0,6720,7300],[6540,6000,0,6590,5970,0,6750,5950,0,6790,5920],[6540,6000,0,6455,6260],[6540,6000,0,6520,5980,0,6510,5820],[1350,7780,0,1340,7960],[2940,4460,0,2980,4430,0,3700,4430],[2940,4460,0,2960,4540,0,3010,4580,0,3340,4590,0,3600,4770,0,3690,4790,0,3710,4760,0,3700,4430],[7680,5000,0,7750,5110,0,7970,5210],[7680,5000,0,7580,5010,0,7270,4840,0,7200,4830],[6330,2880,1,6400,2910,0,6480,3020],[1530,7110,0,1810,7070],[7200,3670,0,7450,3480,0,7620,3260,0,7640,3160],[7200,3670,0,6590,3060,0,6480,3020],[6455,6260,0,6380,6490],[6455,6260,0,6380,6270,0,6310,6230,0,6240,6230],[10260,2080,0,10040,2020,0,10020,1975],[3875,1590,1,3910,1510,2,3890,1330],[5260,5400,0,5650,5400,0,5700,5440],[13070,6760,0,13070,6580],[13070,6760,0,13160,6820,0,13180,6900],[13070,6760,0,13020,6820,0,13020,6990],[13180,6900,0,13100,6970,0,13020,6990],[4210,2490,0,4490,2240,0,4650,2200],[4210,2490,0,4220,2550,0,4310,2650,0,4540,2820,0,4650,2930,0,4780,2940,0,4870,2830],[4210,2490,0,4150,2470,0,4020,2340,0,3900,2270,1,3580,2170],[5900,4610,0,5960,4590,0,6150,4590,0,6362,4628],[5900,4610,0,5920,4710,0,5980,4780,0,6000,4860],[7970,5210,1,7960,5280,0,7890,5390,0,7940,5435],[5068,6070,0,5250,5900,0,5300,5890,0,5500,5680,1,5590,5630],[10030,75,1,10050,90,0,10710,90,0,10805,130],[10030,75,0,10025,1000],[8340,6580,0,8470,6580],[3640,1350,0,3610,1260,0,3610,1160,0,3550,1070,0,3490,620],[3640,1350,0,3710,1360,2,3890,1330],[3640,1350,0,3620,1420,0,3550,1460,0,3490,1480,0,3270,1480,0,3200,1520,0,3190,1860,0,3220,1890,0,3220,1930,0,3155,2000],[12380,2440,1,12360,2500,0,12000,2865],[12380,2440,0,12240,2270,0,12110,2220,0,11600,2350,0,11185,2340],[1660,1460,0,1660,910,0,1690,480,0,1760,460,0,1890,320],[1660,1460,0,2200,1470,0,2580,1800,1,2710,1880,0,2930,1920,0,3155,2000],[1660,1460,0,1660,1720,0,1700,1760,0,1700,1870,0,1680,1910,0,1700,1970,0,1700,2310,0,1810,2590,0,1750,2730],[4733,2007,0,5200,1640,0,5220,1580,0,5225,1090],[12210,4380,0,12030,4480,0,11380,4960,0,11260,5040,0,11160,5070,0,11150,5095],[5460,20,0,5650,620,0,5690,670],[3490,620,0,3700,620],[7500,1180,0,7890,1190,0,7927,1137],[7500,1180,0,7540,1280,0,7770,1510,0,7830,1530],[8265,5430,0,8030,5460,0,7940,5435],[5590,5630,1,5700,5440],[5590,5630,0,5710,5700,0,6100,5850,0,6240,5880],[930,220,0,1130,120,0,1180,50],[3490,620,0,3480,440,0,3510,380,0,3530,60],[3490,620,0,3330,600,0,2590,590,1,2530,560,0,2340,350,0,2290,330,0,2080,330],[3710,5425,0,3710,5080],[6790,5920,1,6740,5840,1,6610,5800,0,6510,5820],[6790,5920,0,6930,5960,0,6950,5980,1,6950,6040],[3980,840,1,4060,900,1,4080,940],[10870,1470,0,10850,1280,0,10860,1085],[10870,1470,0,10810,1540],[6455,6260,0,6580,6270,1,6740,6220,0,6870,6210,1,6920,6070,1,6950,6040],[1290,8200,0,1340,8120,1,1340,7960],[10025,1000,0,10470,1000,0,10540,1010,0,10610,1060,0,10860,1085],[2260,5660,0,2280,5550,0,2330,5520],[2260,5660,0,2300,5690,0,2380,5690,0,2410,5660,0,2400,5580,0,2330,5520],[10810,1540,0,10790,1650],[10540,4010,0,10690,4180,0,10860,4510,0,11130,4790,0,11130,5050,0,11150,5095],[10790,1650,0,10820,1820,0,10750,2130,1,10760,2200],[10790,1650,0,10510,1640,0,10310,1670],[5790,5295,1,5770,5410,1,5700,5440],[14990,3460,0,14960,3410,0,14860,3340,0,14650,3270,0,14600,3180],[13655,2970,0,13460,3300,0,13420,3430],[14990,1720,0,14960,1690,0,14860,1690],[5620,4250,0,5540,4120,0,5400,3960,0,5390,3900,0,5300,3840,0,5110,3650,0,5090,3570,1,4980,3390,0,4980,3330,0,4920,3170,0,4960,3030],[6270,5400,0,6560,5470],[14960,1470,0,14870,1540,1,14860,1690],[11400,3490,0,11400,3420],[1340,7960,0,1050,7980],[6020,5100,1,5980,5070,0,5810,5030,0,5770,4990],[5690,670,0,5830,660,0,6030,540,0,6110,530],[14040,1970,0,14030,2340,0,14010,2420,0,13940,2480],[4080,940,0,4160,950,0,4260,1000,0,4430,1130,0,4550,1180,0,4870,1170,0,5060,1090,0,5225,1090],[4080,940,0,4060,1130,0,4020,1210,0,3890,1330],[6930,5620,0,6600,5510,0,6560,5470],[6240,6230,0,6240,5880],[6240,6230,0,6140,6320,0,6030,6330],[5770,4990,0,5810,4940,0,5960,4900,0,6000,4860],[5770,4990,0,5710,4990,0,5640,4930,0,5580,4930,0,5500,4990],[9250,1200,0,9240,1160,0,9120,1050,1,9110,1010,1,9040,980],[6510,5820,0,6400,5820,0,6240,5880],[11400,3420,0,11550,3300],[10025,1000,0,9430,1000],[7650,5840,0,7710,5750,0,7790,5550],[12520,4130,0,12680,4000,0,12940,3840,0,13240,3540,1,13420,3430],[7830,1530,0,7880,1480,0,7930,1370,0,7927,1137],[7830,1530,3,7830,1590],[14950,3190,0,14740,3150,0,14650,3150,0,14600,3180],[9000,6920,0,8530,6600,0,8470,6580],[14590,1850,0,14810,1850,0,14850,1810,0,14860,1690],[9555,7495,0,9320,7700,0,9230,7810],[10610,2200,0,10700,2220,1,10760,2200],[14600,3180,0,14390,3080,2,14260,3060],[13420,3430,0,13550,3430,0,14020,3140,0,14260,3060],[9040,90,0,9040,980],[13140,7650,0,13360,7670],[4920,4960,0,4990,5030,0,5150,5110,0,5400,5070,0,5500,4990],[7180,6060,1,7210,6020,0,7230,5910,0,7290,5830,0,7390,5810,0,7580,5880,0,7610,5880,0,7650,5840],[7180,6060,1,7240,6040,0,7430,6120,0,7520,6120,0,7730,6240,0,7990,6330],[5225,1090,0,5230,20],[14060,2810,0,14230,2970,0,14260,3060],[6700,4950,0,6740,4900,0,6750,4840],[9500,7250,0,9610,7320,0,9555,7495],[13020,6990,0,12900,7210,0,12800,7340],[7180,6060,1,7120,6080,1,6950,6040],[7927,1137,0,7950,1210,0,8500,1190,0,8670,1140,0,8930,1000,1,9040,980],[10030,75,0,9810,60],[10020,1975,0,9840,1790,0,9840,1650,0,9860,1610],[7985,4520,0,7940,4520,0,7910,4560,0,7680,5000],[4650,2200,0,4740,2180,0,4733,2007],[3155,2000,0,3230,2060,0,3580,2170],[7940,5435,0,7870,5420,0,7830,5540,0,7790,5550],[5790,5295,0,5780,5240,0,4840,5230,0,4700,5300,0,4610,5380],[4960,3030,0,4990,2930,0,4870,2830],[9555,7495,0,9620,7650,0,9690,7740,0,9840,8020],[5500,4990,0,5560,4920,0,5090,4930,0,5060,4910,0,4980,4910,0,4920,4960],[2740,4300,0,2750,3920,0,2720,3830,0,2590,3750,0,2530,3630,0,2420,3550,0,2130,3500,0,2000,3570,0,1940,3510,0,1870,3510,0,1780,3150,0,1740,3080],[2740,4300,0,2620,4290,0,2120,4160,0,1730,3990,0,1620,3980],[11400,3490,0,11280,3520,0,11090,3640,0,10540,3760,0,9360,4120,1,9160,4210,0,9000,4240,0,8820,4380,0,8550,4520,0,8500,4610],[6110,5100,0,6180,5170,0,6290,5220,2,6450,5220,0,6510,5260,0,6560,5350,0,6560,5470],[8470,6580,0,8420,6480,2,8340,6480,2,8340,6580],[3710,5425,1,3580,5420,0,3520,5450,0,2400,5450,0,2360,5470,0,2330,5520],[6330,2880,1,6210,2940,0,5010,2950,0,4960,3030],[4733,2007,0,4590,1850,0,4510,1830,0,4380,1750,0,4130,1680,0,4100,1640,0,3875,1590],[3770,6020,0,3860,6030,0,3880,6050,0,4360,6060,0,4400,6080,0,4920,6090,0,5068,6070],[12410,100,0,11430,90,0,11400,70,0,11230,60,1,11140,90,0,10950,90,0,10890,160,0,10805,130],[6330,2880,0,6300,2690,0,6230,2510,0,6240,2400,0,5920,1450,0,5815,1065,0,5740,900,0,5690,670],[7200,3670,2,7160,3750,0,7140,4430,0,7090,4630,1,7050,4680,1,6990,4690],[12210,4380,0,12250,4430,0,12380,4510,0,12790,4950,0,12800,5030,0,13130,5530,0,13170,5660,0,13170,5860,0,13120,5950,0,13130,6080,0,13060,6330,0,13050,6550,0,13070,6580],[13180,6900,0,13360,7080,0,13420,7090,0,13670,7230,0,13740,7310,0,14070,7490,0,14120,7560],[9630,1540,0,9600,1510,0,9520,1520,0,9130,1780,0,8890,2040,0,8340,2720,0,8210,2820,0,8210,2870,0,8260,2970,0,8300,3220,0,8300,3300,0,8260,3340,0,8190,3340,0,8020,3200,0,7640,3160],[3700,4430,0,3700,4210,0,3680,4190,0,3490,4180,0,3320,4030,0,3200,3890,0,3090,3700,0,3040,3600,0,3020,3460,0,3020,3300,0,3180,2840,0,3250,2730,0,3460,2550,1,3580,2170],[12530,210,0,12510,850],[5900,4610,0,5850,4530,0,5680,4500,0,5560,4380,0,5120,4370,0,4760,4440,0,4050,4430],[11590,5650,0,11420,5800,0,11390,5840,0,11390,5900,0,11890,6390,0,12140,6670,0,12790,7300,0,12800,7340],[1150,5990,0,1250,5980,0,1420,6120,0,1750,6260,0,1820,6270,0,2190,5800,0,2210,5680,0,2260,5660],[12380,2440,0,12440,2420,0,12600,2270,0,12720,2120,0,12950,2050,0,13290,2040,0,13660,1870,0,13860,1850],[12210,4380,0,12190,4260,0,12070,4190,0,11740,3840,0,11430,3550,0,11400,3490],[7500,1180,1,7450,1140,0,7390,1130,0,6660,1100,0,6630,1080,0,5960,1080],[8265,5430,0,8260,5660,0,8320,5820,0,8320,5880,0,8220,6110,1,8110,6090,1,7670,5920,2,7630,5890,0,7650,5840],[1800,100,0,1710,20,0,1640,0,0,1300,0,1,1180,50],[10870,1470,0,11060,1530,0,11180,1520,1,11230,1470,0,11240,1240,0,11290,940,0,11280,340],[7927,1137,0,7950,990,0,7970,970,0,7970,860,0,8130,580,0,8270,450,0,8300,380,1,8300,100,0,7850,110,0,7760,140,0,7680,200,0,7550,210,1,7440,170,0,7340,30,0,7280,0],[10025,1000,0,10020,1410,0,10085,1455,0,10160,1490,0,10670,1490,0,10770,1510,0,10810,1540],[7290,6280,0,7380,6340,0,7980,6580,0,8060,6590,0,8120,6630,0,8230,6630,0,8340,6580],[11400,3420,0,11360,3390,0,11240,3150,0,11180,2910,0,11170,2710,0,11230,2650,0,11230,2580],[10805,130,0,10890,180,0,10920,370,0,10910,430,0,10930,450,0,10860,1085],[2350,7000,0,3080,7000,0,3350,6840,0,3610,6550,0,3760,6290,0,3770,6020],[4870,2830,0,4860,2670,0,4810,2600,0,4790,2270,0,4750,2200,0,4650,2200],[6020,5100,1,5950,5240,3,5910,5260,0,5800,5240,0,5790,5295],[10120,8020,0,9940,7700,0,9650,7350,1,9630,7340,0,9555,7495],[7640,3160,0,7650,2840,0,7690,2680,0,7690,1850,0,7720,1760,0,7830,1590],[3875,1590,0,3790,1690,0,3580,2170],[13990,110,0,13240,100,0,13220,120,0,13220,390,0,13260,540,0,13260,630,0,13230,960,1,13200,990,0,12100,970,0,11970,980,0,11810,1070,0,11730,1090,0,10860,1085],[9000,6920,0,8770,7180,0,8570,7490,0,8450,7630],[12410,7780,0,12330,7800,0,12250,7860,0,12130,7960,0,12080,8030,0,11900,8050,0,11720,8030,0,10360,6650,0,10200,6480,0,10190,6430,0,10110,6350,0,10070,6340,0,9890,6200,0,9750,6060,0,9630,5900,0,9400,5690,0,9290,5500,0,9170,5470,0,9110,5400,0,9010,5370,0,8550,5390,0,8490,5420,0,8265,5430],[6480,7500,0,6480,7350,0,6410,7150,0,6420,7070,0,6380,6920,0,6350,6880,0,6390,6560,0,6380,6490],[9500,7250,0,9500,7250],[4920,4960,0,4550,4960,0,4480,4910,0,4220,4900,0,3240,4910],[7790,5550,0,7600,5470,0,7580,5440,0,7290,5370,0,6880,5150,0,6900,4970,0,6990,4820,1,6990,4690],[4150,7640,0,3890,7670,0,3570,7800,0,3380,7800,0,2720,7940,0,2700,7960,0,2470,7990,0,2210,8070,0,2150,8140,0,1750,8240],[11150,5095,0,11140,5130,1,11070,5180,0,10930,5340,0,10880,5550,0,10720,5760,0,10210,5990,1,10030,6150,0,9790,6450,0,9670,6510,0,9640,6550,1,9570,6570,1,9500,6560,0,9450,6580,0,9410,6630,1,9230,6710,1,9150,6760,0,9000,6920],[14190,1770,0,14220,1650,0,14220,1340,0,14320,1120,0,14410,110,0,14490,10,0,14550,0],[10210,3670,0,10010,3480,0,9920,3480,0,9890,3510,0,9850,3510,1,9790,3470,0,9710,3460,0,7870,1610,1,7830,1590],[6380,6490,0,6220,6520,0,6100,6570,0,5980,6690,0,5870,6900,0,5740,7030,2,5430,7230,3,5130,7280,0,5020,7350,2,4910,7360,2,4830,7440,0,4760,7460,0,4660,7450,2,4580,7410,0,4523,7443,0,4570,7390,1,4570,6860,2,4520,6780,2,4580,6720,2,4650,6550,0,5030,6160,0,5068,6070],[1180,50,0,1130,10,0,520,20,0,430,100,0,430,150,0,480,200,0,530,400,0,600,450,0,600,600,0,660,880,0,780,1080,0,780,1380,0,830,1760,0,830,2490,0,770,3550,0,780,3755,0,750,4050,0,790,4250,0,860,4300,0,980,4510,0,990,5120,0,1010,5300,0,1060,5450,0,1030,5760,0,1150,5990],[10020,1975,0,9930,2150,0,9850,2400,0,9720,2530,0,9660,2700,0,9540,2810,0,9460,2930,0,9340,3010,0,9040,3300,0,8950,3340,0,8840,3490,0,8285,4035,0,8040,4360,0,8010,4390,1,7960,4390]];
+const PERTH_WATER = '0,21;0,21;0,20;0,1f;0,1e;0,1c;0,1b;0,1b;0,1b;0,1b;0,1c;0,1d;0,1d;0,1d;0,1d;0,1e;0,1e;0,1e;0,1e;0,16,1a,3;0,15;0,14;0,14;0,14;0,15;0,16;0,16;0,17;0,17;0,17;0,18;0,18;0,18;0,18;0,18;0,19;0,1a;0,1a;0,1b;0,1b;0,1c;0,1c;0,1c;0,1c;0,1c;0,1c;0,1c;0,1c;0,1d;0,1d;0,1d;0,1d;0,1d;0,1d;0,1d;0,1d;0,1c;0,1c;0,1c;0,1c;0,1b;0,1b;0,1b;0,1b;0,1c;0,1c;0,1c;0,1c;0,1c;0,1d;0,1e;0,1f;0,20;0,20;0,20;0,21;0,22;0,23;0,23;0,23;0,23;0,23;0,23;0,23;0,24;0,24;0,24;0,24;0,25;0,25;0,26;0,26;0,26;0,26;0,27;0,28;0,28;0,28,5db,1;0,29,5da,2;0,29,5d8,4;0,29,5d4,8;0,29,5d1,b;0,29,5ce,e;0,2a,5ca,12;0,2a,5c7,14;0,2a,5c4,13;0,2a,5c0,14;0,2a,5bd,14;0,2b,5ba,13;0,2b,5b6,14;0,2b,5b3,14;0,2b,5b0,13;0,2b,5a9,17;0,2b,5a8,15;0,2b,5a7,12;0,2b,5a6,10;0,2b,5a4,f;0,2c,5a3,c;0,2c,5a2,a;0,2c,5a1,8;0,2c,59f,9;0,2c,59e,9;0,2c,59d,9;0,2c,59c,8;0,2c,59a,9;0,2c,599,9;0,2c,598,9;0,2c,597,8;0,2c,595,9;0,2c,594,9;0,2c,593,9;0,2c,592,8;0,2b,563,3,590,9;0,2b,562,5,58f,9;0,2b,561,8,58e,9;0,2b,55e,c,58c,9;0,2b,55c,10,58b,a;0,2b,55a,14,58a,a;0,2a,557,18,588,b;0,2a,555,f,565,c,587,9;0,2a,553,e,566,d,586,9;0,29,551,e,568,c,584,a;0,26,54e,f,56a,c,583,9;0,25,54c,e,56b,d,582,9;0,24,54a,e,56d,c,580,a;0,24,545,11,56f,c,57f,9;0,24,544,10,570,d,57e,9;0,24,543,e,572,14;0,24,542,d,574,10;0,25,542,b,575,e;0,25,541,9,577,b;0,25,541,7,579,8;0,25,540,8,57a,6;0,25,540,7,57c,3;0,25,53f,8;0,26,53e,8;0,2b,53e,7;0,2c,53d,8;0,2c,53d,7;0,2c,53c,8;0,2c,53b,8;0,2c,53b,8;0,2c,53a,8;0,2c,53a,7;0,2d,539,8;0,2d,539,7;0,2d,538,8;0,2d,537,8;0,2e,537,7;0,2e,536,8;0,2e,536,7;0,2e,535,8;0,2e,535,7;0,2e,535,8;0,2f,536,7;0,30,536,8;0,31,537,7;0,31,537,8;0,32,538,8;0,32,539,7;0,32,539,8;0,32,53a,7;0,32,53a,8;0,32,53b,8;0,32,53b,8;0,32,53c,8;0,32,53d,7;0,32,53d,8;0,32,53e,7;0,32,53e,8;0,32,53f,8;0,32,540,7;0,31,540,8;0,31,541,7;0,31,541,8;0,31,542,8;0,31,542,8;0,31,543,7;0,31,543,7;0,31,544,7;0,31,544,7;0,31,545,6;0,31,545,7;0,31,545,7;0,32,546,7;0,32,546,7;0,32,547,6;0,33,547,7;0,34,547,7;0,34,548,7;0,34,548,7;0,35,549,6;0,35,549,7;0,35,549,7;0,35,54a,7;0,35,54a,7;0,34,54b,6;0,34,54b,7;0,34,54b,7;0,34,54c,7;0,34,54c,7;0,34,54d,6;0,34,54d,7;0,34,54d,7;0,34,54e,7;0,34,54e,8;0,34,54f,7;0,34,54f,7;0,34,54f,6;0,34,54e,7;0,34,54e,6;0,34,54e,6;0,34,54e,6;0,34,54d,7;0,34,54d,6;0,34,54d,6;0,33,54d,6;0,33,54c,7;0,33,54c,6;0,33,54c,6;0,33,54c,6;0,33,54b,7;0,33,54b,6;0,33,54b,6;0,33,54b,6;0,33,54a,7;0,34,54a,6;0,34,54a,6;0,34,54a,6;0,34,549,7;0,34,549,6;0,34,549,6;0,34,549,6;0,34,548,7;0,34,548,7;0,34,547,8;0,34,547,8;0,34,546,8;0,34,546,7;0,34,545,8;0,34,544,8;0,34,544,8;0,34,17a,1,543,8;0,34,176,7,543,7;0,34,171,e,542,8;0,34,16d,14,541,8;0,34,169,1a,541,8;0,34,164,21,540,8;0,34,160,27,540,7;0,34,160,29,53f,8;0,34,15f,2c,53e,8;0,34,15f,2e,53e,8;0,33,15e,31,53d,8;0,32,15e,33,53d,7;0,31,15d,36,53c,8;0,31,15d,38,53b,8;0,31,15c,3a,53b,8;0,31,15c,3a,53a,8;0,31,15b,3c,53a,7;0,31,15b,3d,539,8;0,31,15a,3e,539,7;0,32,15a,3f,538,8;0,32,159,40,538,7;0,32,159,41,537,7;0,32,158,43,536,7;0,33,158,43,535,8;0,33,157,45,535,7;0,33,157,46,534,7;0,33,156,47,533,7;0,33,156,48,532,8;0,33,155,4a,532,7;0,33,155,4a,531,7;0,34,154,4c,530,7;0,34,154,4d,52f,8;0,34,153,4e,52e,8;0,34,153,4f,52e,7;0,34,152,50,52d,7;0,34,152,51,52c,7;0,34,151,53,52b,8;0,34,151,53,52b,7;0,34,150,55,52a,7;0,34,150,55,529,7;0,34,150,56,528,8;0,34,150,56,527,8;0,35,150,56,526,8;0,35,150,56,525,8;0,35,14f,58,524,9;0,35,14f,58,524,8;0,35,14f,58,523,8;0,35,14f,58,523,7;0,35,14f,59,522,7;0,35,14f,59,522,7;0,35,14f,59,521,7;0,35,14f,59,521,7;0,35,14f,5a,520,7;0,35,14f,5a,520,7;0,35,14e,5b,51f,7;0,35,14e,5c,51f,7;0,35,14e,5c,51e,7;0,35,14e,5c,51e,7;0,35,14e,5c,51d,7;0,35,14e,5d,51d,7;0,35,14e,5d,51c,7;0,35,14e,5d,51c,7;0,35,14e,5d,51b,7;0,35,14e,5e,51b,7;0,35,14d,5f,51a,7;0,35,14d,5f,51a,7;0,35,14d,5f,519,7;0,35,14d,60,519,7;0,35,14d,60,518,7;0,35,14d,60,518,7;0,35,14d,60,517,7;0,35,14d,60,517,7;0,35,14d,5f,516,7;0,35,14d,5f,515,8;0,35,14c,60,513,a;0,35,14c,60,512,a;0,35,14c,60,511,a;0,35,14c,60,4e7,3,510,9;0,35,14c,60,4e6,5,50f,8;0,35,14c,60,4e5,8,50e,8;0,35,14c,5f,4e3,d,50c,9;0,35,14d,5e,4e2,11,50b,9;0,35,14d,5e,4e1,15,50a,9;0,35,14d,5e,4e0,18,509,9;0,35,14d,5e,4de,9,4ea,11,508,8;0,35,14d,5e,4dd,9,4ed,11,507,8;0,35,14e,5d,4dc,9,4f0,11,505,9;0,34,14e,5d,4da,9,4f3,1a;0,34,14e,5c,4d9,9,4f6,16;0,34,14e,5c,4d8,9,4f8,13;0,34,14e,5c,4d6,a,4fb,e;0,34,14f,5b,4d5,9,4fe,b;0,34,14f,5b,4d4,9,501,7;0,34,14f,5b,4d3,9,504,3;0,33,14f,5b,4d1,9;0,33,14f,5b,4d0,9;0,33,150,59,4cf,9;0,33,150,59,4cd,9;0,34,150,59,4cc,9;0,34,150,59,4cb,9;0,2b,2e,6,150,59,4cb,8;0,2a,2f,4,151,57,4ca,8;0,2a,151,57,4ca,7;0,2a,151,56,4c9,7;0,2a,151,56,4c9,7;0,2b,151,55,4c8,7;0,2c,152,54,4c8,7;0,2d,152,53,4c7,7;0,2e,152,53,1fd,4,4c7,7;0,30,153,51,1fa,8,4c6,7;0,31,154,50,1f8,b,4c6,7;0,31,154,4f,1f6,e,4c5,7;0,31,155,4e,1f4,11,4c5,7;0,30,156,4c,1f3,13,4c4,7;0,2f,157,4a,1f2,15,4c4,7;0,2e,158,49,1f2,15,4c3,7;0,2e,159,47,1f1,17,4c3,7;0,2e,159,47,1f0,19,4c2,7;0,2e,15a,45,1ef,1b,4c2,7;0,2e,15b,44,1ee,1d,4c1,7;0,2e,15c,42,1ee,1e,4c1,7;0,2e,15d,41,1ee,1f,4c0,7;0,2e,15d,40,1ed,21,4c0,7;0,2e,15e,3f,1ed,21,453,3,4bf,7;0,2e,15f,3d,1ed,22,452,5,4bf,7;0,2e,160,3c,1ed,23,451,9,4be,7;0,2d,161,3a,1ed,24,44f,f,4be,7;0,2d,162,36,1ec,26,44e,14,4bd,7;0,2d,162,34,1ec,27,44c,1a,4bd,7;0,2d,163,30,1ec,28,44b,1f,4bc,7;0,2e,164,2d,1ec,29,449,a,458,16,4bc,7;0,2e,169,25,1ec,2a,448,a,45c,16,473,3,4bb,7;0,2e,16d,1e,1ec,2b,447,9,460,17,4bb,7;0,2e,172,17,1ec,2c,445,a,464,15,4bb,7;0,2e,177,f,1ec,2d,444,9,468,12,4ba,8;0,2e,17b,9,1ec,2d,442,a,46c,10,4ba,7;0,2e,180,1,1ec,2e,441,a,470,e,4b9,7;0,2e,1ec,2f,43f,a,473,c,4b9,7;0,2e,1ec,30,43e,a,475,c,4b8,7;0,2e,1ec,31,43d,9,476,d,4b8,7;0,2f,1ec,32,43d,8,478,c,4b7,7;0,2f,1ec,33,43c,8,47a,c,4b7,7;0,2f,1ec,34,43c,7,47b,d,4b6,7;0,2f,1ec,35,43c,6,47d,c,4b6,7;0,2f,1ec,36,43c,6,47f,c,4b5,7;0,2f,1ed,36,43b,7,480,d,4b5,7;0,2f,1ed,36,43b,7,482,c,4b4,7;0,2f,1ee,36,43b,6,484,c,4b4,7;0,2f,1ef,36,43a,7,485,d,4b4,6;0,2f,1f0,36,43a,7,487,d,4b3,7;0,2e,1f0,36,43a,6,489,c,4b3,7;0,2e,1f0,37,43a,6,48a,d,4b2,7;0,2e,1f0,38,439,7,48c,d,4b2,7;0,2e,1ef,39,439,7,48e,e,4b1,7;0,2e,1ee,3b,439,6,48f,10,4b1,7;0,2e,1ee,3c,438,7,491,11,4b0,7;0,2e,1ee,3c,438,7,494,10,4b0,7;0,2e,1ee,3d,438,6,496,11,4af,7;0,2e,1ee,3e,438,6,499,11,4af,7;0,2e,1ee,3e,437,7,49c,11,4ae,7;0,2e,1ef,3d,436,8,49f,16;0,2e,1f0,3c,434,9,4a1,13;0,2d,1f1,3a,433,b,4a4,10;0,2d,1f2,39,428,3,432,d,4a7,d;0,2d,1f3,1b,212,19,427,5,431,f,4aa,a;0,2d,1f4,15,21c,f,426,6,431,f,4ac,7;0,2d,1f4,14,21d,d,425,8,430,11,4af,3;0,2d,1f4,14,21e,b,422,c,430,11;0,2d,1f4,14,21e,a,40d,3,41c,12,430,11;0,2d,1f4,14,21e,9,40a,7,41b,14,430,11;0,2d,1f5,12,21e,8,409,8,41a,15,430,11;0,2d,1f8,c,21e,6,408,9,418,29;0,2d,21f,3,408,a,415,1b,431,10;0,2d,407,29,431,10;0,2d,406,2a,431,10;0,2d,405,2a,431,10;0,2d,404,2a,431,10;0,2d,404,27,431,11;0,2d,404,25,432,10;0,2d,404,24,432,10;0,2d,405,22,432,10;0,2e,406,20,432,10;0,2f,406,20,432,10;0,2f,406,1f,432,11;0,2f,405,1e,433,10;0,2e,405,1d,433,10;2,25,405,1d,433,10;8,1e,404,1e,433,10;9,8,18,a,404,1f,433,10;a,6,1d,3,403,20,433,11;402,21,434,10;400,22,434,10;3ff,21,434,10;3fe,20,434,10;0,4,26,5,37d,5,3fe,1f,434,11;0,5,b,4,25,7,37b,9,3fe,1f,434,11;0,5,a,6,25,8,37a,14,398,5,3fe,1f,435,11;0,5,a,6,25,9,379,26,3fe,1f,435,11;0,6,9,8,1a,6,25,a,378,28,3fe,1f,435,11;0,21,24,b,376,2b,3fe,11,412,b,435,11;0,2f,374,2e,3fe,10,414,8,435,11;0,2f,373,2f,3fd,11,435,11;0,2e,371,33,3fd,11,436,10;0,2e,370,35,3fd,11,436,10;0,2e,36e,38,3fd,11,436,10;0,2e,36c,3b,3fd,10,436,10;0,2d,36b,3e,3fd,e,436,11;0,2d,369,41,3fd,d,436,11;0,2d,366,45,3fd,d,422,3,437,10;0,2d,364,48,3fd,d,421,6,437,10;0,2d,363,4b,3fd,e,421,7,42b,4,437,10;0,2d,362,4d,3fd,f,421,f,437,10;0,2d,361,50,3fd,10,421,10,437,11;0,2d,361,52,3fd,10,422,f,437,11;0,2d,360,54,3fd,11,425,c,438,10;0,2d,360,55,3fd,11,426,b,438,10;0,2d,360,56,3fd,11,427,a,438,10;0,2d,35f,57,3fd,12,428,9,438,10;0,2d,35f,58,3fd,14,428,a,438,11;0,2d,35f,58,3fd,15,428,a,439,10;0,2d,35f,59,3fe,14,429,a,439,10;0,2d,35e,5c,3fe,14,42a,9,439,10;0,2c,35e,5d,3fe,14,42d,6,439,10;0,2c,35e,5d,3fe,15,42e,5,439,11;0,2c,35e,21,38f,2c,3fe,15,42f,3,439,11;0,2d,35e,1e,390,2a,3fe,16,43a,10;0,2d,35d,1e,393,27,3ff,15,43a,10;0,2d,35d,1b,394,26,400,14,43a,10;0,2d,35d,19,396,25,3c5,3,401,13,43a,10;0,2d,35d,18,397,24,3c4,5,401,14,43a,11;0,2e,35c,18,39a,22,3c3,6,402,14,43a,11;0,2e,35c,17,39b,22,3c2,8,402,16,43b,10;0,2e,35c,16,39b,23,3c1,9,403,17,43b,10;0,2e,35c,16,39c,2e,404,17,43b,10;0,2d,35c,15,3a0,2a,405,16,43b,11;0,2d,35b,16,3a1,29,406,16,43b,11;0,2d,35b,15,3a2,28,407,16,43b,12;0,2d,35b,15,3a3,27,407,16,43c,11;0,2d,35b,15,3a4,26,408,15,43c,11;0,2d,35a,16,3a5,25,409,14,43c,11;0,2c,35a,15,3a6,23,40a,14,43c,11;0,2c,35a,15,3a7,22,40e,13,43c,10;0,2c,35a,14,3a8,20,40f,13,43c,10;0,2c,35a,14,3a8,20,410,15,43c,10;0,2c,35a,14,3a9,1f,412,14,43c,10;0,2c,35a,14,3a9,1e,413,13,43c,10;0,2c,35a,14,3aa,1c,413,13,43c,10;0,2c,35a,13,3aa,1c,414,12,43c,10;0,2c,35a,13,3ab,1b,416,10,43c,f;0,2c,35a,13,3ab,1b,418,f,43b,10;0,2d,35a,12,3ab,1b,41a,e,43b,10;0,2d,35a,12,3ac,1a,41b,e,43b,10;0,2d,359,13,3ad,18,41b,e,43b,10;0,2d,359,13,3ad,18,41c,e,437,14;0,2d,359,13,3ad,18,41c,10,436,15;0,2d,359,13,3ad,18,41c,11,434,17;0,2d,358,14,3ae,17,41d,12,433,18;0,2d,358,14,3ae,16,41e,2d;0,2d,358,14,3ae,15,41e,2d;0,2d,358,15,3ae,15,41f,2c;0,2d,357,16,3ae,15,420,2b;0,2d,357,16,3ae,15,421,2a;0,2d,357,16,3ae,16,422,29;0,2d,357,16,3ae,16,423,28;0,2d,357,16,3ae,16,424,27;0,2d,358,15,3ae,16,425,26;0,2e,358,16,3ae,16,425,26;0,2e,358,16,3ae,16,426,25;0,2e,358,16,3ae,17,427,23;0,2e,358,16,3ae,17,428,22;0,2e,358,16,3ae,17,429,21;0,2e,358,16,3ae,17,429,21;0,2e,358,16,3ae,17,42a,20;0,2e,358,17,3ad,18,42b,1f;0,2d,359,16,3ad,19,42b,1f;0,2c,35f,10,3ad,19,42c,1e;0,2c,35f,10,3ad,19,42c,1f;0,2c,35f,10,3ad,19,42d,1e;0,2d,35f,10,3ad,19,42d,1e;0,2d,35f,11,3ad,19,42e,1d;0,2d,35f,11,3ad,1a,42e,1d;0,2d,360,11,3ad,1a,42e,1c;0,2d,35c,15,3ad,1a,42e,1c;0,2d,359,18,3ad,1b,42e,1b;0,2d,358,19,3ad,1b,42e,1a;0,2d,358,19,3ad,1b,42e,19;0,2d,357,1a,3ad,1c,42e,19;0,2d,357,1a,3ad,1c,42e,18;0,2d,357,1a,3ad,1d,42e,18;0,2d,357,1a,373,3,3ad,1d,42d,18;0,2d,357,1a,372,5,3ae,1c,42d,18;0,2d,357,20,3ae,1d,42d,17;0,2d,358,1f,3ae,1d,42d,17;0,2d,359,1e,3ae,1d,42d,16;0,2c,359,1d,3ae,1e,42c,17;0,2c,35a,18,3af,1d,42b,17;0,2c,35b,17,3af,1e,42a,18;0,2c,35c,16,3af,1e,429,18;0,2c,35c,16,3b0,1d,428,19;0,2c,35c,16,3b1,1d,427,1a;0,2c,35d,15,3b1,1d,425,1b;0,2c,35d,16,3b1,1d,424,1c;0,2c,35d,16,3b2,1d,421,1e;0,2c,35d,16,3b2,1d,420,1f;0,2c,35d,16,3b3,1d,41c,22;0,2c,35d,16,3b3,1e,414,2a;0,2c,35c,17,3b4,21,407,4,413,2a;0,2c,35c,17,3b4,24,406,6,412,2b;0,2c,35b,18,3b5,26,405,37;0,2c,35b,19,3b6,28,403,39;0,2b,35b,19,3b6,2b,400,3c;0,2b,35c,18,3b7,2e,3ff,3d;0,2b,35d,17,3c0,2b,3f1,4,3fe,3e;0,2b,35e,16,3c1,7a;0,2a,35e,16,3c1,7a;0,29,35e,16,3c2,78;0,29,35e,17,3c2,77;0,29,35e,17,3c2,76;0,29,35f,16,3c2,74;0,29,360,16,3c2,70;0,29,361,15,3c2,6d;0,2a,362,15,3c2,69;0,2b,362,16,3c3,65;0,2c,363,16,3c4,60;0,2c,363,16,3c5,5c;0,2c,363,16,3c6,57;0,2c,363,16,3cc,11,3de,3c;0,2c,363,16,3cd,10,3df,37;0,2c,364,16,3ce,f,3e6,2d;0,2c,364,17,3ce,e;0,2c,364,18,3cf,3;0,2c,364,19;0,2c,365,19;0,2c,366,18;0,2c,366,19;0,2c,366,1a;0,2c,366,1a;0,2c,366,1a;0,2c,366,1b;0,2b,365,1d;0,2a,365,1d;0,2a,365,1d;0,2a,365,1e;0,2a,365,1f;0,2a,365,1f;0,2b,365,20,389,3;0,2c,365,28;0,2c,365,29;0,2c,365,2a;0,2c,365,2b;0,2b,365,2c;0,2b,365,2c;0,2b,365,2c;0,2b,365,2c;0,2c,365,2d;0,2c,365,2d;0,2c,365,2d;0,2c,365,2c;0,2c,365,29;0,2c,364,29;0,2c,364,29;0,2c,364,29;0,2c,364,29;0,2d,364,2a;0,2d,364,2a;0,2d,2a6,d,364,2a;0,2d,29f,16,364,2b;0,2d,29e,18,364,2c;0,2d,29c,1c,363,2d;0,2e,29b,1e,363,2d;0,2f,29a,20,363,2e;0,2f,299,24,2cd,9,363,2f;0,2f,298,26,2cc,e,362,31;0,2f,297,28,2cc,f,362,31;0,2f,296,2a,2cc,11,362,31;0,2f,295,2c,2cb,14,362,31;0,2f,294,4e,361,32;0,2f,294,50,361,33;0,2f,293,54,361,33;0,2f,292,57,361,33;0,2f,292,5a,360,34;0,2f,291,5d,360,34;0,2f,291,60,360,34;0,2f,290,64,360,34;0,2f,28f,67,35f,35;0,2f,28f,69,35f,16,37b,19;0,2f,28e,6c,35f,13,37d,17;0,2f,28d,70,35e,13,37e,16;0,2f,28c,73,35e,13,37f,15;0,2f,28b,77,35e,13,380,14;0,2f,28a,79,35e,14,380,14;0,2f,287,7d,35d,15,380,14;0,2f,286,7e,35d,15,381,12;0,2f,286,7e,35d,15,381,11;0,2e,274,4,286,7f,35d,14,381,11;0,2e,273,6,286,7f,35c,11,381,11;0,2e,273,6,286,7f,35c,11,381,10;0,2e,273,6,285,81,35c,11,380,11;0,2e,274,4,285,82,313,6,35c,11,37f,12;0,2e,285,83,312,8,35b,11,37f,12;0,2e,285,a,297,73,311,9,35b,11,37e,13;0,2e,285,9,298,73,310,a,35b,11,37e,13;0,2d,285,8,299,72,310,9,35b,11,37d,13;0,2c,286,7,299,72,310,5,321,3,35a,11,37c,12;0,2c,260,3,288,5,29a,70,311,3,320,7,35a,11,37b,12;0,2c,25f,5,289,3,29a,70,320,a,34f,6,35a,11,37a,12;0,2c,25f,5,29a,70,320,c,34e,8,35a,11,379,12;0,2c,25e,6,29a,71,311,3,320,12,34d,9,359,12,377,13;0,2c,25e,6,29a,73,310,5,320,16,348,e,359,12,376,13;0,2c,25d,8,29a,7c,319,3,31f,18,347,e,358,12,376,13;0,2b,25d,9,29a,9e,347,d,358,12,375,14;0,2b,25c,10,299,a7,346,b,357,12,374,14;0,2b,25b,16,297,aa,345,b,357,11,374,13;0,2b,25a,18,293,bc,356,11,374,12;0,2a,258,1a,292,bb,356,11,374,11;0,2a,257,1b,292,ba,355,11,375,f;0,2a,256,1c,292,b9,355,11,376,d;0,2a,256,1c,293,b3,354,11,378,a;0,29,255,1d,293,b2,354,11,379,8;0,29,255,1d,294,af,353,11,37a,6;0,29,254,1e,294,a9,34f,15;0,29,254,1e,294,a7,34e,15,369,4;0,29,253,1e,294,a6,34c,17,368,7;0,29,253,1e,294,a3,34b,17,366,b;0,29,252,1f,295,a1,34b,17,365,d;0,29,252,20,295,a0,34b,16,365,e;0,28,252,21,295,a0,34c,15,365,e;0,28,251,23,295,9f,34d,13,366,d;0,27,250,25,296,9d,34f,11,368,a;0,1d,24f,26,296,9d,34e,12,369,8;0,1c,24e,27,296,9d,34e,12,36a,6;0,1b,24e,27,297,9c,34d,13,36a,5;0,1b,24d,28,298,9b,34d,12,36b,3;0,1b,24c,29,298,9b,34c,12;0,1b,24b,2b,298,9b,34b,12;0,1c,24a,2d,299,9a,34b,11;0,24,249,2f,299,9b,343,3,34a,12;0,25,248,30,29a,9b,342,5,34a,11;0,25,247,32,29b,9b,33f,8,34a,11;0,25,247,32,29b,9c,33e,9,34a,15;0,24,246,33,29c,9d,33e,8,34a,16;0,1f,245,34,29c,9e,33e,5,34b,15;0,1e,244,35,29d,9d,33f,3,34b,15;0,1e,243,36,29e,9c,34c,13;0,11,15,9,241,38,29f,9a,34d,f;0,10,16,8,23f,3b,2a0,98,34d,e;0,10,19,5,23c,3f,2a0,98,34c,d;0,10,1a,3,23a,42,2a1,97,34b,c;0,10,24,3,238,44,2a2,97,34b,9;0,11,23,5,237,45,2a2,9a,342,4,34b,5;0,14,23,6,237,45,2a3,9a,341,6,34c,3;0,15,23,6,237,45,2a5,99,341,6;0,15,23,6,237,46,2a7,79,323,1b,341,6;0,15,23,6,237,46,2ab,6f,32a,14,342,4;0,15,23,6,237,46,2ac,6b,32f,e;0,15,23,6,237,46,2ad,69;0,15,23,6,237,46,2af,66;0,15,23,6,236,47,2b1,61;0,15,23,6,236,47,2b8,59;0,15,23,6,235,48,2b9,58;0,15,23,6,235,48,2b9,57;0,15,23,6,234,48,2ba,55;0,15,23,6,233,49,2ba,54;0,15,23,6,225,4,231,4b,2ba,54;0,15,23,6,222,5a,2ba,53;0,15,23,6,21f,5d,2ba,52;0,15,23,6,21c,60,2ba,5,2c2,49;0,15,23,6,217,65,2bb,3,2c4,46;0,15,23,6,210,6d,2c6,43;0,15,23,6,20b,74,2c7,40;0,15,23,6,206,7a,2c9,3d;0,15,23,6,203,7d,2cc,38;0,15,23,6,201,7f,2ce,33;0,15,23,6,200,80,2d0,30;0,15,23,6,1fe,82,2d4,2b;0,15,23,6,1fd,83,2d7,26;0,15,23,6,1fa,87,2de,1b;0,15,23,6,1f9,89,2e1,d;0,15,23,6,1f8,8a;0,15,23,6,1f7,8c;0,15,23,6,1f7,8c;0,15,23,6,1f7,8c;0,15,23,6,1f7,8c;0,15,23,6,1f7,8c;0,15,23,6,1f7,8b;0,15,23,6,1f6,8b;0,15,23,6,1ed,94;0,15,23,6,1ec,95;0,15,23,6,1ec,95;0,15,23,6,1ec,95;0,15,23,6,1ec,95;0,15,23,6,1ec,95;0,15,23,6,1ec,96;0,15,23,6,1ec,96;0,15,23,6,1ec,96;0,15,23,6,1ec,97;0,15,23,6,1eb,98;0,15,23,6,1ea,99;0,15,23,6,1ea,99;0,15,23,6,1ea,99;0,15,23,6,1ea,99;0,15,23,6,1e9,9a;0,15,23,6,1e3,9f;0,15,23,6,1e2,a0;0,15,23,6,1e1,a1;0,15,23,6,1e1,a1;0,15,23,6,1e1,a0;0,15,23,6,1e1,65;0,15,23,6,1e1,64;0,15,23,6,1e2,62;0,15,23,6,1e4,5f;0,15,23,6,1e5,14,1fc,46;0,15,23,6,1e5,c,1fd,44;0,15,23,6,1e6,8,1fd,44;0,15,23,6,1ea,3,1fd,44;0,15,23,6,1fc,45;0,15,23,6,1f7,4a;0,15,23,6,1f6,4b;0,15,23,6,1f4,4d;0,15,23,6,1e1,3,1f3,4e;0,15,23,6,1e0,5,1ea,4,1f2,4f;0,15,23,6,1df,62;0,15,23,6,1df,62;0,15,23,6,1df,62;0,15,23,6,1df,62;0,15,23,6,1e0,61;0,15,23,6,1e0,61;0,15,23,6,1e0,61;0,15,23,6,1e1,60;0,15,23,6,1e1,60;0,15,23,6,1e1,60;0,15,23,6,1e1,60;0,15,23,6,1e1,60;0,15,23,6,1e1,60;0,15,23,6,1e1,60;0,15,23,6,1e1,60;0,15,23,6,1e1,61;0,15,23,6,1e2,60;0,15,23,6,1e2,61;0,15,23,6,1e2,62;0,15,23,6,1e3,61;0,15,23,6,1e4,9,1f2,6,1fb,4a;0,15,23,6,1e5,7,1f3,4,1fc,80;0,15,23,6,1e5,7,1fd,87,28d,4;0,22,1e6,6,1fe,87,28c,6;0,23,1e6,5,1fe,88,28c,6;0,24,1e6,5,1fe,88,28c,6;0,24,1e7,3,1ff,88,28c,6;0,24,200,88,28b,8;0,24,201,93;0,24,201,94;0,24,201,94;0,24,200,95;0,24,1ff,96;0,25,1ff,96;0,25,1fe,97;0,25,1fe,98;0,25,1fe,98;0,24,1fe,98;0,24,1ff,97;0,24,201,95;0,24,202,94;0,24,202,94';
+// =====================================================================
+//  PERTH: water, rail, zoo, stadium and roof helpers (the map itself is generated in 35g-perthgen.js)
 // =====================================================================
 const PERTH_HOUSE = ['#b9664c', '#c97b58', '#e8dcc4', '#d9c9a3', '#f0ede6', '#a85a42', '#cfc2a8', '#ddd3bf'];
 const PERTH_ROOF = ['#8e3b2a', '#a44a32', '#5c6066', '#7b3527', '#6b6e72', '#963f2c'];
 const WATER_SURF = 0, WATER_BED = -1.6, SWIM_Y = -1.25;
 function waterAt(x, z) {
   if (!W || !W.waters) return false;
+  if (W.wmask) return maskWater(W.wmask, x, z) && !onDeck(W, x, z);
   for (const r of W.waters) {
     if (x <= r.x0 || x >= r.x1 || z <= r.z0 || z >= r.z1) continue;
     for (const d of W.dry) if (x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1) return false;
@@ -2722,123 +2944,6 @@ function roadsFromLines(addNode, addEdge, V, H) {
   H.forEach(([z], j) => { const xs = [...new Set(ph[j])].sort((a, b) => a - b); for (let k = 0; k < xs.length - 1; k++) addEdge(node(xs[k], z), node(xs[k + 1], z)); });
   return node;
 }
-function genPerth(W, rng, addNode, addEdge) {
-  W.name = 'Perth'; W.style = 'perth'; W.hideWalls = true;
-  W.groundCol = '#a9a874'; W.miniBg = 'rgba(30,40,26,.92)'; W.miniFlat = '#3d4c31';
-  W.cityC = { x: 60, z: -60, r: 210, max: 150, min: 20 };
-  const hw = 6;
-  const V = [[-490, -310, 30], [-410, -310, 30], [-330, -310, 30], [-120, -310, 450], [-50, -310, 30], [20, -310, 30], [90, -310, 30], [160, -310, 30], [230, -310, 30], [300, -310, 450],
-    [400, -90, 30], [540, -90, 30], [-20, 290, 450], [80, 290, 450], [180, 290, 450],
-    [-490, -470, -310], [-410, -470, -310], [-330, -470, -310], [-230, -470, -310], [-120, -470, -310], [-50, -470, -310], [20, -470, -310], [90, -470, -310], [160, -470, -310], [230, -470, -310], [300, -470, -310],
-    [-120, 450, 530], [-20, 450, 530], [80, 450, 530], [180, 450, 530], [300, 450, 530]];
-  const H = [[-310, -490, 300], [-250, -120, 300], [-190, -330, 300], [-150, -490, 300], [-90, -120, 540], [-60, -490, -120], [-30, -120, 300], [30, -490, 300], [30, 400, 540],
-    [290, -120, 300], [370, -120, 300], [450, -120, 300],
-    [-390, -490, 300], [-470, -490, 300], [530, -120, 300]];
-  const node = roadsFromLines(addNode, addEdge, V, H);
-  const all = { n: 1, s: 1, e: 1, w: 1 };
-  const cell = (xa, xb, za, zb, type, extra) => { const b = Object.assign({ x0: xa + hw, x1: xb - hw, z0: za + hw, z1: zb - hw, h: 0.15, type, sides: all }, extra || {}); W.blocks.push(b); return b; };
-  const XS = [-120, -50, 20, 90, 160, 230, 300];
-  for (let i = 0; i < 6; i++) {
-    const a = XS[i], c = XS[i + 1];
-    cell(a, c, -310, -250, 'city', { hMax: 22, hMin: 8, neon: 0.85, tex: i % 2 ? 'house' : 'office' });   // Northbridge
-    cell(a, c, -250, -190, i === 2 ? 'plaza' : 'city', { hMax: 26, hMin: 9, neon: 0.8 });                    // Northbridge / Cultural Centre
-    cell(a, c, -190, -150, 'rail', { station: i === 2 });                                                     // the railway, Perth Station
-    cell(a, c, -150, -90, 'city');
-    cell(a, c, -90, -30, 'city');
-    cell(a, c, -30, 30, i === 3 ? 'park' : 'city', i === 3 ? {} : { hMax: 110 });                             // Supreme Court Gardens
-  }
-  cell(-330, -120, -310, -190, 'city', { hMax: 45, hMin: 12 });   // West Perth
-  cell(-330, -120, -190, -150, 'city', { hMax: 38, hMin: 12 });
-  cell(-330, -120, -150, -60, 'kingspark', { kp: 'n' });            // Kings Park
-  cell(-330, -120, -60, 30, 'kingspark', { kp: 's' });
-  for (const [xa, xb] of [[-490, -410], [-410, -330]]) for (const [za, zb] of [[-310, -150], [-150, -60], [-60, 30]]) cell(xa, xb, za, zb, 'house', { pitched: true });
-  const SX = [-120, -20, 80, 180, 300];
-  for (let i = 0; i < 4; i++) {
-    cell(SX[i], SX[i + 1], 290, 370, i === 0 ? 'city' : 'house', i === 0 ? { hMax: 70, hMin: 22 } : { pitched: true });  // Mill Point towers, South Perth
-    cell(SX[i], SX[i + 1], 370, 450, i === 2 ? 'zoo' : 'house', { pitched: true });
-  }
-  cell(400, 540, -90, 30, 'stadium');
-  // the northern suburbs and Como to the south
-  const NX = [-490, -410, -330, -230, -120, -50, 20, 90, 160, 230, 300];
-  for (let i = 0; i < NX.length - 1; i++) for (const [za, zb] of [[-470, -390], [-390, -310]]) cell(NX[i], NX[i + 1], za, zb, (i === 4 && za === -390) || (i === 7 && za === -470) ? 'park' : 'house', { pitched: true });
-  for (let i = 0; i < 4; i++) cell(SX[i], SX[i + 1], 450, 530, i === 1 ? 'park' : 'house', { pitched: true });
-  W.waters = [
-    { x0: -1400, x1: -560, z0: -1400, z1: 1400, name: 'Indian Ocean' },
-    { x0: -560, x1: -130, z0: 50, z1: 1400, name: 'Melville Water' },
-    { x0: -130, x1: -100, z0: 50, z1: 270, name: 'the Narrows' },
-    { x0: -100, x1: 330, z0: 50, z1: 270, name: 'the Swan River' },
-    { x0: 330, x1: 380, z0: -262, z1: 270, name: 'the Swan River' },
-    { x0: 28, x1: 82, z0: 37, z1: 50, name: 'Elizabeth Quay' }
-  ];
-  W.dry = [
-    { x0: -127, x1: -113, z0: 40, z1: 280, deck: 'z' },   // Narrows Bridge
-    { x0: 293, x1: 307, z0: 40, z1: 280, deck: 'z' },     // the Causeway
-    { x0: 325, x1: 385, z0: -97, z1: -83, deck: 'x' },    // Windan Bridge
-    { x0: 250, x1: 350, z0: 130, z1: 190 }                // Heirisson Island
-  ];
-  W.flats.push({ x0: -560, x1: -496, z0: -340, z1: 50, type: 'cott', tex: 'sand' });
-  W.flats.push({ x0: -496, x1: 330, z0: 36, z1: 50, type: 'fore', tex: 'none' });
-  W.flats.push({ x0: -100, x1: 330, z0: 270, z1: 284, type: 'fore', tex: 'none' });
-  W.flats.push({ x0: 250, x1: 350, z0: 130, z1: 190, type: 'island', tex: 'grass' });
-  W.flats.push({ x0: 386, x1: 580, z0: 36, z1: 480, type: 'green', tex: 'none' });
-  W.flats.push({ x0: 306, x1: 330, z0: -262, z1: 36, type: 'green', tex: 'none' });
-  W.flats.push({ x0: 306, x1: 580, z0: 284, z1: 480, type: 'green', tex: 'none' });
-  // open bushland around the edge of town, then a farm fence (you can see it, so it's no invisible wall)
-  W.flats.push({ x0: -560, x1: 1000, z0: -820, z1: -476, type: 'green', tex: 'none' });
-  W.flats.push({ x0: -126, x1: 1000, z0: 536, z1: 880, type: 'green', tex: 'none' });
-  W.flats.push({ x0: 306, x1: 580, z0: 480, z1: 536, type: 'green', tex: 'none' });
-  W.flats.push({ x0: -560, x1: -496, z0: -476, z1: -340, type: 'green', tex: 'none' });
-  W.flats.push({ x0: 586, x1: 1000, z0: -476, z1: 536, type: 'green', tex: 'none' });
-  W.bounds = { x0: -780, x1: 1000, z0: -820, z1: 880 }; W.fenceWalls = true;
-  W.spawnEdges = [[node(20, -30), node(90, -30)], [node(-120, -150), node(-120, -90)], [node(-20, 370), node(80, 370)]];
-  perthLandmarks(W, rng);
-}
-function perthLandmarks(W, rng) {
-  const D = W.details;
-  // bridge decks, railings and lamps
-  for (const d of W.dry) {
-    if (!d.deck) continue;
-    const cx = (d.x0 + d.x1) / 2, cz = (d.z0 + d.z1) / 2, w = d.x1 - d.x0, l = d.z1 - d.z0;
-    D.push([w, 1.0, l, cx, -0.5, cz, '#9ea2a7']);
-    if (d.deck === 'z') {
-      for (const x of [d.x0 + 0.5, d.x1 - 0.5]) { W.addBox(x - 0.4, d.z0 + 4, x + 0.4, d.z1 - 4, 1.1, 'rail'); D.push([0.5, 1.1, l - 8, x, 0.55, cz, '#c9ccd1']); }
-      for (let z = d.z0 + 18; z < d.z1 - 10; z += 34) W.props.push({ type: 'lamp', x: d.x0 + 0.9, z, ry: Math.PI / 2 }, { type: 'lamp', x: d.x1 - 0.9, z: z + 17, ry: -Math.PI / 2 });
-    } else {
-      for (const z of [d.z0 + 0.5, d.z1 - 0.5]) { W.addBox(d.x0 + 3, z - 0.4, d.x1 - 3, z + 0.4, 1.1, 'rail'); D.push([w - 6, 1.1, 0.5, cx, 0.55, z, '#c9ccd1']); }
-    }
-  }
-  // guard rail where the Kwinana Freeway runs beside Melville Water
-  W.addBox(-131.6, 296, -130.6, 470, 1.0, 'rail'); D.push([1, 1, 174, -131.1, 0.5, 383, '#b9bcc1']);
-  // Bell Tower at Barrack Square
-  { const x = 118, z = 43; D.push([11, 7, 11, x, 3.5, z, '#c8b48a']);
-    for (let k = 0; k < 6; k++) { const w = 7 - k * 1.05, h = 10.5; D.push([w, h, w, x, 7 + k * h + h / 2, z, k % 2 ? '#6e9cc0' : '#5f8fb0']); }
-    for (const s of [1, -1]) D.push([1.0, 56, 7, x + s * 4.6, 30, z, '#b87333']);
-    D.push([0.5, 8, 0.5, x, 74, z, '#d0d4d8']);
-    // hitboxes that follow the shape: the stone base, each narrowing glass section, the two copper sails
-    W.addBox(x - 5.5, z - 5.5, x + 5.5, z + 5.5, 7, 'b');
-    for (let k = 0; k < 6; k++) { const hw = (7 - k * 1.05) / 2; W.addBox(x - hw, z - hw, x + hw, z + hw, 7 + (k + 1) * 10.5, 'b'); }
-    for (const s of [1, -1]) W.addBox(x + s * 4.6 - 0.5, z - 3.5, x + s * 4.6 + 0.5, z + 3.5, 58, 'b'); }
-  // Spanda sculpture
-  for (let k = 0; k < 9; k++) { const h = 16 + rng() * 13, a = (k - 4) * 0.2, px = 18 + Math.sin(a) * 3, pz = 44 + Math.cos(a) * 1.5 - 1; D.push([0.45, h, 0.45, px, h / 2, pz, '#f4f4f2', a]); W.addBox(px - 0.3, pz - 0.3, px + 0.3, pz + 0.3, h, 'p'); }   // each pole is solid, and you can walk between them
-  // Elizabeth Quay footbridge + Matagarup Bridge arch (custom geometry)
-  W.custom.push(L => {
-    const deck = boxG(56, 0.5, 3, 55, 1.6, 43.5, C('#e9e9e6')); L.roof.push(deck);
-    for (let k = 0; k < 12; k++) { const t0 = k / 12, t1 = (k + 1) / 12, x0 = 30 + t0 * 50, x1 = 30 + t1 * 50, y0 = 1.8 + Math.sin(t0 * Math.PI) * 7, y1 = 1.8 + Math.sin(t1 * Math.PI) * 7;
-      const g = new THREE.BoxGeometry(Math.hypot(x1 - x0, y1 - y0), 0.35, 0.35); g.rotateZ(Math.atan2(y1 - y0, x1 - x0)); g.translate((x0 + x1) / 2, (y0 + y1) / 2, 43.5); L.roof.push(colorize(g, C('#f2f2f2'))); }
-    // Matagarup: walkway across the upper Swan with a tall single arch
-    L.roof.push(boxG(92, 0.7, 4.5, 353, 4.2, -30, C('#a7adb4')));
-    for (const x of [312, 394]) L.roof.push(boxG(3, 4.2, 3, x, 2.1, -30, C('#8f959c')));
-    const pts = []; for (let k = 0; k <= 18; k++) { const t = k / 18; pts.push([316 + t * 74, 4.5 + Math.sin(t * Math.PI) * 58]); }
-    for (let k = 0; k < 18; k++) { const [x0, y0] = pts[k], [x1, y1] = pts[k + 1]; const g = new THREE.BoxGeometry(Math.hypot(x1 - x0, y1 - y0) + 0.3, 1.4, 1.4); g.rotateZ(Math.atan2(y1 - y0, x1 - x0)); g.translate((x0 + x1) / 2, (y0 + y1) / 2, -30); L.roof.push(colorize(g, C('#f4f4f4')));
-      if (k % 2 === 0 && k > 0 && k < 18) { const cy = (y0 + 4.5) / 2; L.roof.push(boxG(0.12, y0 - 4.5, 0.12, x0, cy, -30, C('#d9dde2'))); } }
-  });
-  // Cottesloe: the teahouse on the sand, Norfolk pines, the pylon off the beach
-  W.bldgs.push({ x0: -541, z0: -130, x1: -515, z1: -110, y: 0, h: 6.5, col: '#efe6d2', tex: 'house' });
-  W.bldgs.push({ x0: -536, z0: -126, x1: -520, z1: -114, y: 6.5, h: 3.6, col: '#efe6d2', tex: 'house' });
-  W.roofs.push({ x0: -537, z0: -127, x1: -519, z1: -113, y: 10.1, h: 3.4, col: '#a44a32' });
-  W.addBox(-541, -130, -515, -110, 10, 'b');
-  D.push([1.6, 11, 1.6, -608, 3.5, -70, '#3a3d42'], [7, 0.8, 0.8, -608, 8.2, -70, '#3a3d42'], [0.8, 0.8, 7, -608, 6.4, -70, '#3a3d42']);
-}
 function railBlock(W, b, rng) {
   b.top = 'lot';
   const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, f = 0.35, fh = b.h + 1.6, fc = '#70757d';
@@ -2853,30 +2958,6 @@ function railBlock(W, b, rng) {
     for (let x = b.x0 + 6; x < b.x1 - 4; x += 10) W.details.push([0.4, 5.4, 0.4, x, b.h + 2.9, cz, '#8f949b']);
     train(cz - 4, 48);
   } else if (rng() < 0.4) train(rng() < 0.5 ? cz - 4 : cz + 4, 40);
-}
-function kingsParkBlock(W, b, rng) {
-  b.top = 'grass';
-  const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, north = b.kp === 'n';
-  b.paths = [[b.x0 + 3, cz - 1.8, b.x1 - 3, cz + 1.8]];
-  let lx = 0, lz = 0;
-  if (north) { // DNA Tower
-    lx = cx - 30; lz = cz; for (let k = 0; k < 16; k++) W.details.push([3.4, 0.9, 1.0, lx, b.h + 0.6 + k * 1.05, lz, '#e7e1d3', k * 0.42]);
-    W.details.push([0.7, 17.5, 0.7, lx, b.h + 8.8, lz, '#b9b3a6']); W.addBox(lx - 2, lz - 2, lx + 2, lz + 2, 18, 'b');
-  } else { // State War Memorial, looking over the river
-    lx = cx + 20; lz = b.z1 - 16;
-    W.details.push([9, 1.6, 9, lx, b.h + 0.8, lz, '#c9b99a'], [3, 21, 3, lx, b.h + 12, lz, '#e6dcc4'], [2.2, 1.6, 2.2, lx, b.h + 23.2, lz, '#d4c8ae'], [1.6, 0.8, 1.6, lx - 7, b.h + 0.4, lz, '#ff7a2e']);
-    W.addBox(lx - 4.5, lz - 4.5, lx + 4.5, lz + 4.5, 24, 'b');
-  }
-  // Fraser Avenue's lemon-scented gums line the road between the two halves
-  const edgeZ = north ? b.z1 - 2.5 : b.z0 + 2.5;
-  for (let x = b.x0 + 8; x < b.x1 - 6; x += 13) addTree(W, 'oak', x, edgeZ, 0.95 + rng() * 0.3);
-  let n = 0;
-  for (let t = 0; t < 400 && n < 34; t++) {
-    const x = lerp(b.x0 + 5, b.x1 - 5, rng()), z = lerp(b.z0 + 6, b.z1 - 6, rng());
-    if (Math.abs(z - cz) < 4 || Math.hypot(x - lx, z - lz) < 10 || Math.abs(z - edgeZ) < 5) continue;
-    if (W.trees.some(tr => Math.hypot(tr.x - x, tr.z - z) < 6)) continue;
-    addTree(W, 'oak', x, z, 0.8 + rng() * 0.7); n++;
-  }
 }
 function zooBlock(W, b, rng) {
   b.top = 'grass';
@@ -3009,6 +3090,154 @@ function gableGeo(r) {
   }
   g.computeVertexNormals();
   return colorize(g, C(r.col));
+}
+// =====================================================================
+//  PERTH (LEGACY): the original hand-built, game-scale Perth WA
+//  (Swan River, CBD, Northbridge, Kings Park, Elizabeth Quay, South Perth,
+//   Burswood stadium, Cottesloe Beach). x = east, z = south.
+//  Kept as its own map next to the Perth traced from a real map (35g-perthgen.js);
+//  its rail, zoo, stadium and roof helpers are shared from 35-perth.js.
+// =====================================================================
+function genPerthLegacy(W, rng, addNode, addEdge) {
+  W.name = 'Perth (Legacy)'; W.style = 'perth'; W.hideWalls = true;
+  W.groundCol = '#a9a874'; W.miniBg = 'rgba(30,40,26,.92)'; W.miniFlat = '#3d4c31';
+  W.cityC = { x: 60, z: -60, r: 210, max: 150, min: 20 };
+  const hw = 6;
+  const V = [[-490, -310, 30], [-410, -310, 30], [-330, -310, 30], [-120, -310, 450], [-50, -310, 30], [20, -310, 30], [90, -310, 30], [160, -310, 30], [230, -310, 30], [300, -310, 450],
+    [400, -90, 30], [540, -90, 30], [-20, 290, 450], [80, 290, 450], [180, 290, 450],
+    [-490, -470, -310], [-410, -470, -310], [-330, -470, -310], [-230, -470, -310], [-120, -470, -310], [-50, -470, -310], [20, -470, -310], [90, -470, -310], [160, -470, -310], [230, -470, -310], [300, -470, -310],
+    [-120, 450, 530], [-20, 450, 530], [80, 450, 530], [180, 450, 530], [300, 450, 530]];
+  const H = [[-310, -490, 300], [-250, -120, 300], [-190, -330, 300], [-150, -490, 300], [-90, -120, 540], [-60, -490, -120], [-30, -120, 300], [30, -490, 300], [30, 400, 540],
+    [290, -120, 300], [370, -120, 300], [450, -120, 300],
+    [-390, -490, 300], [-470, -490, 300], [530, -120, 300]];
+  const node = roadsFromLines(addNode, addEdge, V, H);
+  const all = { n: 1, s: 1, e: 1, w: 1 };
+  const cell = (xa, xb, za, zb, type, extra) => { const b = Object.assign({ x0: xa + hw, x1: xb - hw, z0: za + hw, z1: zb - hw, h: 0.15, type, sides: all }, extra || {}); W.blocks.push(b); return b; };
+  const XS = [-120, -50, 20, 90, 160, 230, 300];
+  for (let i = 0; i < 6; i++) {
+    const a = XS[i], c = XS[i + 1];
+    cell(a, c, -310, -250, 'city', { hMax: 22, hMin: 8, neon: 0.85, tex: i % 2 ? 'house' : 'office' });   // Northbridge
+    cell(a, c, -250, -190, i === 2 ? 'plaza' : 'city', { hMax: 26, hMin: 9, neon: 0.8 });                    // Northbridge / Cultural Centre
+    cell(a, c, -190, -150, 'rail', { station: i === 2 });                                                     // the railway, Perth Station
+    cell(a, c, -150, -90, 'city');
+    cell(a, c, -90, -30, 'city');
+    cell(a, c, -30, 30, i === 3 ? 'park' : 'city', i === 3 ? {} : { hMax: 110 });                             // Supreme Court Gardens
+  }
+  cell(-330, -120, -310, -190, 'city', { hMax: 45, hMin: 12 });   // West Perth
+  cell(-330, -120, -190, -150, 'city', { hMax: 38, hMin: 12 });
+  cell(-330, -120, -150, -60, 'kingspark', { kp: 'n' });            // Kings Park
+  cell(-330, -120, -60, 30, 'kingspark', { kp: 's' });
+  for (const [xa, xb] of [[-490, -410], [-410, -330]]) for (const [za, zb] of [[-310, -150], [-150, -60], [-60, 30]]) cell(xa, xb, za, zb, 'house', { pitched: true });
+  const SX = [-120, -20, 80, 180, 300];
+  for (let i = 0; i < 4; i++) {
+    cell(SX[i], SX[i + 1], 290, 370, i === 0 ? 'city' : 'house', i === 0 ? { hMax: 70, hMin: 22 } : { pitched: true });  // Mill Point towers, South Perth
+    cell(SX[i], SX[i + 1], 370, 450, i === 2 ? 'zoo' : 'house', { pitched: true });
+  }
+  cell(400, 540, -90, 30, 'stadium');
+  // the northern suburbs and Como to the south
+  const NX = [-490, -410, -330, -230, -120, -50, 20, 90, 160, 230, 300];
+  for (let i = 0; i < NX.length - 1; i++) for (const [za, zb] of [[-470, -390], [-390, -310]]) cell(NX[i], NX[i + 1], za, zb, (i === 4 && za === -390) || (i === 7 && za === -470) ? 'park' : 'house', { pitched: true });
+  for (let i = 0; i < 4; i++) cell(SX[i], SX[i + 1], 450, 530, i === 1 ? 'park' : 'house', { pitched: true });
+  W.waters = [
+    { x0: -1400, x1: -560, z0: -1400, z1: 1400, name: 'Indian Ocean' },
+    { x0: -560, x1: -130, z0: 50, z1: 1400, name: 'Melville Water' },
+    { x0: -130, x1: -100, z0: 50, z1: 270, name: 'the Narrows' },
+    { x0: -100, x1: 330, z0: 50, z1: 270, name: 'the Swan River' },
+    { x0: 330, x1: 380, z0: -262, z1: 270, name: 'the Swan River' },
+    { x0: 28, x1: 82, z0: 37, z1: 50, name: 'Elizabeth Quay' }
+  ];
+  W.dry = [
+    { x0: -127, x1: -113, z0: 40, z1: 280, deck: 'z' },   // Narrows Bridge
+    { x0: 293, x1: 307, z0: 40, z1: 280, deck: 'z' },     // the Causeway
+    { x0: 325, x1: 385, z0: -97, z1: -83, deck: 'x' },    // Windan Bridge
+    { x0: 250, x1: 350, z0: 130, z1: 190 }                // Heirisson Island
+  ];
+  W.flats.push({ x0: -560, x1: -496, z0: -340, z1: 50, type: 'cott', tex: 'sand' });
+  W.flats.push({ x0: -496, x1: 330, z0: 36, z1: 50, type: 'fore', tex: 'none' });
+  W.flats.push({ x0: -100, x1: 330, z0: 270, z1: 284, type: 'fore', tex: 'none' });
+  W.flats.push({ x0: 250, x1: 350, z0: 130, z1: 190, type: 'island', tex: 'grass' });
+  W.flats.push({ x0: 386, x1: 580, z0: 36, z1: 480, type: 'green', tex: 'none' });
+  W.flats.push({ x0: 306, x1: 330, z0: -262, z1: 36, type: 'green', tex: 'none' });
+  W.flats.push({ x0: 306, x1: 580, z0: 284, z1: 480, type: 'green', tex: 'none' });
+  // open bushland around the edge of town, then a farm fence (you can see it, so it's no invisible wall)
+  W.flats.push({ x0: -560, x1: 1000, z0: -820, z1: -476, type: 'green', tex: 'none' });
+  W.flats.push({ x0: -126, x1: 1000, z0: 536, z1: 880, type: 'green', tex: 'none' });
+  W.flats.push({ x0: 306, x1: 580, z0: 480, z1: 536, type: 'green', tex: 'none' });
+  W.flats.push({ x0: -560, x1: -496, z0: -476, z1: -340, type: 'green', tex: 'none' });
+  W.flats.push({ x0: 586, x1: 1000, z0: -476, z1: 536, type: 'green', tex: 'none' });
+  W.bounds = { x0: -780, x1: 1000, z0: -820, z1: 880 }; W.fenceWalls = true;
+  W.spawnEdges = [[node(20, -30), node(90, -30)], [node(-120, -150), node(-120, -90)], [node(-20, 370), node(80, 370)]];
+  perthLegacyLandmarks(W, rng);
+}
+function perthLegacyLandmarks(W, rng) {
+  const D = W.details;
+  // bridge decks, railings and lamps
+  for (const d of W.dry) {
+    if (!d.deck) continue;
+    const cx = (d.x0 + d.x1) / 2, cz = (d.z0 + d.z1) / 2, w = d.x1 - d.x0, l = d.z1 - d.z0;
+    D.push([w, 1.0, l, cx, -0.5, cz, '#9ea2a7']);
+    if (d.deck === 'z') {
+      for (const x of [d.x0 + 0.5, d.x1 - 0.5]) { W.addBox(x - 0.4, d.z0 + 4, x + 0.4, d.z1 - 4, 1.1, 'rail'); D.push([0.5, 1.1, l - 8, x, 0.55, cz, '#c9ccd1']); }
+      for (let z = d.z0 + 18; z < d.z1 - 10; z += 34) W.props.push({ type: 'lamp', x: d.x0 + 0.9, z, ry: Math.PI / 2 }, { type: 'lamp', x: d.x1 - 0.9, z: z + 17, ry: -Math.PI / 2 });
+    } else {
+      for (const z of [d.z0 + 0.5, d.z1 - 0.5]) { W.addBox(d.x0 + 3, z - 0.4, d.x1 - 3, z + 0.4, 1.1, 'rail'); D.push([w - 6, 1.1, 0.5, cx, 0.55, z, '#c9ccd1']); }
+    }
+  }
+  // guard rail where the Kwinana Freeway runs beside Melville Water
+  W.addBox(-131.6, 296, -130.6, 470, 1.0, 'rail'); D.push([1, 1, 174, -131.1, 0.5, 383, '#b9bcc1']);
+  // Bell Tower at Barrack Square
+  { const x = 118, z = 43; D.push([11, 7, 11, x, 3.5, z, '#c8b48a']);
+    for (let k = 0; k < 6; k++) { const w = 7 - k * 1.05, h = 10.5; D.push([w, h, w, x, 7 + k * h + h / 2, z, k % 2 ? '#6e9cc0' : '#5f8fb0']); }
+    for (const s of [1, -1]) D.push([1.0, 56, 7, x + s * 4.6, 30, z, '#b87333']);
+    D.push([0.5, 8, 0.5, x, 74, z, '#d0d4d8']);
+    // hitboxes that follow the shape: the stone base, each narrowing glass section, the two copper sails
+    W.addBox(x - 5.5, z - 5.5, x + 5.5, z + 5.5, 7, 'b');
+    for (let k = 0; k < 6; k++) { const hw = (7 - k * 1.05) / 2; W.addBox(x - hw, z - hw, x + hw, z + hw, 7 + (k + 1) * 10.5, 'b'); }
+    for (const s of [1, -1]) W.addBox(x + s * 4.6 - 0.5, z - 3.5, x + s * 4.6 + 0.5, z + 3.5, 58, 'b'); }
+  // Spanda sculpture
+  for (let k = 0; k < 9; k++) { const h = 16 + rng() * 13, a = (k - 4) * 0.2, px = 18 + Math.sin(a) * 3, pz = 44 + Math.cos(a) * 1.5 - 1; D.push([0.45, h, 0.45, px, h / 2, pz, '#f4f4f2', a]); W.addBox(px - 0.3, pz - 0.3, px + 0.3, pz + 0.3, h, 'p'); }   // each pole is solid, and you can walk between them
+  // Elizabeth Quay footbridge + Matagarup Bridge arch (custom geometry)
+  W.custom.push(L => {
+    const deck = boxG(56, 0.5, 3, 55, 1.6, 43.5, C('#e9e9e6')); L.roof.push(deck);
+    for (let k = 0; k < 12; k++) { const t0 = k / 12, t1 = (k + 1) / 12, x0 = 30 + t0 * 50, x1 = 30 + t1 * 50, y0 = 1.8 + Math.sin(t0 * Math.PI) * 7, y1 = 1.8 + Math.sin(t1 * Math.PI) * 7;
+      const g = new THREE.BoxGeometry(Math.hypot(x1 - x0, y1 - y0), 0.35, 0.35); g.rotateZ(Math.atan2(y1 - y0, x1 - x0)); g.translate((x0 + x1) / 2, (y0 + y1) / 2, 43.5); L.roof.push(colorize(g, C('#f2f2f2'))); }
+    // Matagarup: walkway across the upper Swan with a tall single arch
+    L.roof.push(boxG(92, 0.7, 4.5, 353, 4.2, -30, C('#a7adb4')));
+    for (const x of [312, 394]) L.roof.push(boxG(3, 4.2, 3, x, 2.1, -30, C('#8f959c')));
+    const pts = []; for (let k = 0; k <= 18; k++) { const t = k / 18; pts.push([316 + t * 74, 4.5 + Math.sin(t * Math.PI) * 58]); }
+    for (let k = 0; k < 18; k++) { const [x0, y0] = pts[k], [x1, y1] = pts[k + 1]; const g = new THREE.BoxGeometry(Math.hypot(x1 - x0, y1 - y0) + 0.3, 1.4, 1.4); g.rotateZ(Math.atan2(y1 - y0, x1 - x0)); g.translate((x0 + x1) / 2, (y0 + y1) / 2, -30); L.roof.push(colorize(g, C('#f4f4f4')));
+      if (k % 2 === 0 && k > 0 && k < 18) { const cy = (y0 + 4.5) / 2; L.roof.push(boxG(0.12, y0 - 4.5, 0.12, x0, cy, -30, C('#d9dde2'))); } }
+  });
+  // Cottesloe: the teahouse on the sand, Norfolk pines, the pylon off the beach
+  W.bldgs.push({ x0: -541, z0: -130, x1: -515, z1: -110, y: 0, h: 6.5, col: '#efe6d2', tex: 'house' });
+  W.bldgs.push({ x0: -536, z0: -126, x1: -520, z1: -114, y: 6.5, h: 3.6, col: '#efe6d2', tex: 'house' });
+  W.roofs.push({ x0: -537, z0: -127, x1: -519, z1: -113, y: 10.1, h: 3.4, col: '#a44a32' });
+  W.addBox(-541, -130, -515, -110, 10, 'b');
+  D.push([1.6, 11, 1.6, -608, 3.5, -70, '#3a3d42'], [7, 0.8, 0.8, -608, 8.2, -70, '#3a3d42'], [0.8, 0.8, 7, -608, 6.4, -70, '#3a3d42']);
+}
+function kingsParkBlock(W, b, rng) {
+  b.top = 'grass';
+  const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, north = b.kp === 'n';
+  b.paths = [[b.x0 + 3, cz - 1.8, b.x1 - 3, cz + 1.8]];
+  let lx = 0, lz = 0;
+  if (north) { // DNA Tower
+    lx = cx - 30; lz = cz; for (let k = 0; k < 16; k++) W.details.push([3.4, 0.9, 1.0, lx, b.h + 0.6 + k * 1.05, lz, '#e7e1d3', k * 0.42]);
+    W.details.push([0.7, 17.5, 0.7, lx, b.h + 8.8, lz, '#b9b3a6']); W.addBox(lx - 2, lz - 2, lx + 2, lz + 2, 18, 'b');
+  } else { // State War Memorial, looking over the river
+    lx = cx + 20; lz = b.z1 - 16;
+    W.details.push([9, 1.6, 9, lx, b.h + 0.8, lz, '#c9b99a'], [3, 21, 3, lx, b.h + 12, lz, '#e6dcc4'], [2.2, 1.6, 2.2, lx, b.h + 23.2, lz, '#d4c8ae'], [1.6, 0.8, 1.6, lx - 7, b.h + 0.4, lz, '#ff7a2e']);
+    W.addBox(lx - 4.5, lz - 4.5, lx + 4.5, lz + 4.5, 24, 'b');
+  }
+  // Fraser Avenue's lemon-scented gums line the road between the two halves
+  const edgeZ = north ? b.z1 - 2.5 : b.z0 + 2.5;
+  for (let x = b.x0 + 8; x < b.x1 - 6; x += 13) addTree(W, 'oak', x, edgeZ, 0.95 + rng() * 0.3);
+  let n = 0;
+  for (let t = 0; t < 400 && n < 34; t++) {
+    const x = lerp(b.x0 + 5, b.x1 - 5, rng()), z = lerp(b.z0 + 6, b.z1 - 6, rng());
+    if (Math.abs(z - cz) < 4 || Math.hypot(x - lx, z - lz) < 10 || Math.abs(z - edgeZ) < 5) continue;
+    if (W.trees.some(tr => Math.hypot(tr.x - x, tr.z - z) < 6)) continue;
+    addTree(W, 'oak', x, z, 0.8 + rng() * 0.7); n++;
+  }
 }
 // =====================================================================
 //  NEW YORK: a Manhattan-style grid (long blocks between avenues),
@@ -3979,6 +4208,485 @@ function loopFall(v) {
   if (v === G.player) { styleCrash(); feed('Too slow: you fell off the loop. Hit it faster', 'red'); }
 }
 // =====================================================================
+//  PERTH, traced from a live-traffic map of the real city: the coast from Scarborough to Swanbourne,
+//  the Swan River from Melville Water through the Narrows, round Burswood and Maylands and up to
+//  Guildford, Herdsman Lake and Lake Monger, the freeways and main roads (each keeping the traffic
+//  colour it had on the map), and the suburbs, parks and airport between them.
+//  One pixel of the source picture is 2.86 m, so the city is about a fifth of its real size.
+//  x = east, z = south, metres; the CBD is near the origin.
+// =====================================================================
+const PERTH_S = 2.86, PERTH_O = [740, 590];
+const pW = (px, py) => [(px - PERTH_O[0]) * PERTH_S, (py - PERTH_O[1]) * PERTH_S];
+const pP = (x, z) => [x / PERTH_S + PERTH_O[0], z / PERTH_S + PERTH_O[1]];
+// areas of the picture, in its pixels. First match wins.
+//   no streets: bush (Kings Park, Bold Park), wet (Herdsman wetland), golf, race (racecourses), lake, beach, air, stadium
+//   what gets built: cbd, city (inner suburbs), indus (industrial), pk (a small park), anything else is houses
+const PERTH_ZONES = [
+  { k: 'air', n: 'Perth Airport', p: [[1325, 385], [1500, 385], [1500, 672], [1325, 672]] },
+  { k: 'beach', n: 'the beach', p: [[0, 0], [94, 0], [94, 825], [0, 825]] },
+  { k: 'bush', n: 'Kings Park', p: [[470, 640], [500, 600], [540, 585], [600, 590], [635, 600], [645, 625], [640, 660], [620, 690], [590, 712], [560, 725], [520, 745], [495, 760], [475, 740], [465, 700]] },
+  { k: 'bush', n: 'Bold Park', p: [[100, 485], [150, 478], [200, 480], [232, 492], [232, 530], [220, 555], [205, 590], [180, 618], [150, 615], [115, 600], [102, 560]] },
+  { k: 'wet', n: 'Herdsman Lake', p: [[300, 245], [445, 245], [445, 415], [300, 415]] },
+  { k: 'lake', n: 'Lake Monger', p: [[478, 360], [562, 360], [562, 440], [478, 440]] },
+  { k: 'golf', n: 'Wembley Golf Course', p: [[185, 340], [285, 340], [285, 400], [185, 400]] },
+  { k: 'golf', n: 'Mount Lawley Golf Club', p: [[800, 260], [860, 260], [860, 330], [800, 330]] },
+  { k: 'golf', n: 'Karrakatta', p: [[265, 600], [355, 600], [355, 650], [265, 650]] },
+  { k: 'stadium', n: 'Burswood', p: [[868, 468], [962, 468], [962, 642], [868, 642]] },
+  { k: 'golf', n: 'Maylands', p: [[950, 490], [1020, 490], [1020, 570], [950, 570]] },
+  { k: 'race', n: 'Ascot Racecourse', p: [[1095, 395], [1150, 395], [1150, 445], [1095, 445]] },
+  { k: 'pk', n: 'Hyde Park', p: [[700, 460], [762, 460], [762, 490], [700, 490]] },
+  { k: 'cbd', n: 'the CBD', p: [[652, 545], [830, 545], [830, 628], [652, 628]] },
+  { k: 'city', n: 'the inner city', p: [[560, 455], [872, 455], [872, 650], [650, 650], [600, 600], [560, 560]] },
+  { k: 'indus', n: 'Osborne Park', p: [[350, 190], [500, 190], [500, 290], [350, 290]] },
+  { k: 'indus', n: 'Belmont and Kewdale', p: [[1150, 650], [1330, 650], [1330, 800], [1150, 800]] }
+];
+const PERTH_NOST = { bush: 1, wet: 1, golf: 1, race: 1, beach: 1, air: 1, lake: 1, stadium: 1 };
+for (const Z of PERTH_ZONES) { Z.bx0 = Math.min(...Z.p.map(q => q[0])); Z.bx1 = Math.max(...Z.p.map(q => q[0])); Z.by0 = Math.min(...Z.p.map(q => q[1])); Z.by1 = Math.max(...Z.p.map(q => q[1])); }
+function inPoly(p, x, y) { let c = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) { const [xi, yi] = p[i], [xj, yj] = p[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; }
+function perthZone(x, z) { const [px, py] = pP(x, z); for (const Z of PERTH_ZONES) if (px >= Z.bx0 && px <= Z.bx1 && py >= Z.by0 && py <= Z.by1 && inPoly(Z.p, px, py)) return Z; return null; }
+const segD = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9, t = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1); return Math.hypot(ax + dx * t - x, az + dz * t - z); };
+function segX(ax, az, bx, bz, cx, cz, dx, dz) {   // [t, u] where two segments properly cross
+  const rx = bx - ax, rz = bz - az, sx = dx - cx, sz = dz - cz, den = rx * sz - rz * sx; if (Math.abs(den) < 1e-9) return null;
+  const t = ((cx - ax) * sz - (cz - az) * sx) / den, u = ((cx - ax) * rz - (cz - az) * rx) / den;
+  return t > 0.002 && t < 0.998 && u > 0.002 && u < 0.998 ? [t, u] : null;
+}
+function dpIdx(pts, eps) {
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1; const st = [[0, pts.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop(); if (b - a < 2) continue;
+    const [ax, az] = pts[a], [bx, bz] = pts[b], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz);
+    let m = -1, md = eps;
+    for (let i = a + 1; i < b; i++) { const d = L < 1e-6 ? Math.hypot(pts[i][0] - ax, pts[i][1] - az) : Math.abs(dx * (pts[i][1] - az) - dz * (pts[i][0] - ax)) / L; if (d > md) { md = d; m = i; } }
+    if (m >= 0) { keep[m] = 1; st.push([a, m], [m, b]); }
+  }
+  const out = []; keep.forEach((k, i) => { if (k) out.push(i); }); return out;
+}
+// merge nodes in groups (root of each), drop loops, keep one edge per pair (the busiest level)
+function netRemap(nodes, edges, root) {
+  const nid = new Map(), acc = [];
+  nodes.forEach((n, i) => { const r = root(i); let k = nid.get(r); if (k === undefined) { k = acc.length; nid.set(r, k); acc.push({ x: 0, z: 0, c: 0, g: false }); } const a = acc[k]; a.x += n.x; a.z += n.z; a.c++; a.g = a.g || !!n.g; });
+  const out = acc.map(a => ({ x: a.x / a.c, z: a.z / a.c, g: a.g })), seen = new Map(), oe = [];
+  for (const e of edges) { const a = nid.get(root(e.a)), b = nid.get(root(e.b)); if (a === b) continue; const k = a < b ? a + ',' + b : b + ',' + a; const o = seen.get(k); if (o) { o.lv = Math.max(o.lv, e.lv); continue; } const ne = { a, b, lv: e.lv }; seen.set(k, ne); oe.push(ne); }
+  return { nodes: out, edges: oe };
+}
+function unionFind(n) { const p = new Int32Array(n); for (let i = 0; i < n; i++) p[i] = i; const f = i => { while (p[i] !== i) { p[i] = p[p[i]]; i = p[i]; } return i; }; return { f, u: (a, b) => { a = f(a); b = f(b); if (a !== b) p[Math.max(a, b)] = Math.min(a, b); } }; }
+
+// ---------- roads: the traced main roads, then a grid of side streets between them ----------
+function perthRoads(W) {
+  const hw = W.hw, B = W.bounds, wet = (x, z) => maskWater(W.wmask, x, z);
+  // 1. the traced roads, in metres, welded where points come within 11 m
+  const lines = PERTH_ROADS.map(r => { const p = [], l = []; for (let i = 0; i < r.length; i += 3) { p.push(pW(r[i] / 10, r[i + 1] / 10)); if (i + 2 < r.length) l.push(r[i + 2]); } return { p, l }; });
+  const P = []; for (const L of lines) L.id = L.p.map(q => (P.push(q), P.length - 1));
+  const U = unionFind(P.length);
+  { const H = new Map(), c = 11, key = (i, j) => i * 65536 + j;
+    P.forEach(([x, z], k) => { const i = Math.floor(x / c), j = Math.floor(z / c);
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) { const a = H.get(key(i + di, j + dj)); if (a) for (const o of a) if (Math.hypot(P[o][0] - x, P[o][1] - z) < 11) U.u(k, o); }
+      const kk = key(i, j); if (!H.has(kk)) H.set(kk, []); H.get(kk).push(k); }); }
+  const cen = new Map(); P.forEach((q, k) => { const r = U.f(k), a = cen.get(r) || [0, 0, 0]; a[0] += q[0]; a[1] += q[1]; a[2]++; cen.set(r, a); });
+  const pos = r => { const a = cen.get(r); return [a[0] / a[2], a[1] / a[2]]; };
+  const seqs = [];
+  for (const L of lines) {
+    const ids = [], lv = []; let carry = -1;
+    L.id.forEach((k, i) => { const r = U.f(k); if (i > 0) carry = Math.max(carry, L.l[i - 1]); if (!ids.length || ids[ids.length - 1] !== r) { if (ids.length) lv.push(carry); ids.push(r); carry = -1; } });
+    if (carry >= 0 && lv.length) lv[lv.length - 1] = Math.max(lv[lv.length - 1], carry);
+    if (ids.length >= 2) seqs.push({ ids, lv });
+  }
+  // 2. keep the junctions and line ends; thin out the points between them (bends stay within 3.5 m, points at least 18 m apart)
+  const use = new Map(); for (const s of seqs) s.ids.forEach((r, i) => use.set(r, (use.get(r) || 0) + (i === 0 || i === s.ids.length - 1 ? 2 : 1)));
+  const rootIdx = new Map(), nodes0 = [], edges0 = [];
+  const nodeOf = r => { let k = rootIdx.get(r); if (k === undefined) { k = nodes0.length; rootIdx.set(r, k); const [x, z] = pos(r); nodes0.push({ x, z }); } return k; };
+  for (const s of seqs) {
+    let i0 = 0;
+    for (let i = 1; i < s.ids.length; i++) {
+      if (use.get(s.ids[i]) < 2 && i < s.ids.length - 1) continue;
+      const pts = s.ids.slice(i0, i + 1).map(pos), k = dpIdx(pts, 3.5), keep = [k[0]], last = pts[k[k.length - 1]];
+      for (let q = 1; q < k.length - 1; q++) { const p = pts[k[q]], pr = pts[keep[keep.length - 1]]; if (Math.hypot(p[0] - pr[0], p[1] - pr[1]) >= 18 && Math.hypot(p[0] - last[0], p[1] - last[1]) >= 18) keep.push(k[q]); }
+      keep.push(k[k.length - 1]);
+      for (let q = 0; q + 1 < keep.length; q++) { let l = -1; for (let t = keep[q]; t < keep[q + 1]; t++) l = Math.max(l, s.lv[i0 + t]); edges0.push({ a: nodeOf(s.ids[i0 + keep[q]]), b: nodeOf(s.ids[i0 + keep[q + 1]]), lv: Math.max(0, l) }); }
+      i0 = i;
+    }
+  }
+  let net = netRemap(nodes0, edges0, i => i);
+  const collapse = () => { for (let it = 0; it < 6; it++) { const u = unionFind(net.nodes.length); let any = false; for (const e of net.edges) { const A = net.nodes[e.a], Bn = net.nodes[e.b]; if (Math.hypot(A.x - Bn.x, A.z - Bn.z) < 15) { u.u(e.a, e.b); any = true; } } if (!any) break; net = netRemap(net.nodes, net.edges, u.f); } };
+  collapse();
+  // 3. where two traced roads cross without meeting, make a junction
+  { const g = new Grid(64, 'x'), q = []; net.edges.forEach((e, i) => { e.i = i; const A = net.nodes[e.a], Bn = net.nodes[e.b]; g.insert(e, Math.min(A.x, Bn.x), Math.min(A.z, Bn.z), Math.max(A.x, Bn.x), Math.max(A.z, Bn.z)); });
+    const cuts = new Map(), add = (e, t, n) => { if (!cuts.has(e)) cuts.set(e, []); cuts.get(e).push([t, n]); };
+    for (const e of net.edges) { const A = net.nodes[e.a], Bn = net.nodes[e.b]; g.query(Math.min(A.x, Bn.x), Math.min(A.z, Bn.z), Math.max(A.x, Bn.x), Math.max(A.z, Bn.z), q);
+      for (const f of q) { if (f.i <= e.i || f.a === e.a || f.a === e.b || f.b === e.a || f.b === e.b) continue; const C = net.nodes[f.a], D = net.nodes[f.b], r = segX(A.x, A.z, Bn.x, Bn.z, C.x, C.z, D.x, D.z); if (!r) continue;
+        const n = net.nodes.length; net.nodes.push({ x: A.x + (Bn.x - A.x) * r[0], z: A.z + (Bn.z - A.z) * r[0] }); add(e, r[0], n); add(f, r[1], n); } }
+    const ne = []; for (const e of net.edges) { const c = cuts.get(e); if (!c) { ne.push(e); continue; } c.sort((p, q2) => p[0] - q2[0]); let pr = e.a; for (const [, n] of c) { ne.push({ a: pr, b: n, lv: e.lv }); pr = n; } ne.push({ a: pr, b: e.b, lv: e.lv }); }
+    net.edges = ne; collapse(); }
+  const nodes = net.nodes, majors = net.edges;
+  const SG = new Grid(64, 'm'), _q = [];
+  majors.forEach(e => { const A = nodes[e.a], Bn = nodes[e.b]; SG.insert(e, Math.min(A.x, Bn.x), Math.min(A.z, Bn.z), Math.max(A.x, Bn.x), Math.max(A.z, Bn.z)); });
+  const distMajor = (x, z, R) => { SG.query(x - R, z - R, x + R, z + R, _q); let d = R; for (const e of _q) { const A = nodes[e.a], Bn = nodes[e.b]; d = Math.min(d, segD(x, z, A.x, A.z, Bn.x, Bn.z)); } return d; };
+  const CS = CONSTRUCT_SITES.perth.b;   // the construction site's plot stays clear of side streets
+  const blocked = (x, z) => { if (x < B.x0 + 20 || x > B.x1 - 20 || z < B.z0 + 20 || z > B.z1 - 20) return true; if (x > CS[0] - 3 && x < CS[2] + 3 && z > CS[1] - 3 && z < CS[3] + 3) return true; const Z = perthZone(x, z); return !!(Z && PERTH_NOST[Z.k]); };
+  const wetNear = (x, z, r) => wet(x, z) || wet(x + r, z) || wet(x - r, z) || wet(x, z + r) || wet(x, z - r);
+  // 4. side streets on a grid, kept off the water, the parks and the main roads
+  const GX = PERTH_GRID[0], GZ = PERTH_GRID[1], i0 = Math.ceil((B.x0 + 30) / GX), i1 = Math.floor((B.x1 - 30) / GX), j0 = Math.ceil((B.z0 + 30) / GZ), j1 = Math.floor((B.z1 - 30) / GZ);
+  const NI = i1 - i0 + 1, gid = new Int32Array(NI * (j1 - j0 + 1)).fill(-1), Gi = (i, j) => i < i0 || i > i1 || j < j0 || j > j1 ? -1 : gid[(j - j0) * NI + (i - i0)];
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = i * GX, z = j * GZ; if (blocked(x, z) || wetNear(x, z, 12) || distMajor(x, z, 30) < 26) continue; gid[(j - j0) * NI + (i - i0)] = nodes.length; nodes.push({ x, z, g: true }); }
+  const clear = (ax, az, ux, uz, len, skipEnd) => {   // a stretch of street: dry, allowed, and no main road running alongside
+    const n = Math.ceil(len / 5);
+    for (let k = 1; k < n; k++) { const s = k * len / n; const x = ax + ux * s, z = az + uz * s;
+      if (wet(x, z) || wet(x - uz * 5, z + ux * 5) || wet(x + uz * 5, z - ux * 5) || blocked(x, z)) return false;
+      if (s < len - skipEnd && distMajor(x, z, 16) < 15) return false; }
+    return true;
+  };
+  const local = [], has = new Set();
+  for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const a = Gi(i, j); if (a < 0) continue;
+    for (const [di, dj, s0, s1] of [[1, 0, 'e', 'w'], [0, 1, 's', 'n']]) { const b = Gi(i + di, j + dj); if (b < 0) continue; const A = nodes[a];
+      if (clear(A.x, A.z, di, dj, di ? GX : GZ, 0)) { local.push([a, b]); has.add(a + s0); has.add(b + s1); } } }
+  // where a grid street stops short of a main road, run it on to meet the road (a new junction on the main road)
+  const splits = new Map(), passed = new Set();
+  for (const [nm, dx, dz] of [['e', 1, 0], ['w', -1, 0], ['s', 0, 1], ['n', 0, -1]]) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    const a = Gi(i, j); if (a < 0 || has.has(a + nm)) continue;
+    const A = nodes[a], step = dx ? GX : GZ, Lmax = step * 1.45, bx = A.x + dx * Lmax, bz = A.z + dz * Lmax;
+    SG.query(Math.min(A.x, bx) - 1, Math.min(A.z, bz) - 1, Math.max(A.x, bx) + 1, Math.max(A.z, bz) + 1, _q);
+    let best = null; for (const e of _q) { const C = nodes[e.a], D = nodes[e.b], r = segX(A.x, A.z, bx, bz, C.x, C.z, D.x, D.z); if (r && (!best || r[0] < best.t)) best = { t: r[0], u: r[1], e }; }
+    if (!best) continue;
+    const t = best.t * Lmax, e = best.e, C = nodes[e.a], D = nodes[e.b], el = Math.hypot(D.x - C.x, D.z - C.z);
+    if (Math.abs(dx * (D.z - C.z) - dz * (D.x - C.x)) / el < 0.5) continue;   // meets the road at too shallow an angle
+    if (Gi(i + dx, j + dz) >= 0 && t > step - 10) continue;                     // would run past the next grid junction
+    const pk = (i + dx) + ',' + (j + dz); if (t > step + 1 && passed.has(pk)) continue;   // another street already crosses there
+    if (!clear(A.x, A.z, dx, dz, t, 22)) continue;
+    if (t > step + 1) passed.add(pk);
+    const hx = A.x + dx * t, hz = A.z + dz * t;
+    let n;
+    if (Math.hypot(C.x - hx, C.z - hz) < 18) n = e.a; else if (Math.hypot(D.x - hx, D.z - hz) < 18) n = e.b;
+    else { const sl = splits.get(e) || []; let s = sl.find(q => Math.abs(q.u - best.u) * el < 18); if (!s) { s = { u: best.u, n: nodes.length }; nodes.push({ x: hx, z: hz }); sl.push(s); splits.set(e, sl); } n = s.n; }
+    local.push([a, n]);
+  }
+  const edges = [];
+  for (const e of majors) { const sl = splits.get(e); if (!sl) { edges.push(e); continue; } sl.sort((p, q) => p.u - q.u); let pr = e.a; for (const s of sl) { edges.push({ a: pr, b: s.n, lv: e.lv }); pr = s.n; } edges.push({ a: pr, b: e.b, lv: e.lv }); }
+  for (const [a, b] of local) edges.push({ a, b, lv: -1 });
+  // 4b. where a traced road just stops (a label, a route shield or the traffic legend hid it in the picture),
+  //     carry it on to the nearest junction ahead, over dry land and without crossing another road
+  { const deg = new Int32Array(nodes.length); for (const e of edges) { deg[e.a]++; deg[e.b]++; }
+    const NG = new Grid(48, 'k'), nq = [], EG = new Grid(64, 'y'), eq = [], R = 90, add = [];
+    nodes.forEach((n, i) => { n.i = i; if (deg[i]) NG.insert(n, n.x, n.z, n.x, n.z); });
+    for (const e of edges) { const A = nodes[e.a], Bn = nodes[e.b]; EG.insert(e, Math.min(A.x, Bn.x), Math.min(A.z, Bn.z), Math.max(A.x, Bn.x), Math.max(A.z, Bn.z)); }
+    for (const e of edges) { if (e.lv < 0) continue;
+      for (const [end, from] of [[e.a, e.b], [e.b, e.a]]) { if (deg[end] !== 1) continue;
+        const A = nodes[end], F = nodes[from], l = Math.hypot(A.x - F.x, A.z - F.z) || 1, ux = (A.x - F.x) / l, uz = (A.z - F.z) / l;
+        NG.query(A.x - 120, A.z - 120, A.x + 120, A.z + 120, nq);
+        let best = null, bs = 1e9;
+        for (const [cmin, rmax] of [[0.86, 120], [0.5, R], [-0.08, 80]]) { if (best) break;   // straight on if possible, else off to the side
+        for (const n of nq) { if (n.i === end || n.i === from) continue;
+          const dx = n.x - A.x, dz = n.z - A.z, d = Math.hypot(dx, dz); if (d > rmax || d < 1) continue;
+          const cos = (dx * ux + dz * uz) / d, score = d * (2 - cos); if (cos < cmin || score >= bs) continue;
+          let ok = true;
+          for (let s2 = 3; s2 < d && ok; s2 += 3) { const x = A.x + dx * s2 / d, z = A.z + dz * s2 / d; if (wet(x, z) || x < B.x0 + 20 || x > B.x1 - 20 || z < B.z0 + 20 || z > B.z1 - 20) ok = false; }
+          if (!ok) continue;
+          EG.query(Math.min(A.x, n.x), Math.min(A.z, n.z), Math.max(A.x, n.x), Math.max(A.z, n.z), eq);
+          for (const f of eq) { if (f.a === end || f.b === end || f.a === n.i || f.b === n.i) continue; const C = nodes[f.a], D = nodes[f.b]; if (segX(A.x, A.z, n.x, n.z, C.x, C.z, D.x, D.z)) { ok = false; break; } }
+          if (ok) { bs = score; best = n; } } }
+        if (best) { add.push({ a: end, b: best.i, lv: e.lv }); deg[end]++; deg[best.i]++; }
+      } }
+    W.perthJoins = add.length;
+    for (const e of add) edges.push(e); }
+  net = netRemap(nodes, edges, i => i);
+  // 5. tidy up: short dead ends go, and only the network you can drive around stays
+  for (let it = 0; it < 3; it++) {
+    const deg = new Int32Array(net.nodes.length); for (const e of net.edges) { deg[e.a]++; deg[e.b]++; }
+    const before = net.edges.length;
+    net.edges = net.edges.filter(e => { const A = net.nodes[e.a], Bn = net.nodes[e.b], l = Math.hypot(A.x - Bn.x, A.z - Bn.z); return !((deg[e.a] === 1 || deg[e.b] === 1) && l < 40 && e.lv < 0); });
+    if (net.edges.length === before) break;
+  }
+  { const u = unionFind(net.nodes.length); for (const e of net.edges) u.u(e.a, e.b); const sz = new Map(); for (const e of net.edges) sz.set(u.f(e.a), (sz.get(u.f(e.a)) || 0) + 1);
+    let big = -1, bs = 0; for (const [r, s] of sz) if (s > bs) { bs = s; big = r; }
+    net.edges = net.edges.filter(e => u.f(e.a) === big);
+    const used = new Uint8Array(net.nodes.length); for (const e of net.edges) used[e.a] = used[e.b] = 1;
+    const map = new Int32Array(net.nodes.length).fill(-1), nn = []; net.nodes.forEach((n, i) => { if (used[i]) { map[i] = nn.length; nn.push(n); } });
+    net = { nodes: nn, edges: net.edges.map(e => ({ a: map[e.a], b: map[e.b], lv: e.lv })) }; }
+  return net;
+}
+const PERTH_GRID = [108, 96];
+
+// ---------- the map ----------
+function genPerth(W, rng, addNode, addEdge) {
+  W.name = 'Perth'; W.style = 'perth'; W.hideWalls = true; W.fenceWalls = true;
+  W.groundCol = '#a9a874'; W.miniBg = 'rgba(30,40,26,.92)'; W.miniFlat = '#3d4c31';
+  W.cityC = { x: -14, z: -45, r: 330, max: 150, min: 22 };
+  W.big = { tile: 320, hills: 9600 };
+  const S = PERTH_S, hw = W.hw;
+  W.bounds = { x0: -2088, x1: 2148, z0: -1666, z1: 598 };
+  W.waters = [];   // the water itself is the mask below (waterAt reads it)
+  buildWaterMask(W, PERTH_WATER, PERTH_SRC.w, PERTH_SRC.h, -PERTH_O[0] * S, -PERTH_O[1] * S, S);
+  const wet = (x, z) => maskWater(W.wmask, x, z);
+  // roads
+  const net = perthRoads(W);
+  for (const n of net.nodes) addNode(n.x, n.z);
+  for (const e of net.edges) { const E = addEdge(e.a, e.b); E.tr = e.lv; if (e.lv >= 0) E.major = true; }
+  for (const nd of W.nodes) nd.major = nd.edges.some(id => W.edges[id].major);
+  W.litNode = nd => nd.edges.length >= 3 && nd.major;   // lights where a side street meets a main road; the back streets give way
+  // the road to the airport terminal: from the nearest junction west of it
+  { const A = AIRPORT_SITES.perth; let best = null, bd = 1e9; for (const nd of W.nodes) { if (nd.x > A.ox - 30) continue; const d = Math.hypot(nd.x - (A.ox - 60), (nd.z - A.oz) * 1.6); if (d < bd) { bd = d; best = nd; } }
+    let id = best.id; if (Math.abs(best.z - A.oz) > 60 || A.ox - best.x > 90) { id = addNode(A.ox - 40, A.oz); addEdge(best.id, id); }
+    W.airportNode = id; }
+  // bridges: a deck wherever a road runs over the water
+  W.bridges = [];
+  for (const e of W.edges) {
+    const A = W.nodes[e.a], Bn = W.nodes[e.b], ux = (Bn.x - A.x) / e.len, uz = (Bn.z - A.z) / e.len, n = Math.ceil(e.len / 2.5);
+    let s0 = -1;
+    for (let k = 0; k <= n; k++) {
+      const s = k * e.len / n, x = A.x + ux * s, z = A.z + uz * s, w = wet(x, z) || wet(x - uz * hw, z + ux * hw) || wet(x + uz * hw, z - ux * hw);
+      if (w && s0 < 0) s0 = s;
+      if ((!w || k === n) && s0 >= 0) { const s1 = w ? e.len : s, a = Math.max(0, s0 - 8), b = Math.min(e.len, s1 + 8);
+        addDeck(W, A.x + ux * a, A.z + uz * a, A.x + ux * b, A.z + uz * b, hw + 0.8); W.bridges.push({ e, ax: A.x + ux * a, az: A.z + uz * a, bx: A.x + ux * b, bz: A.z + uz * b, w0: s0 - a, w1: s1 - a, ux, uz }); s0 = -1; }
+    }
+  }
+  perthLand(W, rng);
+  // the player starts in the city
+  const near = (px, py) => { const [x, z] = pW(px, py); let best = null, bd = 1e9; for (const e of W.edges) { if (e.len < 50) continue; const A = W.nodes[e.a], Bn = W.nodes[e.b], d = Math.hypot((A.x + Bn.x) / 2 - x, (A.z + Bn.z) / 2 - z); if (d < bd) { bd = d; best = e; } } return [best.a, best.b]; };
+  W.spawnEdges = [near(735, 590), near(610, 545), near(760, 520)];
+  W.miniExtra = mini => {   // parks without blocks, and the ocean past the edge of the picture
+    for (const Z of PERTH_ZONES) if (Z.k === 'bush' || Z.k === 'golf' || Z.k === 'wet') { Z.p.forEach(([px, py], i) => { const [x, z] = pW(px, py); i ? mini.parks.lineTo(x, z) : mini.parks.moveTo(x, z); }); mini.parks.closePath(); }
+    const m = W.wmask; mini.water.rect(m.x0 - 4000, m.z0 - 4000, 4000 + 2, m.h * m.s + 8000);
+  };
+}
+
+// ---------- blocks, parks and landmarks on the land between the roads ----------
+function perthLand(W, rng) {
+  const hw = W.hw, B = W.bounds, R = 2, NX = Math.round((B.x1 - B.x0) / R), NZ = Math.round((B.z1 - B.z0) / R), occ = new Uint8Array(NX * NZ);
+  const ci = x => Math.floor((x - B.x0) / R), cj = z => Math.floor((z - B.z0) / R), wx = i => B.x0 + (i + 0.5) * R, wz = j => B.z0 + (j + 0.5) * R;
+  const paint = (x0, z0, x1, z1, v, test) => { for (let j = Math.max(0, cj(z0)); j <= Math.min(NZ - 1, cj(z1)); j++) for (let i = Math.max(0, ci(x0)); i <= Math.min(NX - 1, ci(x1)); i++) if (!test || test(wx(i), wz(j))) occ[j * NX + i] = v; };
+  // 1 road, 2 water, 3 no blocks (parks etc.), 4 landmark, 5 block, 6 open ground by a block
+  for (const e of W.edges) { const A = W.nodes[e.a], Bn = W.nodes[e.b], r = e.ang ? hw + 1.6 : hw + 0.3;
+    paint(Math.min(A.x, Bn.x) - r, Math.min(A.z, Bn.z) - r, Math.max(A.x, Bn.x) + r, Math.max(A.z, Bn.z) + r, 1, (x, z) => segD(x, z, A.x, A.z, Bn.x, Bn.z) <= r); }
+  for (const nd of W.nodes) { const r = hw * 1.42 + 0.6; paint(nd.x - r, nd.z - r, nd.x + r, nd.z + r, 1, (x, z) => Math.hypot(x - nd.x, z - nd.z) <= r); }
+  const m = W.wmask;
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (occ[j * NX + i] !== 1 && maskWater(m, wx(i), wz(j))) occ[j * NX + i] = 2;
+  { const w2 = occ.slice(); for (let j = 1; j < NZ - 1; j++) for (let i = 1; i < NX - 1; i++) { const k = j * NX + i; if (w2[k] === 0 && (w2[k - 1] === 2 || w2[k + 1] === 2 || w2[k - NX] === 2 || w2[k + NX] === 2)) occ[k] = 2; } }
+  // parks and other open zones, in 16 m tiles
+  const zt = new Map();
+  for (let j = 0; j < NZ; j += 8) for (let i = 0; i < NX; i += 8) { const Z = perthZone(wx(i + 4), wz(j + 4)); if (!Z) continue; zt.set(j * NX + i, Z); if (PERTH_NOST[Z.k]) for (let jj = j; jj < Math.min(NZ, j + 8); jj++) for (let ii = i; ii < Math.min(NX, i + 8); ii++) if (!occ[jj * NX + ii]) occ[jj * NX + ii] = 3; }
+  const zoneAt = (x, z) => zt.get(Math.floor(cj(z) / 8) * 8 * NX + Math.floor(ci(x) / 8) * 8) || null;
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) if (i < 4 || j < 4 || i >= NX - 4 || j >= NZ - 4) occ[j * NX + i] = occ[j * NX + i] || 3;
+  const free = (x0, z0, x1, z1, ok) => { for (let j = Math.max(0, cj(z0)); j <= Math.min(NZ - 1, cj(z1)); j++) for (let i = Math.max(0, ci(x0)); i <= Math.min(NX - 1, ci(x1)); i++) if (!ok.includes(occ[j * NX + i])) return false; return true; };
+  // the clear spot of w x d metres nearest a point of the picture (every 2 m position, tested through a summed-area table)
+  const spot = (px, py, w, d, ok) => {
+    const sat = new Int32Array((NX + 1) * (NZ + 1));
+    for (let j = 0; j < NZ; j++) { let row = 0; for (let i = 0; i < NX; i++) { row += ok.includes(occ[j * NX + i]) ? 0 : 1; sat[(j + 1) * (NX + 1) + i + 1] = sat[j * (NX + 1) + i + 1] + row; } }
+    const [x, z] = pW(px, py), wi = Math.ceil(w / R), dj = Math.ceil(d / R), c0 = ci(x), r0 = cj(z), RR = 220;
+    let best = null, bd = 1e18;
+    for (let j = Math.max(0, r0 - RR); j <= Math.min(NZ - dj, r0 + RR); j++) for (let i = Math.max(0, c0 - RR); i <= Math.min(NX - wi, c0 + RR); i++) {
+      const dd = (i + wi / 2 - c0) ** 2 + (j + dj / 2 - r0) ** 2; if (dd >= bd) continue;
+      if (sat[(j + dj) * (NX + 1) + i + wi] - sat[j * (NX + 1) + i + wi] - sat[(j + dj) * (NX + 1) + i] + sat[j * (NX + 1) + i] === 0) { bd = dd; best = [B.x0 + (i + wi / 2) * R, B.z0 + (j + dj / 2) * R]; }
+    }
+    return best;
+  };
+  W.perth = { occ, NX, NZ, R, zoneAt };
+  // ---- landmarks that need room of their own ----
+  const L = W.perthLM = {};
+  { const s = spot(905, 565, 138, 114, [0, 3]); if (s) { const [x, z] = s, b = { x0: x - 69, z0: z - 57, x1: x + 69, z1: z + 57, h: 0.15, type: 'stadium', sides: {} }; W.blocks.push(b); paint(b.x0 - 2, b.z0 - 2, b.x1 + 2, b.z1 + 2, 4); L.stadium = [x, z]; } }
+  { const s = spot(724, 632, 24, 20, [0, 3]); if (s) { L.bell = s; paint(s[0] - 12, s[1] - 10, s[0] + 12, s[1] + 10, 4); } }
+  { const s = spot(560, 650, 12, 12, [3]); if (s) { L.dna = s; paint(s[0] - 6, s[1] - 6, s[0] + 6, s[1] + 6, 4); } }
+  { const s = spot(640, 640, 14, 14, [3]); if (s) { L.memorial = s; paint(s[0] - 7, s[1] - 7, s[0] + 7, s[1] + 7, 4); } }
+  { const s = spot(66, 395, 30, 24, [0, 3]); if (s) { L.surf = s; paint(s[0] - 15, s[1] - 12, s[0] + 15, s[1] + 12, 4); } }
+  // the construction site's plot (68c-construct.js turns this city block into the site)
+  { const c = CONSTRUCT_SITES.perth, [x0, z0, x1, z1] = c.b; paint(x0 - 1, z0 - 1, x1 + 1, z1 + 1, 4); W.blocks.push({ x0, z0, x1, z1, h: 0.15, type: 'city', face: c.face, sides: {} }); }
+  // ---- blocks: the biggest clear rectangles in each grid cell ----
+  const MINC = 11;
+  const maxRect = (ri0, ri1, rj0, rj1) => {
+    const w = ri1 - ri0; if (w < MINC || rj1 - rj0 < MINC) return null;
+    const hgt = new Int32Array(w); let best = null, ba = 0;
+    for (let j = rj0; j < rj1; j++) {
+      for (let i = 0; i < w; i++) hgt[i] = occ[j * NX + ri0 + i] ? 0 : hgt[i] + 1;
+      const st = [];
+      for (let i = 0; i <= w; i++) { const h = i < w ? hgt[i] : 0; let start = i;
+        while (st.length && st[st.length - 1][1] >= h) { const [s, sh] = st.pop(); if (sh >= MINC && i - s >= MINC && sh * (i - s) > ba) { ba = sh * (i - s); best = { i0: ri0 + s, j0: j - sh + 1, w: i - s, h: sh }; } start = s; }
+        st.push([start, h]); }
+    }
+    return best;
+  };
+  const [GX, GZ] = PERTH_GRID, roadFrac = (x0, z0, x1, z1) => { let n = 0, r = 0; const L2 = Math.max(x1 - x0, z1 - z0); for (let s = 1; s < L2; s += 4) { const t = s / L2, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t; n++; const k = cj(z) * NX + ci(x); if (k >= 0 && k < occ.length && occ[k] === 1) r++; } return n ? r / n : 0; };
+  const sideRoad = (b, side, o) => side === 'n' ? roadFrac(b.x0, b.z0 - o, b.x1, b.z0 - o) : side === 's' ? roadFrac(b.x0, b.z1 + o, b.x1, b.z1 + o) : side === 'w' ? roadFrac(b.x0 - o, b.z0, b.x0 - o, b.z1) : roadFrac(b.x1 + o, b.z0, b.x1 + o, b.z1);
+  const mg = new Grid(48, 'M'), mq = []; for (const e of W.edges) if (e.major) { const A = W.nodes[e.a], Bn = W.nodes[e.b]; mg.insert(e, Math.min(A.x, Bn.x), Math.min(A.z, Bn.z), Math.max(A.x, Bn.x), Math.max(A.z, Bn.z)); }
+  const majorNear = (x, z, r) => { mg.query(x - r, z - r, x + r, z + r, mq); for (const e of mq) { const A = W.nodes[e.a], Bn = W.nodes[e.b]; if (segD(x, z, A.x, A.z, Bn.x, Bn.z) < r) return true; } return false; };
+  const blocks = [];
+  for (let gi = Math.floor(B.x0 / GX); gi * GX < B.x1; gi++) for (let gj = Math.floor(B.z0 / GZ); gj * GZ < B.z1; gj++) {
+    const ri0 = Math.max(0, ci(gi * GX)), ri1 = Math.min(NX, ci((gi + 1) * GX)), rj0 = Math.max(0, cj(gj * GZ)), rj1 = Math.min(NZ, cj((gj + 1) * GZ));
+    for (let k = 0; k < 4; k++) {
+      const r = maxRect(ri0, ri1, rj0, rj1); if (!r || r.w * r.h * R * R < 800) break;
+      for (let j = r.j0; j < r.j0 + r.h; j++) occ.fill(6, j * NX + r.i0, j * NX + r.i0 + r.w);
+      const b = { x0: B.x0 + r.i0 * R, z0: B.z0 + r.j0 * R, x1: B.x0 + (r.i0 + r.w) * R, z1: B.z0 + (r.j0 + r.h) * R, h: 0.15, sides: {}, roadSides: [] };
+      for (const s of ['n', 's', 'w', 'e']) if (Math.max(sideRoad(b, s, 1), sideRoad(b, s, 3), sideRoad(b, s, 5)) > 0.3) b.roadSides.push(s);
+      if (!b.roadSides.length) continue;
+      for (let j = r.j0; j < r.j0 + r.h; j++) occ.fill(5, j * NX + r.i0, j * NX + r.i0 + r.w);
+      blocks.push(b);
+    }
+  }
+  // what each block becomes
+  const sideMid = (b, s) => s === 'n' ? [(b.x0 + b.x1) / 2, b.z0 - 8] : s === 's' ? [(b.x0 + b.x1) / 2, b.z1 + 8] : s === 'w' ? [b.x0 - 8, (b.z0 + b.z1) / 2] : [b.x1 + 8, (b.z0 + b.z1) / 2];
+  const FACE = { n: 'z0', s: 'z1', w: 'x0', e: 'x1' };
+  for (const b of blocks) {
+    const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, Z = zoneAt(cx, cz), k = Z ? Z.k : 'house', w = b.x1 - b.x0, d = b.z1 - b.z0;
+    const majSides = b.roadSides.filter(s => { const [x, z] = sideMid(b, s); return majorNear(x, z, 14); });
+    b.face = FACE[majSides[0] || b.roadSides[0]];
+    if (k === 'cbd') { b.type = 'city'; b.tex = 'office'; for (const s of b.roadSides) b.sides[s] = 1; }
+    else if (k === 'city') { b.type = 'city'; b.hMax = 34; b.hMin = 8; b.neon = 0.5; if (rng() < 0.4) b.tex = 'house'; for (const s of b.roadSides) b.sides[s] = 1; }
+    else if (k === 'indus') { b.type = 'indus'; for (const s of majSides) b.sides[s] = 1; }
+    else if (k === 'pk' || rng() < 0.05) b.type = 'ppark';
+    else if (majSides.length && rng() < 0.28 && Math.min(w, d) > 34) { b.type = 'pshops'; b.face = FACE[majSides[0]]; for (const s of majSides) b.sides[s] = 1; }
+    else { b.type = 'phouse'; for (const s of majSides) b.sides[s] = 1; }
+    W.blocks.push(b);
+  }
+  // a few special blocks: the station, the zoo, the malls
+  const nearestBlock = (px, py, ok) => { const [x, z] = pW(px, py); let best = null, bd = 1e9; for (const b of blocks) { if (!ok(b)) continue; const d = Math.hypot((b.x0 + b.x1) / 2 - x, (b.z0 + b.z1) / 2 - z); if (d < bd) { bd = d; best = b; } } return best; };
+  { const b = nearestBlock(735, 553, b => b.x1 - b.x0 > 50 && b.z1 - b.z0 > 24); if (b) { b.type = 'rail'; b.station = true; b.sides = {}; } }
+  { const b = nearestBlock(712, 700, b => b.type === 'phouse' && b.x1 - b.x0 > 60 && b.z1 - b.z0 > 50); if (b) { b.type = 'zoo'; b.sides = {}; } }
+  for (const [px, py] of [[190, 25], [360, 140], [640, 255], [960, 165], [1190, 655]]) { const b = nearestBlock(px, py, b => (b.type === 'phouse' || b.type === 'pshops' || b.type === 'indus') && b.x1 - b.x0 >= 56 && b.z1 - b.z0 >= 64); if (b) b.type = 'mall'; }
+  // ---- the game's own places, each on a real street near where it would be ----
+  // (the gas/store/dealer/school tables are read right after this, when the blocks are filled)
+  { const used = new Set(), cover = (b, s) => Math.max(sideRoad(b, s, 1), sideRoad(b, s, 3), sideRoad(b, s, 5));
+    const site = (px, py, minW, minD, types) => {
+      const [x, z] = pW(px, py); let best = null, bd = 1e9, bf = null;
+      for (const b of blocks) { if (used.has(b) || !types.includes(b.type)) continue;
+        for (const s of b.roadSides) { const ns = s === 'n' || s === 's', along = ns ? b.x1 - b.x0 : b.z1 - b.z0, deep = ns ? b.z1 - b.z0 : b.x1 - b.x0;
+          if (along < minW || deep < minD || cover(b, s) < 0.6) continue;
+          const [mx, mz] = sideMid(b, s), d = Math.hypot((b.x0 + b.x1) / 2 - x, (b.z0 + b.z1) / 2 - z) - (majorNear(mx, mz, 14) ? 60 : 0);
+          if (d < bd) { bd = d; best = b; bf = FACE[s]; } } }
+      if (!best) return null; used.add(best); return [(best.x0 + best.x1) / 2, (best.z0 + best.z1) / 2, bf];
+    };
+    const T = ['phouse', 'pshops', 'indus', 'city'], put = (tab, v) => { if (v) tab.push(v); };
+    GAS_SITES.perth = []; put(GAS_SITES.perth, site(600, 505, 44, 36, T)); put(GAS_SITES.perth, site(960, 742, 44, 36, T));
+    STORE_SITES.perth = [];
+    for (const [px, py, w, d, types, kind] of [[722, 527, 30, 26, ['city', 'pshops'], 'gun'], [745, 574, 30, 26, ['city'], 'jewel'], [790, 470, 30, 26, ['city', 'pshops', 'phouse'], 'disguise'],
+      [712, 590, 40, 36, ['city'], 'bank'], [845, 580, 34, 30, T, 'mech']]) { const v = site(px, py, w, d, types); if (v) STORE_SITES.perth.push([...v, kind]); }
+    DEALER_SITES.perth = site(990, 760, 44, 34, ['pshops', 'indus', 'phouse']);
+    SCHOOL_SITES.perth = site(700, 420, 72, 48, ['phouse']);
+  }
+  // ---- trees: thick in the bush, scattered on golf courses and open ground ----
+  const treeOK = (x, z, vals) => { const i = ci(x), j = cj(z); if (i < 2 || j < 2 || i >= NX - 2 || j >= NZ - 2) return false; for (let jj = j - 1; jj <= j + 1; jj++) for (let ii = i - 1; ii <= i + 1; ii++) if (!vals.includes(occ[jj * NX + ii])) return false; return true; };
+  for (let z = B.z0 + 6; z < B.z1 - 6; z += 11) for (let x = B.x0 + 6; x < B.x1 - 6; x += 11) {
+    const tx = x + (rng() - 0.5) * 9, tz = z + (rng() - 0.5) * 9, Z = zoneAt(tx, tz), k = Z ? Z.k : '', r = rng();
+    const p = k === 'bush' ? 0.85 : k === 'golf' ? 0.16 : k === 'wet' ? 0.2 : k === 'lake' ? 0.25 : k === 'stadium' ? 0.12 : k === 'race' || k === 'air' || k === 'beach' ? 0 : 0.09;
+    if (r >= p || !treeOK(tx, tz, [0, 3, 6])) continue;
+    addTree(W, k === 'bush' && rng() < 0.15 ? 'pine' : k === 'stadium' && rng() < 0.6 ? 'palm' : 'oak', tx, tz, 0.75 + rng() * 0.6);
+  }
+  perthLandmarks(W, rng);
+}
+
+// ---------- landmarks ----------
+function perthLandmarks(W, rng) {
+  const D = W.details, L = W.perthLM, hw = W.hw;
+  // bridge decks, piers and railings
+  W.custom.push(Lm => {
+    for (const br of W.bridges) {
+      const len = Math.hypot(br.bx - br.ax, br.bz - br.az), ry = Math.atan2(-br.uz, br.ux), cx = (br.ax + br.bx) / 2, cz = (br.az + br.bz) / 2;
+      Lm.roof.push(boxG(len, 1.0, hw * 2 + 1.6, cx, -0.5, cz, C('#9ea2a7'), ry));
+      for (let s = br.w0 + 14; s < br.w1 - 6; s += 30) Lm.roof.push(boxG(2.2, 6, hw * 1.4, br.ax + br.ux * s, -3.9, br.az + br.uz * s, C('#8b8f95'), ry));
+      const wl = br.w1 - br.w0, ws = (br.w0 + br.w1) / 2;
+      for (const o of [-(hw + 0.5), hw + 0.5]) Lm.roof.push(boxG(wl, 1.1, 0.5, br.ax + br.ux * ws - br.uz * o, 0.55, br.az + br.uz * ws + br.ux * o, C('#c9ccd1'), ry));
+    }
+  });
+  for (const br of W.bridges) for (const o of [-(hw + 0.5), hw + 0.5]) for (let s = br.w0; s <= br.w1; s += 2.5) { const x = br.ax + br.ux * s - br.uz * o, z = br.az + br.uz * s + br.ux * o; W.addBox(x - 0.45, z - 0.45, x + 0.45, z + 0.45, 1.1, 'rail'); }
+  // Bell Tower on the foreshore below the city, with Spanda beside it
+  if (L.bell) { const [x, z] = L.bell; D.push([11, 7, 11, x, 3.5, z, '#c8b48a']);
+    for (let k = 0; k < 6; k++) { const w = 7 - k * 1.05, h = 10.5; D.push([w, h, w, x, 7 + k * h + h / 2, z, k % 2 ? '#6e9cc0' : '#5f8fb0']); }
+    for (const s of [1, -1]) D.push([1.0, 56, 7, x + s * 4.6, 30, z, '#b87333']);
+    D.push([0.5, 8, 0.5, x, 74, z, '#d0d4d8']);
+    W.addBox(x - 5.5, z - 5.5, x + 5.5, z + 5.5, 7, 'b');
+    for (let k = 0; k < 6; k++) { const h2 = (7 - k * 1.05) / 2; W.addBox(x - h2, z - h2, x + h2, z + h2, 7 + (k + 1) * 10.5, 'b'); }
+    for (const s of [1, -1]) W.addBox(x + s * 4.6 - 0.5, z - 3.5, x + s * 4.6 + 0.5, z + 3.5, 58, 'b');
+    for (let k = 0; k < 9; k++) { const h = 16 + rng() * 13, a = (k - 4) * 0.2, px = x - 9 + Math.sin(a) * 3, pz = z + 1 + Math.cos(a) * 1.5; D.push([0.45, h, 0.45, px, h / 2, pz, '#f4f4f2', a]); W.addBox(px - 0.3, pz - 0.3, px + 0.3, pz + 0.3, h, 'p'); } }
+  // Kings Park: the DNA Tower, and the State War Memorial looking over the river
+  if (L.dna) { const [x, z] = L.dna; for (let k = 0; k < 16; k++) D.push([3.4, 0.9, 1.0, x, 0.6 + k * 1.05, z, '#e7e1d3', k * 0.42]); D.push([0.7, 17.5, 0.7, x, 8.8, z, '#b9b3a6']); W.addBox(x - 2, z - 2, x + 2, z + 2, 18, 'b'); }
+  if (L.memorial) { const [x, z] = L.memorial; D.push([9, 1.6, 9, x, 0.8, z, '#c9b99a'], [3, 21, 3, x, 12, z, '#e6dcc4'], [2.2, 1.6, 2.2, x, 23.2, z, '#d4c8ae'], [1.6, 0.8, 1.6, x - 7, 0.4, z, '#ff7a2e']); W.addBox(x - 4.5, z - 4.5, x + 4.5, z + 4.5, 24, 'b'); }
+  // City Beach: the surf club on the dunes
+  if (L.surf) { const [x, z] = L.surf;
+    W.bldgs.push({ x0: x - 13, z0: z - 10, x1: x + 13, z1: z + 10, y: 0, h: 6.5, col: '#efe6d2', tex: 'house' }); W.addBox(x - 13, z - 10, x + 13, z + 10, 6.5, 'b');
+    W.bldgs.push({ x0: x - 8, z0: z - 6, x1: x + 8, z1: z + 6, y: 6.5, h: 3.6, col: '#efe6d2', tex: 'house' });
+    W.roofs.push({ x0: x - 9, z0: z - 7, x1: x + 9, z1: z + 7, y: 10.1, h: 3.4, col: '#2f6fa8' }); W.addBox(x - 8, z - 6, x + 8, z + 6, 10.1, 'b'); }
+  // the beach: a strip of sand down the coast, umbrellas, and Norfolk pines along the dunes
+  { const m = W.wmask, rows = [];
+    for (let j = 0; j < m.h; j++) { let i = 0; while (i < 160 && m.f[j * m.w + i] > 127) i++; rows.push(i < 160 ? i : -1); }
+    const pts = []; for (let j = 0; j < m.h; j += 2) { let s = 0, n = 0; for (let k = Math.max(0, j - 3); k <= Math.min(m.h - 1, j + 3); k++) if (rows[k] >= 0) { s += rows[k]; n++; } if (n) pts.push([m.x0 + (s / n) * m.s, m.z0 + (j + 0.5) * m.s]); }
+    W.coast = pts;
+    W.custom.push(Lm => { const pos = [], nor = [], uv = [], w = 34;
+      for (let k = 0; k + 1 < pts.length; k++) { const [x0, z0] = pts[k], [x1, z1] = pts[k + 1]; for (const [x, z] of [[x0 - 1.5, z0], [x1 - 1.5, z1], [x1 + w, z1], [x0 - 1.5, z0], [x1 + w, z1], [x0 + w, z0]]) { pos.push(x, 0.004, z); nor.push(0, 1, 0); uv.push(x / 8, z / 8); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      // keep the winding facing up
+      const p = g.attributes.position; for (let i = 0; i < p.count; i += 3) { const ax = p.getX(i + 1) - p.getX(i), az = p.getZ(i + 1) - p.getZ(i), bx = p.getX(i + 2) - p.getX(i), bz = p.getZ(i + 2) - p.getZ(i); if (az * bx - ax * bz < 0) { const tx = p.getX(i + 1), tz = p.getZ(i + 1); p.setXYZ(i + 1, p.getX(i + 2), 0.004, p.getZ(i + 2)); p.setXYZ(i + 2, tx, 0.004, tz); } }
+      Lm.sand.push(g); });
+    for (let k = 0; k < pts.length; k += 7) { const [x, z] = pts[k]; if (z < W.bounds.z0 + 20 || z > W.bounds.z1 - 20) continue; addTree(W, 'pine', x + 30 + rng() * 3, z, 0.9 + rng() * 0.3); if (rng() < 0.55) W.props.push({ type: 'umbrella', x: x + 8 + rng() * 16, z: z + (rng() - 0.5) * 8, ry: rng() * TAU, col: rp(rng, ['#e8473a', '#2f8fd8', '#f2c02e', '#ffffff', '#3ab37a']) }); }
+  }
+  // Matagarup Bridge: a footbridge with a tall arch across the river to the stadium
+  if (L.stadium) {
+    const [sx, sz] = L.stadium, z = sz - 40; let x = sx - 80, x1 = null, x0 = null;
+    for (; x > sx - 400; x -= 2) { const w = maskWater(W.wmask, x, z); if (w && x1 === null) x1 = x; if (!w && x1 !== null) { x0 = x; break; } }
+    if (x0 !== null && x1 - x0 > 20) { const a = x0 - 6, b = x1 + 6, mid = (a + b) / 2, len = b - a;
+      W.custom.push(Lm => {
+        Lm.roof.push(boxG(len, 0.7, 4.5, mid, 4.2, z, C('#a7adb4')));
+        for (const px of [a + 2, b - 2]) Lm.roof.push(boxG(3, 4.2, 3, px, 2.1, z, C('#8f959c')));
+        const pts = []; for (let k = 0; k <= 18; k++) { const t = k / 18; pts.push([a + 4 + t * (len - 8), 4.5 + Math.sin(t * Math.PI) * Math.min(58, len * 0.7)]); }
+        for (let k = 0; k < 18; k++) { const [p0, y0] = pts[k], [p1, y1] = pts[k + 1]; const g = new THREE.BoxGeometry(Math.hypot(p1 - p0, y1 - y0) + 0.3, 1.4, 1.4); g.rotateZ(Math.atan2(y1 - y0, p1 - p0)); g.translate((p0 + p1) / 2, (y0 + y1) / 2, z); Lm.roof.push(colorize(g, C('#f4f4f4')));
+          if (k % 2 === 0 && k > 0) Lm.roof.push(boxG(0.12, y0 - 4.5, 0.12, p0, (y0 + 4.5) / 2, z, C('#d9dde2'))); }
+      }); }
+  }
+}
+
+// ---------- Perth block fillers ----------
+// houses on lots round the edge of the block, gardens and pools in the middle
+BLOCK_FILL.phouse = (W, b, rng) => {
+  const w = b.x1 - b.x0, d = b.z1 - b.z0, nx = Math.max(1, Math.round((w - 4) / 24)), nz = Math.max(1, Math.round((d - 4) / 26)), lw = (w - 4) / nx, ld = (d - 4) / nz;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+    const lx0 = b.x0 + 2 + i * lw, lz0 = b.z0 + 2 + j * ld, edge = i === 0 || j === 0 || i === nx - 1 || j === nz - 1;
+    if (!edge || lw < 11 || ld < 11) { if (rng() < 0.4 && lw > 12 && ld > 12) W.decor.push({ type: 'pool', x: lx0 + lw / 2, z: lz0 + ld / 2, w: lw * 0.4, d: ld * 0.3 }); else if (rng() < 0.7) addTree(W, rng() < 0.5 ? 'palm' : 'oak', lx0 + lw / 2, lz0 + ld / 2, 0.9 + rng() * 0.3); continue; }
+    if (rng() < 0.07) { addTree(W, 'oak', lx0 + lw / 2, lz0 + ld / 2, 1); continue; }
+    const hwid = Math.min(lw - 4, 9 + rng() * 5), hdep = Math.min(ld - 4, 9 + rng() * 5);
+    const x0 = lx0 + (lw - hwid) * (i === 0 ? 0.25 : i === nx - 1 ? 0.75 : 0.5), z0 = lz0 + (ld - hdep) * (j === 0 ? 0.25 : j === nz - 1 ? 0.75 : 0.5);
+    const h = (rng() < 0.25 ? 2 : 1) * 3.4 + rng() * 0.6;
+    W.bldgs.push({ x0, z0, x1: x0 + hwid, z1: z0 + hdep, y: b.h, h, col: rp(rng, PERTH_HOUSE), tex: 'house' });
+    W.addBox(x0, z0, x0 + hwid, z0 + hdep, b.h + h, 'b');
+    W.roofs.push({ x0, z0, x1: x0 + hwid, z1: z0 + hdep, y: b.h + h, h: 1.8 + rng() * 1.4, col: rp(rng, PERTH_ROOF) });
+    if (rng() < 0.45) addTree(W, rng() < 0.6 ? 'palm' : 'oak', i === 0 ? x0 + hwid + 2.4 : x0 - 2.4, z0 + hdep * rng(), 0.85 + rng() * 0.35);
+  }
+};
+// a strip of shops along the main road with a car park out front
+BLOCK_FILL.pshops = (W, b, rng) => {
+  b.top = 'lot';
+  const F = gsFrame(b, b.face), hw = F.W / 2, v0 = Math.min(F.D - 15, 18), v1 = Math.min(F.D - 3, v0 + 14);
+  let u = -hw + 3;
+  while (u < hw - 10) {
+    const w = Math.min(hw - 3 - u, 8 + rng() * 10), r = gsRect(F, u, v0, u + w, v1), h = rng() < 0.3 ? 8 : 4.6;
+    W.bldgs.push({ x0: r.x0, z0: r.z0, x1: r.x1, z1: r.z1, y: b.h, h, col: rp(rng, CITY_COLORS), tex: rng() < 0.5 ? 'brick' : 'office', street: true, keepTex: true }); W.addBox(r.x0, r.z0, r.x1, r.z1, b.h + h, 'b');
+    if (rng() < 0.45) W.neons.push(gsNeon(F, u + w / 2, v0 - 0.08, b.h + 3.4, Math.min(w - 2, 4.5), 0.9, rp(rng, NEON_COLORS)));
+    u += w + 0.5;
+  }
+  for (let uu = -hw + 5; uu < hw - 5; uu += 3.2) { const r = gsRect(F, uu - 0.06, 3, uu + 0.06, 8.5); W.marks.push([r.x0, r.z0, r.x1, r.z1, b.h + 0.012]); if (rng() < 0.2) { const [x, z] = gsPt(F, uu + 1.6, 5.8); W.parked.push({ x, z, h: gsYaw(F, 0, 1) }); } }
+  if (F.D > v1 + 12) for (let k = 0; k < 3; k++) { const [x, z] = gsPt(F, lerp(-hw + 6, hw - 6, rng()), lerp(v1 + 4, F.D - 4, rng())); addTree(W, 'oak', x, z, 0.9); }
+};
+// warehouses and yards
+BLOCK_FILL.indus = (W, b, rng) => {
+  b.top = 'lot';
+  const w = b.x1 - b.x0, d = b.z1 - b.z0, along = w >= d, n = Math.max(1, Math.round((along ? w : d) / 46));
+  for (let k = 0; k < n; k++) {
+    const s0 = (along ? w : d) * k / n + 4, s1 = (along ? w : d) * (k + 1) / n - 4, t0 = 6, t1 = (along ? d : w) - 6 - (rng() < 0.5 ? 10 : 0);
+    if (s1 - s0 < 10 || t1 - t0 < 10) continue;
+    const x0 = along ? b.x0 + s0 : b.x0 + t0, x1 = along ? b.x0 + s1 : b.x0 + t1, z0 = along ? b.z0 + t0 : b.z0 + s0, z1 = along ? b.z0 + t1 : b.z0 + s1, h = 7 + rng() * 5;
+    W.bldgs.push({ x0, z0, x1, z1, y: b.h, h, col: rp(rng, ['#b8bcc0', '#c9c2ad', '#9aa3ab', '#d6d0c2', '#a85a42']), tex: rng() < 0.6 ? 'brick' : 'office', keepTex: true }); W.addBox(x0, z0, x1, z1, b.h + h, 'b');
+    for (let q = 0; q < 3; q++) W.details.push([2, 1.2, 2, lerp(x0 + 3, x1 - 3, rng()), b.h + h + 0.6, lerp(z0 + 3, z1 - 3, rng()), '#8b8e93']);
+    if (rng() < 0.5) W.parked.push({ x: along ? (x0 + x1) / 2 : x1 + 3.5, z: along ? z1 + 3.5 : (z0 + z1) / 2, h: along ? Math.PI / 2 : 0 });
+  }
+};
+// a local park: grass, a path, trees (only checks its own trees, so it stays quick on a big map)
+BLOCK_FILL.ppark = (W, b, rng) => {
+  b.top = 'grass';
+  const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, mine = [];
+  b.paths = [[b.x0 + 3, cz - 1.6, b.x1 - 3, cz + 1.6]];
+  if (b.x1 - b.x0 > 50 && b.z1 - b.z0 > 40) { W.decor.push({ type: 'fountain', x: cx, z: cz }); W.addBox(cx - 4.2, cz - 4.2, cx + 4.2, cz + 4.2, b.h + 1.0, 'f'); }
+  const n = Math.round((b.x1 - b.x0) * (b.z1 - b.z0) / 260);
+  for (let t = 0; t < n * 4 && mine.length < n; t++) {
+    const x = lerp(b.x0 + 5, b.x1 - 5, rng()), z = lerp(b.z0 + 5, b.z1 - 5, rng());
+    if (Math.abs(z - cz) < 4 || Math.hypot(x - cx, z - cz) < 9 || mine.some(q => Math.hypot(q[0] - x, q[1] - z) < 6)) continue;
+    mine.push([x, z]); addTree(W, rng() < 0.3 ? 'palm' : 'oak', x, z, 0.8 + rng() * 0.5);
+  }
+};
+// =====================================================================
 //  VEHICLES: physics, collisions, traffic AI, police, wanted level
 // =====================================================================
 const VEH = { list: [] };
@@ -4785,7 +5493,8 @@ function aiInit(v, eid, from) {
 }
 function aiSetEdge(v, eid, from) {
   const ai = v.ai, e = W.edges[eid], A = W.nodes[from], to = e.a === from ? e.b : e.a, B = W.nodes[to];
-  ai.edge = eid; ai.a = from; ai.b = to; ai.len = e.len; ai.axis = e.axis;
+  ai.edge = eid; ai.a = from; ai.b = to; ai.len = e.len; ai.axis = phaseAt(B, eid, e);
+  ai.spd = W.big ? roadSpeed(e) : 1;
   ai.dx = (B.x - A.x) / e.len; ai.dz = (B.z - A.z) / e.len; ai.rx = -ai.dz; ai.rz = ai.dx;
   ai.sx = A.x + ai.rx * LO; ai.sz = A.z + ai.rz * LO;
   ai.next = aiChooseNext(v, to, eid);
@@ -4808,11 +5517,15 @@ function aiChooseNext(v, node, fromEdge) {
   if (!opts.length) return -1;
   const other = eid => { const E = W.edges[eid]; return E.a === node ? E.b : E.a; };
   if (v.ai && v.ai.target != null) {
-    const nh = W.next[node * W.nodes.length + v.ai.target];
+    const nh = W.routeNext(node, v.ai.target);
     if (nh >= 0 && nh !== node) { const e = opts.find(eid => other(eid) === nh); if (e !== undefined) return e; }
   }
-  const e0 = W.edges[fromEdge], straight = opts.find(eid => W.edges[eid].axis === e0.axis);
+  // straight on: the way out that best lines up with the way in
+  const P0 = W.nodes[other(fromEdge)], il = Math.hypot(N.x - P0.x, N.z - P0.z) || 1;
+  let straight, bd = 0.7;
+  for (const eid of opts) { const O = W.nodes[other(eid)], ol = Math.hypot(O.x - N.x, O.z - N.z) || 1, d = ((N.x - P0.x) * (O.x - N.x) + (N.z - P0.z) * (O.z - N.z)) / (il * ol); if (d > bd) { bd = d; straight = eid; } }
   if (straight !== undefined && Math.random() < 0.5) return straight;
+  if (W.big) { let tot = 0; for (const eid of opts) tot += turnWeight(W.edges[eid]); let r = Math.random() * tot; for (const eid of opts) { r -= turnWeight(W.edges[eid]); if (r <= 0) return eid; } }
   return pick(opts);
 }
 function aiLaneTarget(v, depth = 0) {
@@ -4884,13 +5597,13 @@ function aiTraffic(v, dt) {
   if (v.wrecked || v.flipped || v.tumble || v.sunk) { v.input.throttle = 0; v.input.brake = 0; v.input.park = 1; v.input.steer = 0; v.input.hand = 0; return; }
   if (ai.mode !== 'lane') { aiSnapToRoad(v); ai.mode = 'lane'; }
   aiLaneTarget(v);
-  let des = ai.cruise * (ai.angry > 0 ? 1.5 : 1);
+  let des = ai.cruise * (ai.spd || 1) * (ai.angry > 0 ? 1.5 : 1);
   ai.angry = Math.max(0, ai.angry - dt);
   if (ai.phase === 'straight') {
     if (ai.turn !== 0) des = Math.min(des, Math.sqrt(49 + 2 * 4.5 * Math.max(0, ai.remain)));
     const B = W.nodes[ai.b];
     if (B.lit) {
-      const ls = lightState(B, ai.axis), stopRemain = ai.distNode - (W.hw + 4.3 + v.front);
+      const ls = lightState(B, ai.axis), stopRemain = ai.distNode - ((B.cap || W.hw) + 4.3 + v.front);
       if ((ls === 'R' || (ls === 'Y' && stopRemain > 6)) && stopRemain > -1.2) des = Math.min(des, Math.max(0, stopRemain * 0.85));
     }
   } else if (ai.turn !== 0) des = Math.min(des, 7);
@@ -4909,11 +5622,23 @@ function aiTraffic(v, dt) {
 }
 function nearestNode(x, z) {
   let best = -1, bd = 1e18;
+  if (W.big) {   // grow a search square until a node turns up inside its circle
+    for (let r = 64; best < 0 && r < 9000; r *= 2) { W.nodeGrid.query(x - r, z - r, x + r, z + r, _nnq); for (const n of _nnq) { if (!n.deg) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d <= r * r && d < bd) { bd = d; best = n.id; } } }
+    return best;
+  }
   for (const n of W.nodes) { if (!n.deg) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = n.id; } }
   return best;
 }
+const _nnq = [], _neq = [];
 function nearestLane(x, z, h) {
   let best = null, bd = 1e18;
+  if (W.big) {
+    for (let r = 64; !best && r < 9000; r *= 2) {
+      W.edgeGrid.query(x - r, z - r, x + r, z + r, _neq);
+      for (const e of _neq) { const A = W.nodes[e.a], B = W.nodes[e.b], dx = B.x - A.x, dz = B.z - A.z, t = clamp(((x - A.x) * dx + (z - A.z) * dz) / (e.len * e.len), 0, 1), px = A.x + dx * t, pz = A.z + dz * t, d = (px - x) ** 2 + (pz - z) ** 2; if (d <= r * r && d < bd) { bd = d; best = { e, t, px, pz }; } }
+    }
+    return best;
+  }
   for (const e of W.edges) {
     const A = W.nodes[e.a], B = W.nodes[e.b];
     const dx = B.x - A.x, dz = B.z - A.z, t = clamp(((x - A.x) * dx + (z - A.z) * dz) / (e.len * e.len), 0, 1);
@@ -4928,7 +5653,7 @@ function aiSnapToRoad(v) {
   const dx = (B.x - A.x) / e.len, dz = (B.z - A.z) / e.len;
   let from = (Math.sin(v.h) * dx + Math.cos(v.h) * dz) >= 0 ? e.a : e.b;
   if (v.ai.target != null) {
-    const n = W.nodes.length, toA = W.dist[e.a * n + v.ai.target], toB = W.dist[e.b * n + v.ai.target];
+    const toA = W.routeDist(e.a, v.ai.target), toB = W.routeDist(e.b, v.ai.target);
     from = toB < toA ? e.a : e.b;
   }
   aiSetEdge(v, e.id, from);
@@ -5039,8 +5764,9 @@ function updateWanted(dt) {
 // ---------------- spawning ----------------
 function randomLanePoint(cx, cz, minR, maxR, avoidView) {
   camera.getWorldDirection(_v4);
+  const pool = W.big ? lanePool(cx, cz, maxR) : null; if (pool && !pool.n) return null;
   for (let tries = 0; tries < 40; tries++) {
-    const e = pick(W.edges), from = Math.random() < 0.5 ? e.a : e.b, A = W.nodes[from], B = W.nodes[from === e.a ? e.b : e.a];
+    const e = pool ? poolPick(pool) : pick(W.edges), from = Math.random() < 0.5 ? e.a : e.b, A = W.nodes[from], B = W.nodes[from === e.a ? e.b : e.a];
     const dx = (B.x - A.x) / e.len, dz = (B.z - A.z) / e.len, s = rand(W.hw + 6, e.len - W.hw - 12);
     const x = A.x + dx * s - dz * LO, z = A.z + dz * s + dx * LO;
     const d = Math.hypot(x - cx, z - cz); if (d < minR || d > maxR) continue;
@@ -5063,7 +5789,7 @@ function manageTraffic(dt, initial) {
   G.trafficT -= dt; if (G.trafficT > 0 && !initial) return; G.trafficT = 0.2;
   const P = PF(); if (!P) return;
   const draw = QUALITY[settings.quality].draw;
-  const target = W.noTraffic ? 0 : Math.round(settings.trafficDensity / 100 * 34);   // the Testing Zone is a closed course
+  const target = W.noTraffic ? 0 : Math.round(settings.trafficDensity / 100 * 34 * (W.big ? trafficMul(P.x, P.z) : 1));   // busier where the live map was red   // the Testing Zone is a closed course
   let traffic = 0, police = 0;
   for (let i = VEH.list.length - 1; i >= 0; i--) {
     const v = VEH.list[i]; if (v === G.player || v.remote) continue;
@@ -5254,14 +5980,16 @@ function spawnPedAt(x, z, kind) {
   const n = nearestLoopCorner(x, z); p.loop = n.loop; p.corner = n.corner; p.tx = W.loops[n.loop].pts[n.corner][0]; p.tz = W.loops[n.loop].pts[n.corner][1];
   return p;
 }
+const _plq = [];
 function spawnPed(minR, maxR) {
   const P = PF(), slot = PED.list.find(p => !p.active && !p.reserved); if (!P || !slot || !W.loops.length) return;
+  const pool = W.big ? W.loopGrid.query(P.x - maxR, P.z - maxR, P.x + maxR, P.z + maxR, _plq) : W.loops; if (!pool.length) return;
   for (let t = 0; t < 25; t++) {
-    const L = pick(W.loops); const k = (Math.random() * 4) | 0, k2 = (k + 1) % 4, f = Math.random();
+    const L = pick(pool); const k = (Math.random() * 4) | 0, k2 = (k + 1) % 4, f = Math.random();
     const x = lerp(L.pts[k][0], L.pts[k2][0], f), z = lerp(L.pts[k][1], L.pts[k2][1], f);
     const d = Math.hypot(x - P.x, z - P.z); if (d < minR || d > maxR) continue;
     const p = slot; initPed(p, x, z, 'civ');
-    p.loop = W.loops.indexOf(L); p.corner = p.dir > 0 ? k2 : k;
+    p.loop = L.i != null ? L.i : W.loops.indexOf(L); p.corner = p.dir > 0 ? k2 : k;
     const tg = L.pts[p.corner]; p.tx = tg[0]; p.tz = tg[1]; p.h = Math.atan2(p.tx - x, p.tz - z);
     return p;
   }
@@ -6276,8 +7004,8 @@ function clearWeapons() { for (const r of ARMS.rockets) scene.remove(r.m); ARMS.
 //  GAS STATIONS: forecourt, pumps and a walk-in store you can hold up
 // =====================================================================
 // [x, z, face]: a point inside the block to convert, and which road the forecourt faces
-const GAS_SITES = { base: [[-575, 55, 'z0'], [-305, -125, 'x1']], nyc: [[-182.5, 78, 'x0'], [157.5, -182, 'x1']], neon: [[-180, -108, 'x1'], [180, -108, 'x0']], sand: [[90, 135, 'z0'], [-180, 135, 'z0']], perth: [[-450, -105, 'x1'], [240, 410, 'z0']] };
-const GAS_BRAND = { base: { col: '#3a5a2a', neon: '#f5b700', tree: 'palm' }, nyc: { col: '#c8352b', neon: '#ffd02e', tree: 'oak' }, neon: { col: '#1f6fd6', neon: '#22e0ff', tree: 'oak' }, sand: { col: '#d0392b', neon: '#ffd02e', tree: 'palm' }, perth: { col: '#1f8a4c', neon: '#ffd02e', tree: 'palm' } };
+const GAS_SITES = { base: [[-575, 55, 'z0'], [-305, -125, 'x1']], nyc: [[-182.5, 78, 'x0'], [157.5, -182, 'x1']], neon: [[-180, -108, 'x1'], [180, -108, 'x0']], sand: [[90, 135, 'z0'], [-180, 135, 'z0']], perthlegacy: [[-450, -105, 'x1'], [240, 410, 'z0']], perth: [] };   // Perth's are picked on its real streets by perthLand (35g-perthgen.js)
+const GAS_BRAND = { base: { col: '#3a5a2a', neon: '#f5b700', tree: 'palm' }, nyc: { col: '#c8352b', neon: '#ffd02e', tree: 'oak' }, neon: { col: '#1f6fd6', neon: '#22e0ff', tree: 'oak' }, sand: { col: '#d0392b', neon: '#ffd02e', tree: 'palm' }, perth: { col: '#1f8a4c', neon: '#ffd02e', tree: 'palm' }, perthlegacy: { col: '#1f8a4c', neon: '#ffd02e', tree: 'palm' } };
 const GAS_PROD = ['#e8453c', '#f2c12e', '#3b82d6', '#46b35a', '#f08a2c', '#9b59d0', '#f4f4f4', '#e85d9a', '#2fc4c4'];
 const ROB_TIME = 6;
 const SHOP = { list: [], prompt: '', holdup: false, inside: null, ui: null };
@@ -7612,7 +8340,7 @@ function drawMinimap() {
   const a = s * rx, c = s * rz, b = -s * fx, d = -s * fz, e = half - (a * P.x + c * P.z), f = half - (b * P.x + d * P.z);
   g.setTransform(a, b, c, d, e, f);
   const M = W.mini;
-  if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); }
+  if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); drawMiniWater(g, M); }
   g.fillStyle = W.miniFlat || '#1f232b'; g.fill(M.flats);
   if (M.air) { g.fillStyle = '#3d434d'; g.fill(M.air); } if (M.runway) { g.fillStyle = '#7a818c'; g.fill(M.runway); }
   g.fillStyle = '#2a2f39'; g.fill(M.blocks); g.fillStyle = '#2b5132'; g.fill(M.parks);
@@ -8212,9 +8940,9 @@ function initStructs() {
     if (c) STR.list.push(c); STR.list.push(s);
   }
   // ordinary buildings: a base with its own collider, plus any tiers stacked on top
-  const tiers = [];
+  const tiers = [], bg = new Grid(16, 'B'), bq = []; for (const q of bBoxes) bg.insert(q, q.x0, q.z0, q.x1, q.z1);
   for (const b of W.bldgs) {
-    const box = bBoxes.find(q => Math.abs(q.x0 - b.x0) < 0.05 && Math.abs(q.x1 - b.x1) < 0.05 && Math.abs(q.z0 - b.z0) < 0.05 && Math.abs(q.z1 - b.z1) < 0.05 && Math.abs(q.h - (b.y + b.h)) < 0.2 && !q.struct);
+    const box = bg.query(b.x0, b.z0, b.x1, b.z1, bq).find(q => Math.abs(q.x0 - b.x0) < 0.05 && Math.abs(q.x1 - b.x1) < 0.05 && Math.abs(q.z0 - b.z0) < 0.05 && Math.abs(q.z1 - b.z1) < 0.05 && Math.abs(q.h - (b.y + b.h)) < 0.2 && !q.struct);
     if (!box) { tiers.push(b); continue; }
     const s = newStruct(b.x0, b.z0, b.x1, b.z1, b.y, b.y + b.h, b.col, 'bldg');
     s.boxes.push(box); s.bldgs.push(b); box.struct = s;
@@ -9378,7 +10106,7 @@ const PLANE_DEFS = {
   stinger: { name: 'Stinger', kind: 'jet', len: 11.6, span: 8.8, thrust: 17, vmax: 138, vstall: 36, vrot: 44, roll: 2.5, pitchRate: 1.2, turnMax: 1.45, yawAssist: 0.75, hp: 150, camD: 19, camH: 5.2, eye: 2.32, cockZ: 3.2, pitchMax: 1.15, mass: 4200, fus: [[0, 3.6], [0, 0.8], [0, -2.4]], fusR: 1.1 }
 };
 // [x, z, face] of the airport's city-facing edge; v points away from the city
-const AIRPORT_SITES = { nyc: { ox: 252, oz: 0, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' }, neon: { ox: 262, oz: 0, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' }, sand: { ox: -310, oz: 0, ux: 0, uz: 1, vx: -1, vz: 0, tex: 'sand' }, perth: { ox: 600, oz: 60, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' } };
+const AIRPORT_SITES = { perthlegacy: { ox: 600, oz: 60, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' }, nyc: { ox: 252, oz: 0, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' }, neon: { ox: 262, oz: 0, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass' }, sand: { ox: -310, oz: 0, ux: 0, uz: 1, vx: -1, vz: 0, tex: 'sand' }, perth: { ox: 1702, oz: -172, ux: 0, uz: -1, vx: 1, vz: 0, tex: 'grass', from: W => W.airportNode } };
 const PLANES = { list: [], spots: [], mats: null, chute: null };
 const _pf = new THREE.Vector3(), _pv = new THREE.Vector3(), _bxA = [];
 
@@ -9456,7 +10184,7 @@ function genAirport(W, id) {
   }
   // access road from the nearest city intersection to the terminal kerb
   const dir = A.vx;   // +1 airport to the east, -1 to the west
-  let best = null; for (const n of W.nodes) { if (!best || n.x * dir > best.x * dir + 0.5 || (Math.abs(n.x - best.x) < 0.5 && Math.abs(n.z - A.oz) < Math.abs(best.z - A.oz))) best = n; }
+  let best = A.from ? W.nodes[A.from(W)] : null; if (!best) for (const n of W.nodes) { if (!best || n.x * dir > best.x * dir + 0.5 || (Math.abs(n.x - best.x) < 0.5 && Math.abs(n.z - A.oz) < Math.abs(best.z - A.oz))) best = n; }
   const x0 = best.x + dir * W.hw, x1 = A.ox + dir * 7;
   ap.roads.push({ x0: Math.min(x0, x1), x1: Math.max(x0, x1), z: best.z });
   const [lx, lz] = pt(0, 29); ap.lx = lx; ap.lz = lz;
@@ -10078,14 +10806,14 @@ function bigMapZoom(f, sx, sy) {
   BM.cx = wx - (px - w / 2) / BM.s; BM.cz = wz - (py - h / 2) / BM.s;
   if (BM.s !== s0) { clampBigMap(); drawBigMap(); }
 }
-const BM_BG = { base: '#211d16', nyc: '#0f1217', neon: '#0f1217', sand: '#211d16', perth: '#1a2119', test: '#22201b' };
+const BM_BG = { base: '#211d16', nyc: '#0f1217', neon: '#0f1217', sand: '#211d16', perth: '#1a2119', perthlegacy: '#1a2119', test: '#22201b' };
 function drawBigMap() {
   if (!BM.open) return;
   const cv = BM.cv, g = BM.g, w = cv.width, h = cv.height, M = W.mini, s = BM.s, u = BM.dpr;
   const tx = w / 2 - BM.cx * s, ty = h / 2 - BM.cz * s;
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = BM_BG[W.id] || '#0f1217'; g.fillRect(0, 0, w, h);
   g.setTransform(s, 0, 0, s, tx, ty);
-  if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); }
+  if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); drawMiniWater(g, M); }
   g.fillStyle = (W.miniFlat || '#1f232b'); g.fill(M.flats);
   if (M.air) { g.fillStyle = '#343941'; g.fill(M.air); }
   g.fillStyle = '#2a2f39'; g.fill(M.blocks); g.fillStyle = '#2b5132'; g.fill(M.parks);
@@ -10730,7 +11458,7 @@ const okPid = p => typeof p === 'string' && /^[a-z0-9]{10}$/.test(p);
 const isFriend = N => !!(N && okPid(N.pid) && FRIENDS.list[N.pid]);
 const noFriendHurt = N => isFriend(N) && settings.ffriends !== 'on';
 function saveFriends() { store.set('havoc.friends', FRIENDS.list); }
-const MAP_NAMES = { base: 'Fort Redrock', neon: 'Neon Heights', sand: 'Sandport', perth: 'Perth', nyc: 'New York', test: 'Testing Zone' };
+const MAP_NAMES = { base: 'Fort Redrock', neon: 'Neon Heights', sand: 'Sandport', perth: 'Perth', perthlegacy: 'Perth (Legacy)', nyc: 'New York', test: 'Testing Zone' };
 function friendRequest(N) {
   if (!N || !okPid(N.pid) || !NET.R) return;
   if (FRIENDS.list[N.pid]) { feed(`${N.name} is already your friend`); return; }
@@ -11032,7 +11760,8 @@ function peerDisconnect(keepHash) {
 const STORE_SITES = {
   neon: [[108, -108, 'x0', 'gun'], [-180, 36, 'x1', 'jewel'], [36, 180, 'z0', 'disguise'], [-36, 108, 'z0', 'bank'], [180, 36, 'x0', 'mech']],
   sand: [[0, -45, 'z1', 'gun'], [-90, -135, 'z1', 'jewel'], [-180, 45, 'x1', 'disguise'], [90, 45, 'z0', 'bank'], [180, 135, 'z0', 'mech']],
-  perth: [[55, -60, 'z1', 'gun'], [125, -120, 'z1', 'jewel'], [-85, -280, 'z1', 'disguise'], [-15, -60, 'z1', 'bank'], [265, 0, 'x0', 'mech']],
+  perthlegacy: [[55, -60, 'z1', 'gun'], [125, -120, 'z1', 'jewel'], [-85, -280, 'z1', 'disguise'], [-15, -60, 'z1', 'bank'], [265, 0, 'x0', 'mech']],
+  perth: [],   // picked on Perth's real streets by perthLand (35g-perthgen.js)
   base: [[-305, -35, 'z1', 'gun'], [-395, 55, 'z0', 'jewel'], [-485, -35, 'z1', 'disguise'], [-395, -35, 'z1', 'bank'], [-305, 55, 'z0', 'mech']],
   nyc: [[72.5, -26, 'x0', 'gun'], [-97.5, -78, 'z1', 'jewel'], [72.5, 78, 'z0', 'disguise'], [-97.5, -234, 'z1', 'bank'], [157.5, 78, 'x1', 'mech']]
 };
@@ -11465,7 +12194,7 @@ function storeIcon(st) { return STORE_LOOK[st.kind] || null; }
 //  (carrots for exhaust pipes, energy drinks, scratchcards) and
 //  PEDESTRIANS WHO STEAL PARKED CARS
 // =====================================================================
-const DEALER_SITES = { base: [-485, 55, 'z0'], nyc: [-182.5, -130, 'x1'], neon: [-108, -36, 'x1'], sand: [180, 45, 'x0'], perth: [195, -60, 'z1'] };
+const DEALER_SITES = { base: [-485, 55, 'z0'], nyc: [-182.5, -130, 'x1'], neon: [-108, -36, 'x1'], sand: [180, 45, 'x0'], perthlegacy: [195, -60, 'z1'], perth: null };   // Perth's: perthLand
 const CAR_VALUE = { tank: 9000, outlaw: 1300, mudslinger: 900, zippy: 400, flipking: 0, viper: 1400, brute: 1600, ranger: 1300, comet: 2800, bubble: 800, bike: 1000, phantom: 0 };
 const DEALER_STOCK = [['zippy', 1200, '#ff9ae3'], ['mudslinger', 2200, '#f5b700'], ['bike', 2500, '#d22f3c'], ['outlaw', 3800, '#121316'], ['bubble', 2000, '#0fb5c9'], ['viper', 4500, '#1f4fd1'], ['ranger', 5500, '#1e8a4c'], ['brute', 6000, '#121316'], ['comet', 9000, '#f5b700']];
 STORE_LOOK.dealer = { name: 'Lucky Wheels Autos', sign: 'AUTO SALES · WE BUY CARS', fg: '#ffd24a', bg: '#1d2f4d', wall: '#eef0f2', fascia: '#c8352b', floor: '#d9dde2', icon: 'A', col: '#47d18c' };
@@ -11720,7 +12449,7 @@ function updatePlaneGun(dt) {
 }
 
 // ---------- the secret pug ----------
-const PUG_SITES = { base: [-470, 160], neon: [-58, -14], sand: [270, 150], perth: [-300, -20], nyc: [-120, 248] };
+const PUG_SITES = { base: [-470, 160], neon: [-58, -14], sand: [270, 150], perth: [-500, 150], perthlegacy: [-300, -20], nyc: [-120, 248] };
 const PUG = { obj: null, rain: [], geo: null, mat: null, found: false, squish: 0 };
 function buildPug(sc) {
   const g = new THREE.Group(), M = (c, r) => new THREE.MeshStandardMaterial({ color: C(c), roughness: r == null ? 0.95 : r });
@@ -12034,7 +12763,7 @@ function setupMedkits() {
     MED.mesh = new THREE.InstancedMesh(mergeGeos(parts), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: C('#5a1414'), emissiveIntensity: 0.5 }), 24);
     MED.mesh.frustumCulled = false; scene.add(MED.mesh);
   }
-  const rng = mulberry32(991 + W.id.length * 13);
+  const rng = mulberry32(991 + W.sid.length * 13);
   for (let k = 0; k < 16 && W.loops.length; k++) {
     const L = W.loops[(rng() * W.loops.length) | 0], c = (rng() * 4) | 0, c2 = (c + 1) % 4, f = 0.25 + rng() * 0.5;
     MED.list.push({ x: lerp(L.pts[c][0], L.pts[c2][0], f), z: lerp(L.pts[c][1], L.pts[c2][1], f), t: 0 });
@@ -12085,7 +12814,8 @@ function centerRayPoint() {
 // stunt run along the front (a long run-up, a big kicker, a dirt landing strip and space to stop)
 const CONSTRUCT_SITES = {
   neon: { b: [78, 150, 210, 210], face: 'z1' },
-  perth: { b: [166, -144, 294, -96], face: 'z0' },
+  perthlegacy: { b: [166, -144, 294, -96], face: 'z0' },
+  perth: { b: [548.5, 231.5, 676.5, 279.5], face: 'z1' },   // Lathlain, below the stadium: perthLand keeps this plot clear
   nyc: { b: [121, 110, 194, 254], face: 'x0' }
 };
 const CON = { site: null, state: 'ready', t: 0, runs: 0, crane: null, pipes: [], tanks: null, resetT: 0 };
@@ -12385,8 +13115,8 @@ function updateMilitary(dt) { updateHeliBar(); rearmHelis(); updateBase(dt); upd
 //  any trouble nearby. Weapons can't be used on school grounds.
 // =====================================================================
 // [x, z, face]: a point inside the block to turn into a school, and the street it faces
-const SCHOOL_SITES = { neon: [-180, 180, 'z0'], sand: [180, -135, 'z1'], perth: [-280, -350, 'z1'], nyc: [157.5, -78, 'z0'], base: [-305, 145, 'z0'] };
-const SCHOOL_NAMES = { neon: 'NEON HEIGHTS PRIMARY SCHOOL', sand: 'SANDPORT PRIMARY SCHOOL', perth: 'PERTH NORTH PRIMARY SCHOOL', nyc: 'P.S. 42 ELEMENTARY', base: 'DUST CREEK ELEMENTARY' };
+const SCHOOL_SITES = { neon: [-180, 180, 'z0'], sand: [180, -135, 'z1'], perth: null, perthlegacy: [-280, -350, 'z1'], nyc: [157.5, -78, 'z0'], base: [-305, 145, 'z0'] };
+const SCHOOL_NAMES = { neon: 'NEON HEIGHTS PRIMARY SCHOOL', sand: 'SANDPORT PRIMARY SCHOOL', perth: 'PERTH NORTH PRIMARY SCHOOL', perthlegacy: 'PERTH NORTH PRIMARY SCHOOL', nyc: 'P.S. 42 ELEMENTARY', base: 'DUST CREEK ELEMENTARY' };
 function markSchoolBlocks(W, id) {
   const s = SCHOOL_SITES[id]; if (!s) return;
   const b = W.blocks.find(q => s[0] > q.x0 && s[0] < q.x1 && s[1] > q.z0 && s[1] < q.z1);
@@ -12437,7 +13167,7 @@ BLOCK_FILL.school = (W, b, rng) => {
     }
     for (let k = 0; k < 3; k++) { const bu = gu + 2 + k * 4, bv = yard1 - 1.2; Dt(bu - 1, bv - 0.25, bu + 1, bv + 0.25, 0.35, 0.45, '#6b5a45'); }
   }
-  for (const [u, v] of [[yu1 - 1.5, yard1 - 1.5], [yu0 + 1.5, yard1 - 1.5]]) { const [x, z] = gsPt(F, u, v); addTree(W, W.id === 'neon' || W.id === 'nyc' || W.id === 'perth' ? 'oak' : 'palm', x, z, 0.75); }
+  for (const [u, v] of [[yu1 - 1.5, yard1 - 1.5], [yu0 + 1.5, yard1 - 1.5]]) { const [x, z] = gsPt(F, u, v); addTree(W, W.id === 'neon' || W.id === 'nyc' || W.style === 'perth' ? 'oak' : 'palm', x, z, 0.75); }
   // the playground fence, with a pedestrian gate by the side path (cars can't get in)
   const gate = [bw + 2.2, bw + 4]; const fh = 2.2, fruns = [];
   fruns.push(['u', yard0, yu0 - 0.5, gate[0]], ['u', yard0, gate[1], yu1 + 0.5], ['u', yard1 + 0.5, yu0 - 0.5, yu1 + 0.5], ['v', yu0 - 0.5, yard0, yard1 + 0.5], ['v', yu1 + 0.5, yard0, yard1 + 0.5]);
@@ -12965,6 +13695,21 @@ const MISSIONS = {
         { t: 'deliver', at: CHOP, r: 7, minHealth: 0.3, text: 'Deliver the cruiser to the chop shop' }] }
   ],
   perth: [
+    { id: 'pr1', name: 'Freeway Lap', blurb: 'A lap of the river: west along Mounts Bay Road, over the Narrows Bridge, down the Kwinana Freeway into South Perth, back over the Causeway and along Riverside Drive.', giver: [41, 75.4], reward: 1600, time: 150,
+      steps: [{ t: 'cps', pts: [[-167.1, 92.6], [-291.9, 200.7], [-288.7, 279.8], [-265.8, 429], [56.7, 484.7], [362.1, 417.1], [446.2, 287.2], [303.1, 182.5], [155.7, 187.5], [56.4, 147.8]], text: 'Checkpoint' }] },
+    { id: 'pr2', name: 'Quay Run', blurb: 'A crate of champagne for a launch at Elizabeth Quay, from a bar in Northbridge. Every bump costs you.', giver: [-7.5, -204], reward: 1200, time: 75,
+      steps: [{ t: 'goto', car: true, at: [-23, 117.6], r: 7, maxLoss: 0.3, text: 'Deliver the crate to Elizabeth Quay' }] },
+    { id: 'pr3', name: 'Stadium Heist', blurb: 'A yellow Comet R is parked outside Perth Stadium on Burswood. A buyer in West Perth wants it in one piece.', giver: [300.1, -129.3], reward: 2000, time: 190,
+      steps: [{ t: 'steal', at: [618, 22, Math.PI / 2], car: { body: 'comet', paint: '#f5c400', finish: 'metallic', spoiler: 'wing', rim: 'mesh', rimColor: '#1b1d21', tint: 2, stripes: true, stripe: '#121316' }, text: 'Steal the yellow Comet R at the stadium' },
+        { t: 'deliver', at: [-285.4, -131.1], r: 8, minHealth: 0.5, text: 'Deliver it to the buyer by the freeway in West Perth' }] },
+    { id: 'pr4', name: 'City Beach Getaway', blurb: 'Grab some heat by Kings Park, shake the police, then lie low at City Beach.', giver: [-386.9, -12.1], reward: 2400,
+      steps: [{ t: 'wanted', stars: 3 }, { t: 'evade', text: 'Lose the police' }, { t: 'goto', car: true, at: [-1901.1, -563.6], r: 8, text: 'Lie low at City Beach' }] },
+    { id: 'pr5', name: 'Swan Dive', blurb: 'An insurance job. Take the silver Brute SS parked by the zoo in South Perth and sink it in the Swan River, then swim back.', giver: [-167.9, 409.1], reward: 2200, time: 200,
+      steps: [{ t: 'steal', at: [-80.1, 475.4, Math.PI / 2], car: { body: 'brute', paint: '#b8bcc2', finish: 'metallic', rim: 'classic', rimColor: '#c9ccd2' }, text: 'Steal the silver Brute SS' },
+        { t: 'sink', text: 'Drive it into the Swan River', at: [-100, 300] },
+        { t: 'goto', at: [-100, 404], r: 6, foot: true, text: 'Swim back to the South Perth foreshore' }] }
+  ],
+  perthlegacy: [
     { id: 'p1', name: 'Freeway Lap', blurb: 'A lap of the city: Mounts Bay Road, Fraser Avenue, the Narrows Bridge, South Perth and back over the Causeway.', giver: [60, -21.5], reward: 1600, time: 160,
       steps: [{ t: 'cps', pts: [[160, -30], [230, -30], [300, -90], [300, -30], [300, 160], [300, 370], [180, 450], [-20, 450], [-120, 370], [-120, 160], [-120, 30], [-330, 30], [-330, -60], [-200, -60], [-120, -60], [-50, -90]], text: 'Checkpoint' }] },
     { id: 'p2', name: 'Quay Run', blurb: 'A crate of champagne for a launch at Elizabeth Quay. Every bump costs you.', giver: [55, -241.5], reward: 1200, time: 70,
@@ -13006,7 +13751,7 @@ const MISSIONS = {
   ]
 };
 // ---------- the airport heist: Vic waits outside the terminal ----------
-const HIDEOUTS = { base: [-620, -215], nyc: [-250, 240], neon: [-238, 150], sand: [-265, 120], perth: [-490, -100] };
+const HIDEOUTS = { base: [-620, -215], nyc: [-250, 240], neon: [-238, 150], sand: [-265, 120], perth: [347.9, -144], perthlegacy: [-490, -100] };   // Perth: a lock-up in East Perth
 function heistDef(id) {
   const A = AIRPORT_SITES[id], P = (u, v) => [A.ox + u * A.ux + v * A.vx, A.oz + u * A.uz + v * A.vz], yaw = (du, dv) => Math.atan2(du * A.ux + dv * A.vx, du * A.uz + dv * A.vz);
   const van = P(-262, 96), gate = P(-248, 64.6);
@@ -13021,7 +13766,7 @@ function heistDef(id) {
       { t: 'evade', text: 'Lose the police (a respray at the mechanic helps)' },
       { t: 'deliver', at: HIDEOUTS[id], r: 8, minHealth: 0.08, text: 'Get the gold to the hideout' }] };
 }
-for (const id of ['neon', 'sand', 'perth', 'nyc']) if (MISSIONS[id] && AIRPORT_SITES[id]) MISSIONS[id].push(heistDef(id));
+for (const id of ['neon', 'sand', 'perth', 'perthlegacy', 'nyc']) if (MISSIONS[id] && AIRPORT_SITES[id]) MISSIONS[id].push(heistDef(id));
 const FLIP_BLURB = 'A freestyle team is scouting riders. Take their dirt bike, hit a ramp, pull a backflip in the air and land it clean. Nail it and they give you their best bike.';
 function flipDef(id) {
   let giver, at, ramp = null;

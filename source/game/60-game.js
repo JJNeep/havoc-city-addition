@@ -491,7 +491,7 @@ function drawMinimap() {
   const a = s * rx, c = s * rz, b = -s * fx, d = -s * fz, e = half - (a * P.x + c * P.z), f = half - (b * P.x + d * P.z);
   g.setTransform(a, b, c, d, e, f);
   const M = W.mini;
-  if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); }
+  if (W.waters) { g.fillStyle = '#1b4a63'; g.fill(M.water); drawMiniWater(g, M); }
   g.fillStyle = W.miniFlat || '#1f232b'; g.fill(M.flats);
   if (M.air) { g.fillStyle = '#3d434d'; g.fill(M.air); } if (M.runway) { g.fillStyle = '#7a818c'; g.fill(M.runway); }
   g.fillStyle = '#2a2f39'; g.fill(M.blocks); g.fillStyle = '#2b5132'; g.fill(M.parks);

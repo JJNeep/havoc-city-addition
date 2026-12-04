@@ -2,8 +2,8 @@
 //  GAS STATIONS: forecourt, pumps and a walk-in store you can hold up
 // =====================================================================
 // [x, z, face]: a point inside the block to convert, and which road the forecourt faces
-const GAS_SITES = { base: [[-575, 55, 'z0'], [-305, -125, 'x1']], nyc: [[-182.5, 78, 'x0'], [157.5, -182, 'x1']], neon: [[-180, -108, 'x1'], [180, -108, 'x0']], sand: [[90, 135, 'z0'], [-180, 135, 'z0']], perth: [[-450, -105, 'x1'], [240, 410, 'z0']] };
-const GAS_BRAND = { base: { col: '#3a5a2a', neon: '#f5b700', tree: 'palm' }, nyc: { col: '#c8352b', neon: '#ffd02e', tree: 'oak' }, neon: { col: '#1f6fd6', neon: '#22e0ff', tree: 'oak' }, sand: { col: '#d0392b', neon: '#ffd02e', tree: 'palm' }, perth: { col: '#1f8a4c', neon: '#ffd02e', tree: 'palm' } };
+const GAS_SITES = { base: [[-575, 55, 'z0'], [-305, -125, 'x1']], nyc: [[-182.5, 78, 'x0'], [157.5, -182, 'x1']], neon: [[-180, -108, 'x1'], [180, -108, 'x0']], sand: [[90, 135, 'z0'], [-180, 135, 'z0']], perthlegacy: [[-450, -105, 'x1'], [240, 410, 'z0']], perth: [] };   // Perth's are picked on its real streets by perthLand (35g-perthgen.js)
+const GAS_BRAND = { base: { col: '#3a5a2a', neon: '#f5b700', tree: 'palm' }, nyc: { col: '#c8352b', neon: '#ffd02e', tree: 'oak' }, neon: { col: '#1f6fd6', neon: '#22e0ff', tree: 'oak' }, sand: { col: '#d0392b', neon: '#ffd02e', tree: 'palm' }, perth: { col: '#1f8a4c', neon: '#ffd02e', tree: 'palm' }, perthlegacy: { col: '#1f8a4c', neon: '#ffd02e', tree: 'palm' } };
 const GAS_PROD = ['#e8453c', '#f2c12e', '#3b82d6', '#46b35a', '#f08a2c', '#9b59d0', '#f4f4f4', '#e85d9a', '#2fc4c4'];
 const ROB_TIME = 6;
 const SHOP = { list: [], prompt: '', holdup: false, inside: null, ui: null };

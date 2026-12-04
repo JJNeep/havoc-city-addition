@@ -805,7 +805,8 @@ function aiInit(v, eid, from) {
 }
 function aiSetEdge(v, eid, from) {
   const ai = v.ai, e = W.edges[eid], A = W.nodes[from], to = e.a === from ? e.b : e.a, B = W.nodes[to];
-  ai.edge = eid; ai.a = from; ai.b = to; ai.len = e.len; ai.axis = e.axis;
+  ai.edge = eid; ai.a = from; ai.b = to; ai.len = e.len; ai.axis = phaseAt(B, eid, e);
+  ai.spd = W.big ? roadSpeed(e) : 1;
   ai.dx = (B.x - A.x) / e.len; ai.dz = (B.z - A.z) / e.len; ai.rx = -ai.dz; ai.rz = ai.dx;
   ai.sx = A.x + ai.rx * LO; ai.sz = A.z + ai.rz * LO;
   ai.next = aiChooseNext(v, to, eid);
@@ -828,11 +829,15 @@ function aiChooseNext(v, node, fromEdge) {
   if (!opts.length) return -1;
   const other = eid => { const E = W.edges[eid]; return E.a === node ? E.b : E.a; };
   if (v.ai && v.ai.target != null) {
-    const nh = W.next[node * W.nodes.length + v.ai.target];
+    const nh = W.routeNext(node, v.ai.target);
     if (nh >= 0 && nh !== node) { const e = opts.find(eid => other(eid) === nh); if (e !== undefined) return e; }
   }
-  const e0 = W.edges[fromEdge], straight = opts.find(eid => W.edges[eid].axis === e0.axis);
+  // straight on: the way out that best lines up with the way in
+  const P0 = W.nodes[other(fromEdge)], il = Math.hypot(N.x - P0.x, N.z - P0.z) || 1;
+  let straight, bd = 0.7;
+  for (const eid of opts) { const O = W.nodes[other(eid)], ol = Math.hypot(O.x - N.x, O.z - N.z) || 1, d = ((N.x - P0.x) * (O.x - N.x) + (N.z - P0.z) * (O.z - N.z)) / (il * ol); if (d > bd) { bd = d; straight = eid; } }
   if (straight !== undefined && Math.random() < 0.5) return straight;
+  if (W.big) { let tot = 0; for (const eid of opts) tot += turnWeight(W.edges[eid]); let r = Math.random() * tot; for (const eid of opts) { r -= turnWeight(W.edges[eid]); if (r <= 0) return eid; } }
   return pick(opts);
 }
 function aiLaneTarget(v, depth = 0) {
@@ -904,13 +909,13 @@ function aiTraffic(v, dt) {
   if (v.wrecked || v.flipped || v.tumble || v.sunk) { v.input.throttle = 0; v.input.brake = 0; v.input.park = 1; v.input.steer = 0; v.input.hand = 0; return; }
   if (ai.mode !== 'lane') { aiSnapToRoad(v); ai.mode = 'lane'; }
   aiLaneTarget(v);
-  let des = ai.cruise * (ai.angry > 0 ? 1.5 : 1);
+  let des = ai.cruise * (ai.spd || 1) * (ai.angry > 0 ? 1.5 : 1);
   ai.angry = Math.max(0, ai.angry - dt);
   if (ai.phase === 'straight') {
     if (ai.turn !== 0) des = Math.min(des, Math.sqrt(49 + 2 * 4.5 * Math.max(0, ai.remain)));
     const B = W.nodes[ai.b];
     if (B.lit) {
-      const ls = lightState(B, ai.axis), stopRemain = ai.distNode - (W.hw + 4.3 + v.front);
+      const ls = lightState(B, ai.axis), stopRemain = ai.distNode - ((B.cap || W.hw) + 4.3 + v.front);
       if ((ls === 'R' || (ls === 'Y' && stopRemain > 6)) && stopRemain > -1.2) des = Math.min(des, Math.max(0, stopRemain * 0.85));
     }
   } else if (ai.turn !== 0) des = Math.min(des, 7);
@@ -929,11 +934,23 @@ function aiTraffic(v, dt) {
 }
 function nearestNode(x, z) {
   let best = -1, bd = 1e18;
+  if (W.big) {   // grow a search square until a node turns up inside its circle
+    for (let r = 64; best < 0 && r < 9000; r *= 2) { W.nodeGrid.query(x - r, z - r, x + r, z + r, _nnq); for (const n of _nnq) { if (!n.deg) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d <= r * r && d < bd) { bd = d; best = n.id; } } }
+    return best;
+  }
   for (const n of W.nodes) { if (!n.deg) continue; const d = (n.x - x) ** 2 + (n.z - z) ** 2; if (d < bd) { bd = d; best = n.id; } }
   return best;
 }
+const _nnq = [], _neq = [];
 function nearestLane(x, z, h) {
   let best = null, bd = 1e18;
+  if (W.big) {
+    for (let r = 64; !best && r < 9000; r *= 2) {
+      W.edgeGrid.query(x - r, z - r, x + r, z + r, _neq);
+      for (const e of _neq) { const A = W.nodes[e.a], B = W.nodes[e.b], dx = B.x - A.x, dz = B.z - A.z, t = clamp(((x - A.x) * dx + (z - A.z) * dz) / (e.len * e.len), 0, 1), px = A.x + dx * t, pz = A.z + dz * t, d = (px - x) ** 2 + (pz - z) ** 2; if (d <= r * r && d < bd) { bd = d; best = { e, t, px, pz }; } }
+    }
+    return best;
+  }
   for (const e of W.edges) {
     const A = W.nodes[e.a], B = W.nodes[e.b];
     const dx = B.x - A.x, dz = B.z - A.z, t = clamp(((x - A.x) * dx + (z - A.z) * dz) / (e.len * e.len), 0, 1);
@@ -948,7 +965,7 @@ function aiSnapToRoad(v) {
   const dx = (B.x - A.x) / e.len, dz = (B.z - A.z) / e.len;
   let from = (Math.sin(v.h) * dx + Math.cos(v.h) * dz) >= 0 ? e.a : e.b;
   if (v.ai.target != null) {
-    const n = W.nodes.length, toA = W.dist[e.a * n + v.ai.target], toB = W.dist[e.b * n + v.ai.target];
+    const toA = W.routeDist(e.a, v.ai.target), toB = W.routeDist(e.b, v.ai.target);
     from = toB < toA ? e.a : e.b;
   }
   aiSetEdge(v, e.id, from);
@@ -1059,8 +1076,9 @@ function updateWanted(dt) {
 // ---------------- spawning ----------------
 function randomLanePoint(cx, cz, minR, maxR, avoidView) {
   camera.getWorldDirection(_v4);
+  const pool = W.big ? lanePool(cx, cz, maxR) : null; if (pool && !pool.n) return null;
   for (let tries = 0; tries < 40; tries++) {
-    const e = pick(W.edges), from = Math.random() < 0.5 ? e.a : e.b, A = W.nodes[from], B = W.nodes[from === e.a ? e.b : e.a];
+    const e = pool ? poolPick(pool) : pick(W.edges), from = Math.random() < 0.5 ? e.a : e.b, A = W.nodes[from], B = W.nodes[from === e.a ? e.b : e.a];
     const dx = (B.x - A.x) / e.len, dz = (B.z - A.z) / e.len, s = rand(W.hw + 6, e.len - W.hw - 12);
     const x = A.x + dx * s - dz * LO, z = A.z + dz * s + dx * LO;
     const d = Math.hypot(x - cx, z - cz); if (d < minR || d > maxR) continue;
@@ -1083,7 +1101,7 @@ function manageTraffic(dt, initial) {
   G.trafficT -= dt; if (G.trafficT > 0 && !initial) return; G.trafficT = 0.2;
   const P = PF(); if (!P) return;
   const draw = QUALITY[settings.quality].draw;
-  const target = W.noTraffic ? 0 : Math.round(settings.trafficDensity / 100 * 34);   // the Testing Zone is a closed course
+  const target = W.noTraffic ? 0 : Math.round(settings.trafficDensity / 100 * 34 * (W.big ? trafficMul(P.x, P.z) : 1));   // busier where the live map was red   // the Testing Zone is a closed course
   let traffic = 0, police = 0;
   for (let i = VEH.list.length - 1; i >= 0; i--) {
     const v = VEH.list[i]; if (v === G.player || v.remote) continue;
