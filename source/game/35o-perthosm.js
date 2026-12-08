@@ -88,8 +88,9 @@ function perthOSMData() {
   // points of interest
   { const n = u(); D.poi = new Array(n); let X = 0, Z = 0;
     for (let i = 0; i < n; i++) { const k = P.poiKinds[u()]; X += zz(); Z += zz(); D.poi[i] = { k, x: X / 2, z: Z / 2, a: u(), n: P.poiNames[i] || '' }; } }
-  // v2: the builder's extra sections (terrain, road heights and widths, house types...), unpacked in 35m-mapv2.js
-  if (P.v >= 2) { D.ext = {}; for (let n = u(); n > 0; n--) { const tag = u(), len = u(); D.ext[tag] = buf.subarray(p, p + len); p += len; } v2Unpack(D, D.B.n); }
+  // v2: the extra sections from the map builder (terrain, road heights and widths, house types), unpacked in 35m-mapv2.js.
+  // No apostrophes in here: the Havoc GPS mod copies this function out of the page by matching its braces.
+  if (P.v >= 2) { D.ext = {}; for (let n = u(); n > 0; n--) { const tag = u(), len = u(); D.ext[tag] = buf.subarray(p, p + len); p += len; } if (typeof v2Unpack === 'function') v2Unpack(D, D.B.n); }
   // buildings by 256 m tile, for streaming, the map and the collision tiles
   { const B = D.B, T = OSM_BT, [X0, , Z0] = P.bounds, NX = Math.ceil((P.bounds[1] - X0) / T), NZ = Math.ceil((P.bounds[3] - Z0) / T), cells = new Int32Array(NX * NZ + 1), key = new Int32Array(B.n);
     for (let i = 0; i < B.n; i++) { const cx = (B.bx[i * 4] + B.bx[i * 4 + 2]) / 2, cz = (B.bx[i * 4 + 1] + B.bx[i * 4 + 3]) / 2, k = clamp(Math.floor((cz - Z0) / T), 0, NZ - 1) * NX + clamp(Math.floor((cx - X0) / T), 0, NX - 1); key[i] = k; cells[k + 1]++; }
