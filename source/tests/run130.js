@@ -97,7 +97,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   await sleep(3000);
 
   // ---- bombing mode: a real crash into a parked car ----
-  await page.evaluate(() => { const H = window.__havoc; H.settings.godBomb = 'on'; H.godTabs().cars.items.find(i => i.name === 'Viper').go(); });
+  await page.evaluate(() => { const H = window.__havoc; H.settings.godBomb = 'on'; H.godTabs().cars.items.find(i => i.name === 'Viper GT').go(); });
   await sleep(800);
   const bm = await page.evaluate(() => { const H = window.__havoc, v = H.G.player; return { bomb: v && v.bomb, hp: v && v.health }; });
   ok(bm.bomb && bm.hp === 1, `bombing mode: the car you get in is down to ${bm.hp} HP`);
@@ -115,7 +115,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   ok(boom && !bm2.down && bm2.onFoot && bm2.hp === bm2.max, `bombing mode: driving into a parked car blows the car up, you're thrown clear unhurt (other car damaged: ${bm2.tgt})`);
   await page.screenshot({ path: `${SP}/shots/${TAG}-bomb-after.png` });
   // bombing mode off: the next car is normal
-  await page.evaluate(() => { const H = window.__havoc; H.settings.godBomb = 'off'; H.godTabs().cars.items.find(i => i.name === 'Comet').go(); });
+  await page.evaluate(() => { const H = window.__havoc; H.settings.godBomb = 'off'; H.godTabs().cars.items.find(i => i.name === 'Comet R').go(); });
   await sleep(800);
   const nb = await page.evaluate(() => { const H = window.__havoc, v = H.G.player; return { bomb: !!(v && v.bomb), hp: v && v.health, max: v && v.maxHp }; });
   ok(!nb.bomb && nb.hp === nb.max, 'bombing mode off: the next car is normal again');
