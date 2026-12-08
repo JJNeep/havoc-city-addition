@@ -160,6 +160,21 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
 .range output{font-variant-numeric:tabular-nums;font-weight:700;width:44px;text-align:right}
 .modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:6px}
 #pause .modal-card{width:min(400px,100%)}
+#spawn .modal-card{width:min(1040px,100%);gap:10px;box-sizing:border-box}
+#spawn .modal-card h2{margin:0}
+.spSub{margin:0;color:var(--muted)}
+.spBody{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(250px,1fr);gap:14px;min-height:0}
+.spMap{min-width:0}
+#spCv{display:block;width:100%;border-radius:4px;border:1px solid var(--line);cursor:crosshair;touch-action:manipulation}
+.spList{display:flex;flex-direction:column;gap:4px;max-height:min(52vh,460px);overflow:auto;padding-right:4px}
+.spArea{font-family:var(--display);font-weight:400;font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:8px 0 2px}
+.spArea:first-child{margin-top:0}
+.spRow{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:left;background:var(--slab-2);border:0;border-left:3px solid transparent;border-radius:3px;padding:8px 10px;color:var(--text);font:inherit;cursor:pointer}
+.spRow b{font-size:15px}
+.spRow span{font-size:12.5px;color:var(--muted)}
+.spRow:hover,.spRow:focus-visible{background:#262c38;outline:none;border-left-color:#7fd1ff}
+.spRow.on{border-left-color:var(--sodium)}
+@media (max-width:720px){.spBody{grid-template-columns:minmax(0,1fr)}.spList{max-height:34vh}#spawn .modal-card{padding:16px 14px 14px}#spawn .modal-card h2{font-size:30px}#spawn .modal-actions .btn{font-size:16px;padding:10px 12px 9px}}
 .credits{font-size:12px;color:var(--dim,#9aa);margin-top:6px}.credits summary{cursor:pointer;padding:4px 0}.credits ul{margin:6px 0 0;padding-left:18px;max-height:180px;overflow:auto;line-height:1.5}.credits a{color:inherit}
 #friends{z-index:30}
 #friends .modal-card{width:min(480px,100%)}
@@ -670,6 +685,17 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
       <button class="btn" id="qClose">Close</button>
     </div>
   </section>
+  <section id="spawn" class="screen modal" hidden>
+    <div class="modal-card" role="dialog" aria-labelledby="spTitle">
+      <h2 id="spTitle">Where to?</h2>
+      <p class="spSub" id="spSub">Pick a place to start.</p>
+      <div class="spBody">
+        <div class="spMap"><canvas id="spCv" aria-label="Map of Perth: tap a dot to pick that place, or anywhere else to start there"></canvas></div>
+        <div class="spList" id="spList" aria-label="Places to start"></div>
+      </div>
+      <div class="modal-actions"><button class="btn ghost" id="spBack" hidden>Back</button><button class="btn" id="spRandom">Surprise me</button><button class="btn primary" id="spGo">Start</button></div>
+    </div>
+  </section>
   <section id="pause" class="screen modal" hidden>
     <div class="modal-card" role="dialog" aria-labelledby="pauseTitle">
       <h2 id="pauseTitle">Paused</h2>
@@ -682,6 +708,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
       <button class="btn" id="pQuests">Quest board</button>
       <button class="btn" id="pAbandon" hidden>Abandon mission</button>
       <button class="btn" id="pRespawn">Get a fresh car</button>
+      <button class="btn" id="pSpawn" hidden>Choose spawn point</button>
       <button class="btn" id="pQuit">Quit to menu</button>
       <div class="pstats" id="pstats"></div>
     </div>

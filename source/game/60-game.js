@@ -559,6 +559,7 @@ let hornOn = false;
 window.addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT')) return;
   if (CHAT.open) { if (e.code === 'Escape') { e.preventDefault(); closeChat(); } else if (e.code === 'Enter' || e.code === 'KeyT') { e.preventDefault(); const i = $('#chatIn'); if (i) i.focus(); } return; }
+  if (APP.mode === 'game' && SPAWN.open) { spawnKey(e); return; }   // the spawn menu has the keyboard to itself
   if (APP.mode === 'game' && INV.open) { e.preventDefault(); if (!e.repeat) invKey(e.code); return; }   // the backpack screen has the keyboard to itself
   KEYS[e.code] = true;
   if (APP.mode === 'game' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
@@ -707,7 +708,7 @@ function spawnPlayer(sp) {
   const old = G.player;
   if (old) { if (old.wrecked || old === MIS.car) { old.kind = 'parked'; old.abandoned = true; old.abandonT = GT; } else old.remove(); }
   const v = new Vehicle(Object.assign({}, carCfg), 'player'); v.own = true;
-  const pt = laneSpawnPoint(sp || W.spawns[0]);
+  const pt = sp && sp.pt ? sp.pt : laneSpawnPoint(sp || W.spawns[0]);
   for (const o of [...VEH.list]) if (o !== MIS.car && Math.hypot(o.x - pt.x, o.z - pt.z) < 7) o.remove();
   v.place(pt.x, pt.z, pt.h, 0); VEH.list.push(v); G.player = v;
   v.model.root.add(headSpot, headSpot.target);
@@ -738,7 +739,8 @@ function startGame() {
     $('#menu').hidden = true; $('#garage').hidden = true; $('#pause').hidden = true; $('#hud').hidden = false; $('#touch').hidden = !APP.touch;
     HUD.helpT = 12; $('#help').style.opacity = '1'; onResize();
     load.hidden = true;
-    if (fresh) feed(`Welcome to ${W.name}`);
+    if (fresh && spawnWanted()) openSpawn('start');   // the big Perth map: choose where to start
+    else if (fresh) feed(`Welcome to ${W.name}`);
   }, 40);
 }
 function updatePedsSpawnOnly() { const target = Math.round(settings.pedDensity / 100 * 85); const alive = PED.list.filter(p => p.active).length; if (alive < target) spawnPed(8, 150); }
@@ -787,7 +789,7 @@ function respawn() {
   HERO.hp = HERO.maxHp; armorReset(); resetArms();
   if (G.downKind === 'busted' && G.player) { G.player.remove(); G.player = null; }
   addCash(G.downKind === 'busted' ? -250 : -100, G.downKind === 'busted' ? 'bail and impound fees' : 'hospital bill');
-  spawnPlayer(pick(W.spawns));
+  spawnPlayer(spawnHome() || pick(W.spawns));
 }
 function togglePause(force) {
   if (APP.mode !== 'game') return;
@@ -797,6 +799,7 @@ function togglePause(force) {
   if (APP.paused) {
     SFX.hornSet(false); hornOn = false; SFX.loopTo('rain', 0, 0, 0, 0.1);
     $('#pAbandon').hidden = !MIS.active;
+    $('#pSpawn').hidden = !spawnSpots().length;
     const s = G.stats, u = settings.units === 'mph';
     $('#pstats').innerHTML = `<span>Cash</span><b>$${MIS.cash.toLocaleString()}</b><span>Missions passed here</span><b>${MIS.defs.filter(d => MIS.done[d.id]).length} of ${MIS.defs.length}</b><span>Pedestrians hit</span><b>${s.peds}</b><span>Cars wrecked</span><b>${s.cars}</b><span>Police cruisers wrecked</span><b>${s.cops}</b><span>Street furniture flattened</span><b>${s.props}</b><span>Highest wanted level</span><b>${s.maxStars} ★</b><span>Longest jump</span><b>${s.bestAir.toFixed(1)} s · ${u ? Math.round(s.bestAirDist * 3.281) + ' ft' : Math.round(s.bestAirDist) + ' m'}</b>`;
     setTimeout(() => $('#resumeBtn').focus(), 0);
@@ -1033,6 +1036,7 @@ function boot() {
     deliverCarNear(x, z);
   };
   $('#pAbandon').onclick = () => { togglePause(false); abandonMission(); };
+  initSpawn();
   const cv = renderer.domElement;
   // look around: right-drag with a mouse, or drag a finger on any empty part of the screen
   cv.addEventListener('pointerdown', e => {

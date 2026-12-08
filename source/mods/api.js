@@ -157,7 +157,7 @@
   // ---------------------------------------------------------------------
   const OVER = [];   // [key, () => element]: mods' menus first, then the Mods menu, then the game's own
   const GAME_OVER = [['mods', () => $('hmods')], ['settings', () => $('settings')], ['friends', () => $('friends')], ['inv', () => $('inv')], ['jobs', () => $('jobs')],
-    ['quests', () => $('qboard')], ['bench', () => $('bench')], ['map', () => $('bigmap')], ['pause', () => $('pause')], ['garage', () => $('garage')], ['menu', () => $('menu')]];
+    ['quests', () => $('qboard')], ['bench', () => $('bench')], ['map', () => $('bigmap')], ['spawn', () => $('spawn')], ['pause', () => $('pause')], ['garage', () => $('garage')], ['menu', () => $('menu')]];
   let quiet = false, scanT = 0, scan = null;
   H.game = {
     // paused: by its pause menu, or quietly by a mod (the pause menu kept out of sight)

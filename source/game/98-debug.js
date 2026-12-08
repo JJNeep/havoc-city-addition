@@ -24,3 +24,6 @@ Object.assign(window.__havoc, { genWorld });
 Object.assign(window.__havoc, { indoorPopulate, indoorAlarm, indoorCount, INDOOR, PED });
 Object.assign(window.__havoc, { resetPlayerCar, AC, AC_GUNS, callGunship, acView, acFireAt, acShoot, acImpact, acPick, vehGround, roofSmash, exitVehicle, heroShow, roofAt });
 Object.assign(window.__havoc, { lanePool, poolPick, randomLanePoint, spawnAI, trafficMul, waterAt, roadSpeed, WMAT, TEX, NAMES, placeAt, streetAt, bmNames });
+// v47 spawn menu. Automated tests skip it unless they ask for it (SPAWN.auto = false), so the older tests start as before.
+Object.assign(window.__havoc, { SPAWN, spawnSpots, spawnSnap, openSpawn, closeSpawn, spawnGo, spawnHome, spawnFromPause, respawn, playerDown, store });
+if (navigator.webdriver) SPAWN.auto = true;
