@@ -559,7 +559,9 @@ let hornOn = false;
 window.addEventListener('keydown', e => {
   if (e.target && (e.target.tagName === 'INPUT')) return;
   if (CHAT.open) { if (e.code === 'Escape') { e.preventDefault(); closeChat(); } else if (e.code === 'Enter' || e.code === 'KeyT') { e.preventDefault(); const i = $('#chatIn'); if (i) i.focus(); } return; }
-  if (APP.mode === 'game' && SPAWN.open) { spawnKey(e); return; }   // the spawn menu has the keyboard to itself
+  if (APP.mode === 'game' && SPAWN.open) { spawnKey(e); return; }
+  if (APP.mode === 'game' && GOD.open) { godKey(e); return; }   // so does the God menu
+  if (APP.mode === 'game' && e.code === 'F1') e.preventDefault();   // not the browser's help page   // the spawn menu has the keyboard to itself
   if (APP.mode === 'game' && INV.open) { e.preventDefault(); if (!e.repeat) invKey(e.code); return; }   // the backpack screen has the keyboard to itself
   KEYS[e.code] = true;
   if (APP.mode === 'game' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
@@ -590,6 +592,7 @@ window.addEventListener('keydown', e => {
       else if (e.code === 'KeyX') useMedkit();
       else if (e.code === 'KeyL') toggleLock();
       else if (e.code === 'KeyK') showHelp();
+      else if (e.code === 'F1' || e.code === 'Period') { if (godOn()) openGod(); else if (e.code === 'F1') feed('The God menu is for God mode: pick it on the main menu', 'blue'); }
       else if (e.code === 'KeyV') fireHoming();
       else if (e.code === 'KeyN') callGunship();
       else if (e.code === 'KeyZ') clearAllDebris();
@@ -793,6 +796,7 @@ function respawn() {
 }
 function togglePause(force) {
   if (APP.mode !== 'game') return;
+  if (GOD.open && force === undefined) { godClose(); return; }   // pause pressed while the God menu is up: back to the game
   APP.paused = force !== undefined ? force : !APP.paused;
   $('#pause').hidden = !APP.paused; $('#touch').hidden = APP.paused || !APP.touch;
   rbxPointer(!APP.paused);   // free the mouse for the pause menu, take it back on resume
@@ -800,6 +804,7 @@ function togglePause(force) {
     SFX.hornSet(false); hornOn = false; SFX.loopTo('rain', 0, 0, 0, 0.1);
     $('#pAbandon').hidden = !MIS.active;
     $('#pSpawn').hidden = !spawnSpots().length;
+    $('#pGod').hidden = !godOn();
     const s = G.stats, u = settings.units === 'mph';
     $('#pstats').innerHTML = `<span>Cash</span><b>$${MIS.cash.toLocaleString()}</b><span>Missions passed here</span><b>${MIS.defs.filter(d => MIS.done[d.id]).length} of ${MIS.defs.length}</b><span>Pedestrians hit</span><b>${s.peds}</b><span>Cars wrecked</span><b>${s.cars}</b><span>Police cruisers wrecked</span><b>${s.cops}</b><span>Street furniture flattened</span><b>${s.props}</b><span>Highest wanted level</span><b>${s.maxStars} ★</b><span>Longest jump</span><b>${s.bestAir.toFixed(1)} s · ${u ? Math.round(s.bestAirDist * 3.281) + ' ft' : Math.round(s.bestAirDist) + ' m'}</b>`;
     setTimeout(() => $('#resumeBtn').focus(), 0);
@@ -809,6 +814,7 @@ function gameUpdate(rdt) {
   const sf = slowFactor(); if (G.slowmo > 0) G.slowmo = Math.max(0, G.slowmo - rdt);
   const dt = rdt * G.timeScale * sf; GT += dt;
   if (G.down) { G.down -= rdt; if (G.down <= 0) respawn(); }
+  godUpdate(dt);
   readInput(G.player);
   const P = G.player;
   for (const v of VEH.list) {
@@ -1037,6 +1043,7 @@ function boot() {
   };
   $('#pAbandon').onclick = () => { togglePause(false); abandonMission(); };
   initSpawn();
+  initGod();
   const cv = renderer.domElement;
   // look around: right-drag with a mouse, or drag a finger on any empty part of the screen
   cv.addEventListener('pointerdown', e => {

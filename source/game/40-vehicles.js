@@ -329,6 +329,7 @@ function bikeThrow(v, power) {
     HERO.bailCar = v; HERO.bailUntil = GT + 1.5;
     toRagdoll(p, v.vx * 0.85, v.vz * 0.85, Math.min(3.5 + sp * 0.25, 10), null);
     let dmg = clamp((power - 6) * 2.6 + sp * 0.55, 4, 90); if (HERO.armor > 0) { const a = Math.min(HERO.armor, dmg * (HERO.armorAbs || 0.75)); HERO.armor -= a; dmg -= a; }
+    if (godOn()) dmg = 0;
     HERO.hp -= dmg; HERO.hurtT = 1; HERO.lastCause = 'bike'; HERO.lastHurt = GT;
     if (HERO.hp <= 0) { HERO.hp = 0; p.dead = true; playerDown('wasted', 'Thrown from your motorbike'); } else feed('You came off the bike!', 'red');
   } else if (v.ai) {
@@ -398,6 +399,7 @@ function deformLocal(v, lx, ly, lz, nx, ny, nz, e) {
   }
 }
 function deformAt(v, wx, wy, wz, e) {
+  if (godCarSafe(v)) return;
   const dx = wx - v.x, dz = wz - v.z, c = Math.cos(v.h), s = Math.sin(v.h);
   const lx = clamp(dx * c - dz * s, -v.halfW, v.halfW), lz = clamp(dx * s + dz * c, v.rear, v.front), ly = clamp(wy - v.y, 0.3, v.height * 0.8);
   const dS = v.halfW - Math.abs(lx), dF = v.front - lz, dR = lz - v.rear;
@@ -676,6 +678,7 @@ function collideVehicles() {
   }
 }
 function vehicleImpact(v, intensity, x, y, z, other) {
+  if (v.bomb && intensity > 2.2) { wreckVehicle(v, 'hero'); return; }   // bombing mode: it goes up at the first knock
   if (v.hitCd > 0 && intensity < 8) return;
   v.hitCd = 0.12;
   damageVehicle(v, Math.max(0, intensity - 3) * 2.4 * Math.sqrt(dmgMult()), other);
@@ -691,6 +694,8 @@ function vehicleImpact(v, intensity, x, y, z, other) {
 }
 function damageVehicle(v, amt, src) {
   if (v.wrecked || amt <= 0 || v.remote) return;
+  if (v.bomb) { wreckVehicle(v, src); return; }   // god mode's bombing mode: 1 HP
+  if (godCarSafe(v)) return;
   if (v.plate) amt *= PLATE[v.plate].blast;   // armour plating takes the edge off crashes and blasts
   v.health -= amt;
   if (v.health <= 0) { v.health = 0; wreckVehicle(v, src); }
@@ -699,9 +704,10 @@ function wreckVehicle(v, src) {
   if (v.wrecked) return;
   v.wrecked = true; v.burnT = 22;
   burnModel(v.model);
-  explode(v.x, v.y + 0.8, v.z, 1.2, src, v);
+  if (v.bomb) { explode(v.x, v.y + 0.8, v.z, 2.6, 'hero', v, true); G.shake = Math.max(G.shake, 0.9); }   // bombing mode: a proper car bomb
+  else explode(v.x, v.y + 0.8, v.z, 1.2, src, v);
   startTumble(v, rand(-3.5, 3.5), rand(-1.2, 1.2), 7); v.av += rand(-2, 2);
-  if (v === G.player) playerDown('wasted');
+  if (v === G.player) { if (godOn()) GOD.ejectV = v; else playerDown('wasted'); }
   else if (isPlayerSrc(src) || v.lastPlayerHit > GT - 4) {
     if (v.police) { G.stats.cops++; G.stats.copCars = (G.stats.copCars || 0) + 1; addHeat(1.0, 2, true); feed('Police cruiser destroyed  +$50', 'red'); addCash(50); }
     else { G.stats.cars++; addHeat(0.45, 1, false); feed('Vehicle destroyed  +$25'); addCash(25); }
@@ -1074,7 +1080,7 @@ function updateWanted(dt) {
     if (G.onFoot) { if (HERO.p && !HERO.p.rag) for (const p of PED.list) if (p.active && p.cop && !p.rag && Math.hypot(p.x - P.x, p.z - P.z) < 1.9 && Math.abs(p.y - HERO.p.y) < 2) { near = true; break; } }
     else for (const v of VEH.list) if (isCop(v) && Math.hypot(v.x - P.x, v.z - P.z) < 7.5 && v.speed < 6) { near = true; break; }
     if (near && P.speed < (G.onFoot ? 3.5 : 2.2)) wanted.bust += dt; else wanted.bust = Math.max(0, wanted.bust - dt * 2);
-    if (wanted.bust > 3.2) playerDown('busted');
+    if (wanted.bust > 3.2 && !godOn()) playerDown('busted');
   } else wanted.bust = 0;
   POL_SEEN.any = false;
 }

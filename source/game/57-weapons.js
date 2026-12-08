@@ -242,7 +242,7 @@ function fireWeapon(aimPt, from) {
   const i = ARMS.cur, w = gunFx(i), byCar = !G.onFoot;
   const o = from || muzzle();
   let dx = aimPt.x - o.x, dy = aimPt.y - o.y, dz = aimPt.z - o.z; const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L;
-  ARMS.mag[i]--; ARMS.cool = w.rate; ARMS.lastShot = GT;
+  if (!godOn()) ARMS.mag[i]--; ARMS.cool = w.rate; ARMS.lastShot = GT;
   if (!w.flame) {
     G.flashes.push({ x: o.x + dx * 0.2, y: o.y, z: o.z + dz * 0.2, t: 0.06, s: w.rocket ? 5 : w.quiet ? 1 : w.sniper ? 4.5 : 2.6 });
     for (let k = 0; k < (w.quiet ? 1 : w.sniper ? 9 : 4); k++) FX.fire.emit(o.x + dx * 0.25, o.y, o.z + dz * 0.25, dx * rand(3, 7) + rand(-1, 1), dy * 4 + rand(-0.5, 0.8), dz * rand(3, 7) + rand(-1, 1), rand(0.04, 0.09), rand(0.12, 0.22), COL.fireHot, 1, 0, 3, 0, 0);

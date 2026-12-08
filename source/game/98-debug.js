@@ -27,3 +27,5 @@ Object.assign(window.__havoc, { lanePool, poolPick, randomLanePoint, spawnAI, tr
 // v47 spawn menu. Automated tests skip it unless they ask for it (SPAWN.auto = false), so the older tests start as before.
 Object.assign(window.__havoc, { SPAWN, spawnSpots, spawnSnap, openSpawn, closeSpawn, spawnGo, spawnHome, spawnFromPause, respawn, playerDown, store });
 if (navigator.webdriver) SPAWN.auto = true;
+// v48 God mode
+Object.assign(window.__havoc, { GOD, godOn, godUpdate, openGod, godClose, godCar, godPlane, godGun, godTabs, godCarRain, godClearWanted, wreckVehicle, damageVehicle, vehicleImpact, crashPlane, damagePlane, heroDamage, saveSettings, settings, PLANE_DEFS, BODIES, APP, wreckVehicle, godOut, godPlaneSave });

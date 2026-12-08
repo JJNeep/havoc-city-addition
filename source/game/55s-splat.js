@@ -18,6 +18,7 @@ const SPLAT_COL = { meat: C('#6b0d12'), gut: C('#8f2a2a'), bone: C('#e3d6c0'), m
 const _sqM = new THREE.Matrix4(), _sqA = new THREE.Matrix4(), _sqC = new THREE.Color();
 // the hero: on foot (55-hero.js) or tumbling (ragTick)
 function heroSplat(x, gy, z, v) {
+  if (godOn()) { G.shake = Math.max(G.shake, 0.5); SFX.thud(14, x, z); return; }   // god mode: you just land
   const p = HERO.p; if (!p || G.down || !G.onFoot) return;
   if (!p.rag) toRagdoll(p, 0, 0, 0, null);
   HERO.armor = 0; HERO.hp = 0; HERO.lastCause = 'splat'; HERO.chute = null;

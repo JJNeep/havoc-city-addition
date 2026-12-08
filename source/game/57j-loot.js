@@ -308,7 +308,7 @@ function updateGas(dt) {
       if (moved > gap || (GT - GAS.lastT > 0.4 && moved > 0.25)) {
         const ground = Math.max(heightAt(sx, sz), Math.min(gy, roofAt(sx, sz, gy + 0.3)));
         gasAdd(sx, Math.max(ground, gy > ground + 0.5 ? ground : gy), sz, rand(0.55, 0.75)); GAS.lastX = sx; GAS.lastZ = sz; GAS.lastT = GT;
-        if (--GAS.left <= 0) { GAS.left = 60; invTake('gascan', 1); feed(invCount('gascan') ? 'Can empty. Opened the next one' : 'Out of gasoline', invCount('gascan') ? null : 'red'); INV.dirty = true; }
+        if (--GAS.left <= 0) { GAS.left = 60; if (!godOn()) invTake('gascan', 1); feed(invCount('gascan') ? 'Can empty. Opened the next one' : 'Out of gasoline', invCount('gascan') ? null : 'red'); INV.dirty = true; }
         INV.uiDirty = true; HUD.wt = null;
       }
     }
@@ -418,7 +418,7 @@ function throwDynamite(mouse) {
   const t = clamp(hd / 24, 0.35, 1.7);
   const d = { m: new THREE.Mesh(TNT.geo, TNT.mat), x: ox, y: oy, z: oz, vx: dx / t + (base ? base.vx : 0), vy: Math.min(28, dy / t + 9 * t), vz: dz / t + (base ? base.vz : 0), fuse: 3, t: 0, spin: rand(-10, 10), from, clear: !from };
   d.m.castShadow = true; d.m.position.set(ox, oy, oz); scene.add(d.m); TNT.list.push(d);
-  invTake('dynamite', 1); ARMS.cool = Math.max(ARMS.cool, 0.4); SFX.whoosh();
+  if (!godOn()) invTake('dynamite', 1); ARMS.cool = Math.max(ARMS.cool, 0.4); SFX.whoosh();
   if (!TNT.tip) { TNT.tip = true; feed('Dynamite lit: 3 seconds. Stand well back!', 'red'); }
 }
 function dynHit(d, px, py, pz) {

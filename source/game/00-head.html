@@ -165,6 +165,40 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
 .spSub{margin:0;color:var(--muted)}
 .spBody{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(250px,1fr);gap:14px;min-height:0}
 .spMap{min-width:0}
+.modes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.modecard{position:relative;text-align:left;background:var(--slab-solid);border:1px solid var(--line);border-radius:5px;padding:10px 12px 12px;display:flex;flex-direction:column;gap:3px;color:var(--text);font:inherit;cursor:pointer;transition:border-color .15s ease,transform .15s ease}
+.modecard:hover{transform:translateY(-2px)}
+.modecard b{font-family:var(--display);font-weight:400;font-size:22px;letter-spacing:.03em;text-transform:uppercase}
+.modecard span{font-size:14px;color:var(--muted);line-height:1.3;padding-right:70px}
+.modecard[aria-checked="true"]{border-color:var(--sodium);box-shadow:0 0 0 1px var(--sodium)}
+.modecard.god b{color:#ffd84a}
+.modecard.god[aria-checked="true"]{border-color:#ffd84a;box-shadow:0 0 0 1px #ffd84a,0 0 22px rgba(255,216,74,.22)}
+.modecard[aria-checked="true"]::after{content:"Selected";position:absolute;top:8px;right:8px;background:var(--sodium);color:#17120a;font-weight:700;font-size:11px;letter-spacing:.14em;text-transform:uppercase;padding:3px 7px;border-radius:2px}
+.modecard.god[aria-checked="true"]::after{background:#ffd84a}
+#godChip{pointer-events:auto;align-self:flex-end;font:700 13px var(--ui);letter-spacing:.12em;color:#1b1503;background:#ffd84a;border:0;border-radius:999px;padding:4px 11px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.4)}
+#godChip.off{background:var(--slab-2);color:var(--muted)}
+#godChip small{font-size:10px;letter-spacing:.04em;margin-left:6px;opacity:.7}
+#god .modal-card{width:min(900px,100%);gap:12px;box-sizing:border-box}
+.godHead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.godHead h2{margin:0;color:#ffd84a}
+.godHead .btn{font-size:16px;padding:9px 16px 8px}
+.godSws{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.godSw{text-align:left;background:var(--slab-2);border:1px solid var(--line);border-radius:4px;padding:8px 10px 9px;display:flex;flex-direction:column;gap:2px;color:var(--text);font:inherit;cursor:pointer}
+.godSw i{font-style:normal;font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--muted)}
+.godSw b{font-size:15px}
+.godSw span{font-size:12.5px;color:var(--muted);line-height:1.25}
+.godSw.on{border-color:var(--good)}
+.godSw.on i{color:var(--good)}
+.godSw.bomb.on{border-color:var(--siren-red);background:#2a1a1e}
+.godSw.bomb.on i{color:var(--siren-red)}
+.godSw:focus-visible,.godItem:focus-visible{outline:2px solid #7fd1ff;outline-offset:1px}
+.godGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;align-content:start;min-height:120px}
+.godItem{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--slab-2);border:0;border-left:3px solid transparent;border-radius:3px;padding:9px 10px;color:var(--text);font:inherit;cursor:pointer}
+.godItem b{font-size:15px}
+.godItem span{font-size:12.5px;color:var(--muted);line-height:1.25}
+.godItem:hover{background:#262c38;border-left-color:#ffd84a}
+.godItem:active{transform:translateY(1px)}
+@media (max-width:720px){.godSws{grid-template-columns:repeat(2,minmax(0,1fr))}.godGrid{grid-template-columns:repeat(2,minmax(0,1fr))}#god .modal-card{padding:16px 14px 14px}#god .modal-card h2{font-size:30px}.modes{grid-template-columns:minmax(0,1fr)}}
 #spCv{display:block;width:100%;border-radius:4px;border:1px solid var(--line);cursor:crosshair;touch-action:manipulation}
 .spList{display:flex;flex-direction:column;gap:4px;max-height:min(52vh,460px);overflow:auto;padding-right:4px}
 .spArea{font-family:var(--display);font-weight:400;font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:8px 0 2px}
@@ -541,6 +575,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
       <div id="meds" hidden></div>
       <div id="qtrack" hidden></div>
       <div id="netchip" hidden></div>
+      <button id="godChip" type="button" hidden aria-label="Open the God menu">GOD<small>F1</small></button>
       <div class="bust" id="bust" hidden><span>Stopped by police</span><b>Busted</b><i><em id="bustFill"></em></i></div>
     </div>
     <div class="hud-bl"><canvas id="minimap" width="176" height="176"></canvas><div id="mapLabel"></div><div id="loc" hidden><b id="locStreet" hidden></b><span id="locArea"></span></div></div>
@@ -567,7 +602,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
     <div id="xhair" hidden></div>
     <div id="hookret" hidden><i></i></div>
     <div id="fps" hidden></div>
-    <div id="help"><kbd>WASD</kbd> move · <kbd>F</kbd> get in/out · <kbd>Q</kbd> or click shoot/use · <kbd>1</kbd>–<kbd>9</kbd> hotbar · <kbd>Tab</kbd> backpack · <kbd>R</kbd> reload/flip · <kbd>Space</kbd> drift/jump · <kbd>Shift</kbd> nitro/sprint · <kbd>M</kbd> map · <kbd>U</kbd> job board · <kbd>Y</kbd> quests · <kbd>B</kbd> bomb · <kbd>H</kbd> hook: hold to swing, tap to zip (aim with the camera) · <kbd>X</kbd> medkit · <kbd>L</kbd> lock car · <kbd>V</kbd> missile at the police chopper · <kbd>N</kbd> AC-130 gunship · <kbd>J</kbd> thrusters (Roadster, Volt RR) · <kbd>Z</kbd> clear debris · <kbd>C</kbd> camera / first person · right-drag look · <kbd>Ctrl</kbd> shift-lock · scroll zoom · <kbd>K</kbd> show these keys · <kbd>Esc</kbd> pause</div>
+    <div id="help"><kbd>WASD</kbd> move · <kbd>F</kbd> get in/out · <kbd>Q</kbd> or click shoot/use · <kbd>1</kbd>–<kbd>9</kbd> hotbar · <kbd>Tab</kbd> backpack · <kbd>R</kbd> reload/flip · <kbd>Space</kbd> drift/jump · <kbd>Shift</kbd> nitro/sprint · <kbd>M</kbd> map · <kbd>U</kbd> job board · <kbd>Y</kbd> quests · <kbd>B</kbd> bomb · <kbd>H</kbd> hook: hold to swing, tap to zip (aim with the camera) · <kbd>X</kbd> medkit · <kbd>L</kbd> lock car · <kbd>V</kbd> missile at the police chopper · <kbd>N</kbd> AC-130 gunship · <kbd>J</kbd> thrusters (Roadster, Volt RR) · <kbd>Z</kbd> clear debris · <kbd>C</kbd> camera / first person · right-drag look · <kbd>Ctrl</kbd> shift-lock · scroll zoom · <kbd>K</kbd> show these keys · <kbd>F1</kbd> God menu (God mode) · <kbd>Esc</kbd> pause</div>
     <button id="pauseBtn" aria-label="Pause">II</button>
   </div>
   <div id="mbanner" hidden><h2 id="mbTitle"></h2><p id="mbSub"></p></div>
@@ -615,6 +650,10 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
         <button class="mapcard" data-map="test" role="radio" aria-checked="false"><canvas width="320" height="200"></canvas><div><b>Testing Zone</b><span>A proving ground: loop-the-loops, a mega ramp, jumps, bumps, a banked bowl and a drag strip.</span></div></button>
         <button class="mapcard" data-map="perthlegacy" role="radio" aria-checked="false"><canvas width="320" height="200"></canvas><div><b>Perth (Legacy)</b><span>The original Perth map: Swan River, Kings Park, the Narrows and Cottesloe.</span></div></button>
       </div>
+      <div class="modes" role="radiogroup" aria-label="Choose a mode">
+        <button class="modecard" data-mode="normal" role="radio" aria-checked="true"><b>Normal</b><span>Health, ammo, police and wrecks, the usual way.</span></button>
+        <button class="modecard god" data-mode="god" role="radio" aria-checked="false"><b>God mode</b><span>You can't die, guns never run dry, and the God menu (F1) spawns anything. Bombing mode lives here too.</span></button>
+      </div>
       <div class="online" id="online" hidden>
         <div class="on-row"><b>Play with friends</b><span id="onStatus" aria-live="polite">Offline</span></div>
         <div class="on-body"><input id="onName" maxlength="16" placeholder="Your name (shown to other players)" autocomplete="off" aria-label="Your name"></div>
@@ -634,7 +673,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
         <button class="btn" id="settingsBtn">Settings</button>
         <button class="btn" id="friendsBtn">Friends<i id="friendsBtnBadge" hidden></i></button>
       </div>
-      <p class="keys"><kbd>W A S D</kbd> drive or walk · <kbd>F</kbd> get in, get out, steal cars · <kbd>Q</kbd> or click to shoot · <kbd>1</kbd>–<kbd>5</kbd> switch weapon · <kbd>Space</kbd> drift or jump · <kbd>Shift</kbd> nitro or sprint · <kbd>R</kbd> flip car back · <kbd>M</kbd> map · <kbd>B</kbd> drop bombs from the Stinger · hold <kbd>J</kbd> to fly the Tesla Roadster or Volt RR on their thrusters · <kbd>Space</kbd> or <kbd>F</kbd> while falling opens your parachute · right-drag (or drag a finger) to look around · scroll to zoom, all the way in for first person · <kbd>Ctrl</kbd> shift-lock (the mouse turns the camera) · walk or drive into a glowing marker to start a mission</p>
+      <p class="keys"><kbd>W A S D</kbd> drive or walk · <kbd>F</kbd> get in, get out, steal cars · <kbd>Q</kbd> or click to shoot · <kbd>1</kbd>–<kbd>5</kbd> switch weapon · <kbd>Space</kbd> drift or jump · <kbd>Shift</kbd> nitro or sprint · <kbd>R</kbd> flip car back · <kbd>M</kbd> map · <kbd>B</kbd> drop bombs from the Stinger · hold <kbd>J</kbd> to fly the Tesla Roadster or Volt RR on their thrusters · <kbd>Space</kbd> or <kbd>F</kbd> while falling opens your parachute · right-drag (or drag a finger) to look around · scroll to zoom, all the way in for first person · <kbd>Ctrl</kbd> shift-lock (the mouse turns the camera) · walk or drive into a glowing marker to start a mission · <kbd>F1</kbd> God menu in God mode</p>
     </div>
   </section>
 
@@ -696,6 +735,14 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
       <div class="modal-actions"><button class="btn ghost" id="spBack" hidden>Back</button><button class="btn" id="spRandom">Surprise me</button><button class="btn primary" id="spGo">Start</button></div>
     </div>
   </section>
+  <section id="god" class="screen modal" hidden>
+    <div class="modal-card" role="dialog" aria-labelledby="godTitle">
+      <div class="godHead"><h2 id="godTitle">God menu</h2><button class="btn ghost" id="godClose" type="button">Close</button></div>
+      <div class="godSws" id="godToggles"></div>
+      <div class="seg godTabs" id="godTabs" role="toolbar" aria-label="What to spawn"></div>
+      <div class="godGrid" id="godGrid"></div>
+    </div>
+  </section>
   <section id="pause" class="screen modal" hidden>
     <div class="modal-card" role="dialog" aria-labelledby="pauseTitle">
       <h2 id="pauseTitle">Paused</h2>
@@ -709,6 +756,7 @@ input[type=text]{background:var(--slab-2);color:var(--text);border:1px solid var
       <button class="btn" id="pAbandon" hidden>Abandon mission</button>
       <button class="btn" id="pRespawn">Get a fresh car</button>
       <button class="btn" id="pSpawn" hidden>Choose spawn point</button>
+      <button class="btn" id="pGod" hidden>God menu</button>
       <button class="btn" id="pQuit">Quit to menu</button>
       <div class="pstats" id="pstats"></div>
     </div>

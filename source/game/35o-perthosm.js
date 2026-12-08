@@ -423,17 +423,38 @@ function osmGroundMeshes(W, L, add) {
 }
 
 // ---------- footpath loops for the people: along each side of the streets ----------
+// A footpath only runs where it's clear of every other road: on a divided road the far carriageway is right where
+// the inner footpath would be, and parallel streets, slip lanes and sharp junctions overlap too. So each side is
+// walked in short steps and only the clear stretches become footpaths.
 function osmEdgeLoops(W, loops) {
-  const hw = W.hw, N = W.nodes;
+  const hw = W.hw, N = W.nodes, q = [], oth = [], lim = (hw + 0.8) ** 2, STEP = 2.5, MIN = 6;
+  const clear = (x, z) => {
+    if (maskWater(W.wmask, x, z)) return false;
+    for (let i = 0; i < oth.length; i += 5) {
+      const t = clamp(((x - oth[i]) * oth[i + 2] + (z - oth[i + 1]) * oth[i + 3]) / oth[i + 4], 0, 1), ex = oth[i] + oth[i + 2] * t - x, ez = oth[i + 1] + oth[i + 3] * t - z;
+      if (ex * ex + ez * ez < lim) return false;
+    }
+    return true;
+  };
   for (const e of W.edges) {
     if (e.cls > 3 || e.br || e.hill || e.len < 26) continue;
-    const a = N[e.a], b = N[e.b], ux = (b.x - a.x) / e.len, uz = (b.z - a.z) / e.len, nx = -uz, nz = ux, s0 = hw + 3, s1 = e.len - hw - 3;
+    const a = N[e.a], b = N[e.b], ux = (b.x - a.x) / e.len, uz = (b.z - a.z) / e.len, nx = -uz, nz = ux, s0 = hw + 3, s1 = e.len - hw - 3, R = hw * 2 + 3;
+    W.edgeGrid.query(Math.min(a.x, b.x) - R, Math.min(a.z, b.z) - R, Math.max(a.x, b.x) + R, Math.max(a.z, b.z) + R, q);
+    oth.length = 0; for (const o of q) { if (o === e) continue; const A = N[o.a], B = N[o.b], dx = B.x - A.x, dz = B.z - A.z; oth.push(A.x, A.z, dx, dz, dx * dx + dz * dz || 1); }
+    const n = Math.max(1, Math.ceil((s1 - s0) / STEP));
     for (const sd of [1, -1]) {
-      const o = (hw + 1.1) * sd, o2 = (hw + 1.7) * sd, P = (s, q) => [a.x + ux * s + nx * q, a.z + uz * s + nz * q];
-      const pts = [P(s0, o), P(s1, o), P(s1, o2), P(s0, o2)];
-      if (pts.some(p => maskWater(W.wmask, p[0], p[1]))) continue;
-      let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
-      loops.push({ b: { x0, z0, x1, z1 }, pts, cross: [[], [], [], []], cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, edge: e.id });
+      const o = (hw + 1.1) * sd, o2 = (hw + 1.7) * sd, om = (hw + 1.4) * sd, P = (s, w) => [a.x + ux * s + nx * w, a.z + uz * s + nz * w];
+      let sA = -1, sB = -1;
+      for (let i = 0; i <= n + 1; i++) {
+        const s = s0 + (s1 - s0) * Math.min(i, n) / n, ok = i <= n && clear(a.x + ux * s + nx * om, a.z + uz * s + nz * om);
+        if (ok) { if (sA < 0) sA = s; sB = s; continue; }
+        if (sA >= 0 && sB - sA >= MIN) {
+          const pts = [P(sA, o), P(sB, o), P(sB, o2), P(sA, o2)];
+          let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); }
+          loops.push({ b: { x0, z0, x1, z1 }, pts, cross: [[], [], [], []], cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, edge: e.id });
+        }
+        sA = -1;
+      }
     }
   }
 }

@@ -22,7 +22,7 @@ function updateFocus() {
 }
 const DEATH_MSG = { car: 'You were flattened in the street', blast: 'You were caught in the blast', fall: 'You fell too far', fists: 'The police beat you down', gun: 'Gunned down by the police', crush: 'Crushed by a falling building', pvp: 'Taken out by another player', bike: 'Thrown from your motorbike' };
 function heroDamage(amt, cause) {
-  if (G.down || !G.onFoot) return;
+  if (G.down || !G.onFoot || godOn()) return;
   if (GT < (HERO.bailUntil || 0) && HERO.p && HERO.p.rag) return; // still tumbling from a bail-out
   if (HERO.hurtT > 0 && amt < 50) return;
   if (HERO.armor > 0) { const a = Math.min(HERO.armor, amt * (HERO.armorAbs || 0.75)); HERO.armor -= a; amt -= a; }

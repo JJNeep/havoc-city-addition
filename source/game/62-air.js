@@ -268,7 +268,7 @@ function leavePlane() {
 }
 function planeGround(pl) { return W.waters && waterAt(pl.x, pl.z) ? WATER_SURF : heightAt(pl.x, pl.z); }
 function damagePlane(pl, dmg, src) {
-  if (pl.wreck || dmg <= 0) return;
+  if (pl.wreck || dmg <= 0 || godPlaneSafe(pl)) return;
   pl.hp -= dmg; if (isPlayerSrc(src)) pl.lastPlayerHit = GT;
   if (pl.hp <= 0) { if (pl.ground) crashPlane(pl, src); else if (!pl.dead) { pl.dead = true; if (pl === G.plane) feed('Engine fire! Bail out or put it down', 'red'); } }
 }
@@ -277,6 +277,7 @@ function damagePlanesAt(x, y, z, R, power, src) {
 }
 function crashPlane(pl, src, water) {
   if (pl.wreck) return;
+  if (godPlaneSafe(pl)) { godPlaneSave(pl, water); return; }   // god mode, plane damage off
   pl.wreck = true; pl.dead = true; pl.T = 0; const s = pl.V.length();
   const pilot = pl === G.plane;
   if (water) { splash(pl.x, pl.z, 14); SFX.splashBig(1); pl.sinkT = 0; }
@@ -287,7 +288,7 @@ function crashPlane(pl, src, water) {
     if (pl.m.prop) pl.m.prop.visible = false; if (pl.m.flame) pl.m.flame.visible = false;
   }
   pl.V.set(0, 0, 0); pl.ground = true; pl.roll = rand(-0.4, 0.4); pl.pitch = rand(-0.15, 0.1); pl.wreckT = GT;
-  if (pilot) playerDown('wasted', water ? 'You ditched the plane in the water' : 'You crashed the plane');
+  if (pilot) { if (godOn()) GOD.ejectPl = pl; else playerDown('wasted', water ? 'You ditched the plane in the water' : 'You crashed the plane'); }
 }
 // does any part of the plane touch a building, pole or tree?
 function planeHit(pl) {
@@ -405,7 +406,7 @@ function dropBomb() {
   if (pl.ground) { feed('Get airborne to drop bombs'); return; }
   if (pl.bombs <= 0) { feed('Out of bombs. Land to rearm', 'red'); return; }
   if (GT - (pl.bombT || -9) < 0.3) return;
-  pl.bombT = GT; pl.bombs--;
+  pl.bombT = GT; if (!godOn()) pl.bombs--;
   if (!BOMBS.geo) { const c = new THREE.CylinderGeometry(0.22, 0.22, 1.1, 12); c.rotateX(Math.PI / 2); const n = new THREE.ConeGeometry(0.22, 0.45, 12); n.rotateX(Math.PI / 2); n.translate(0, 0, 0.77); const f = new THREE.BoxGeometry(0.7, 0.04, 0.3); f.translate(0, 0, -0.55); const f2 = f.clone(); f2.rotateZ(Math.PI / 2); BOMBS.geo = mergeGeos([c, n, f, f2]); BOMBS.mat = new THREE.MeshStandardMaterial({ color: C('#3b4148'), metalness: 0.6, roughness: 0.4 }); }
   const m = new THREE.Mesh(BOMBS.geo, BOMBS.mat); m.castShadow = true; scene.add(m);
   const side = pl.bombs % 2 ? 1 : -1, rx = -Math.cos(pl.yaw), rz = Math.sin(pl.yaw);

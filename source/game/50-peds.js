@@ -87,17 +87,39 @@ function initPed(p, x, z, kind) {
   const lk = LOOKS[kind] || {};
   pedColors(p, { skin: pick(SKIN), hair: lk.hair || pick(HAIR), shirt: lk.shirt || pick(SHIRT), pants: lk.pants || pick(PANTS) });
 }
-const _nlq = [];
-function nearestLoopCorner(x, z) {
-  let best = 0, bk = 0, bd = 1e18;
-  if (W.big && W.loopGrid) {   // big maps: look nearby first
-    for (const r of [120, 600, 3000]) {
-      for (const lp of W.loopGrid.query(x - r, z - r, x + r, z + r, _nlq)) for (let k = 0; k < 4; k++) { const d = (lp.pts[k][0] - x) ** 2 + (lp.pts[k][1] - z) ** 2; if (d < bd) { bd = d; best = lp.i; bk = k; } }
-      if (bd < 1e18) return { loop: best, corner: bk };
-    }
+// ---------- keeping off the road ----------
+const _prq = [];
+// on a road's carriageway (m: how far in from its edge counts)?
+function pedOnRoad(x, z, m) {
+  if (!W.edgeGrid) return false;
+  const r = W.hw + 1, lim = (W.hw - (m || 0)) ** 2; W.edgeGrid.query(x - r, z - r, x + r, z + r, _prq);
+  for (const e of _prq) { const A = W.nodes[e.a], B = W.nodes[e.b], dx = B.x - A.x, dz = B.z - A.z, t = clamp(((x - A.x) * dx + (z - A.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); if ((A.x + dx * t - x) ** 2 + (A.z + dz * t - z) ** 2 < lim) return true; }
+  return false;
+}
+// would walking straight from one point to another take you across a road (over its centre line)?
+function pedCrossesRoad(x0, z0, x1, z1) {
+  if (!W.edgeGrid) return false;
+  W.edgeGrid.query(Math.min(x0, x1), Math.min(z0, z1), Math.max(x0, x1), Math.max(z0, z1), _prq);
+  const ux = x1 - x0, uz = z1 - z0;
+  for (const e of _prq) {
+    const A = W.nodes[e.a], B = W.nodes[e.b], vx = B.x - A.x, vz = B.z - A.z, den = ux * vz - uz * vx; if (Math.abs(den) < 1e-9) continue;
+    const wx = A.x - x0, wz = A.z - z0, t = (wx * vz - wz * vx) / den, s = (wx * uz - wz * ux) / den;
+    if (t > 0 && t < 1 && s >= 0 && s <= 1) return true;
   }
-  for (let i = 0; i < W.loops.length; i++) { const lp = W.loops[i]; if (Math.abs(lp.cx - x) > 110 || Math.abs(lp.cz - z) > 110) continue; for (let k = 0; k < 4; k++) { const d = (lp.pts[k][0] - x) ** 2 + (lp.pts[k][1] - z) ** 2; if (d < bd) { bd = d; best = i; bk = k; } } }
-  return { loop: best, corner: bk };
+  return false;
+}
+const _nlq = [];
+// the footpath corner to head for: the nearest one you can reach without crossing a road, else the nearest
+function nearestLoopCorner(x, z) {
+  const C = [];
+  const look = (lp, i) => { for (let k = 0; k < 4; k++) { const d = (lp.pts[k][0] - x) ** 2 + (lp.pts[k][1] - z) ** 2; if (C.length < 8 || d < C[7].d) { C.push({ loop: i, corner: k, d }); C.sort((u, v) => u.d - v.d || u.loop - v.loop || u.corner - v.corner); if (C.length > 8) C.pop(); } } };
+  if (W.big && W.loopGrid) {   // big maps: look nearby first
+    for (const r of [120, 600, 3000]) { for (const lp of W.loopGrid.query(x - r, z - r, x + r, z + r, _nlq)) look(lp, lp.i); if (C.length) break; }
+  }
+  if (!C.length) for (let i = 0; i < W.loops.length; i++) { const lp = W.loops[i]; if (Math.abs(lp.cx - x) > 110 || Math.abs(lp.cz - z) > 110) continue; look(lp, i); }
+  if (!C.length) return { loop: 0, corner: 0 };
+  for (const c of C) { const pt = W.loops[c.loop].pts[c.corner]; if (!pedCrossesRoad(x, z, pt[0], pt[1])) return c; }
+  return C[0];
 }
 function spawnPedAt(x, z, kind) {
   const p = PED.list.find(q => !q.active && !q.reserved); if (!p || !W.loops.length) return null;
@@ -229,6 +251,13 @@ function pedAI(p, dt) {
   } else if (p.state === 'flee') {
     p.fleeT -= dt; sp = p.run;
     desH = Math.atan2(p.fx, p.fz) + Math.sin(GT * 2 + p.slot) * 0.35;
+    // running for it, but not out into the traffic: about to step off the kerb, turn along it instead
+    if (!pedOnRoad(p.x, p.z, 0.3) && pedOnRoad(p.x + Math.sin(desH) * 1.4, p.z + Math.cos(desH) * 1.4, 0.3)) {
+      for (const da of [0.6, -0.6, 1.2, -1.2, 1.7, -1.7, 2.4, -2.4, Math.PI]) {
+        const h = desH + da; if (pedOnRoad(p.x + Math.sin(h) * 1.4, p.z + Math.cos(h) * 1.4, 0.3)) continue;
+        desH = h; p.fx = Math.sin(h); p.fz = Math.cos(h); break;
+      }
+    }
     if (p.fleeT <= 0) { const n = nearestLoopCorner(p.x, p.z); p.loop = n.loop; p.corner = n.corner; p.tx = W.loops[n.loop].pts[n.corner][0]; p.tz = W.loops[n.loop].pts[n.corner][1]; p.state = 'walk'; }
   }
   const hit = pedMove(p, desH, sp, dt, p.state === 'flee' || (p.state === 'goto' && sp > 0));
@@ -378,6 +407,7 @@ function hitPed(p, v, pvx, pvz, ps) {
     return;
   }
   const byPlayer = v === G.player;
+  if (byPlayer && v.bomb && ps > 2.5) wreckVehicle(v, 'hero');   // bombing mode
   toRagdoll(p, pvx, pvz, ps, v);
   const fatal = ps > 6.5 || Math.random() < (ps - 3) / 7;
   if (fatal) killPed(p, byPlayer); else if (byPlayer) addHeat(0.35, 1, true);
