@@ -214,11 +214,54 @@ def edge_ext(D, tagl, rep):
 
 
 # ------------------------------------------------------------------ road profiles
+def real_bridges(nodes, a, b, br, wet, rep):
+    """A chain of bridge edges is lifted onto a deck only if it crosses the water or another road (a real crossing,
+    not just a road nearby); a bridge over a drain or a bit of open ground stays an ordinary road.
+    wet: (x, z) -> bool. Returns (bridge edges, nodes that must clear a road below by 5.5 m)."""
+    ne = len(a); nn = len(nodes); par = list(range(ne))
+    def f(i):
+        while par[i] != i: par[i] = par[par[i]]; i = par[i]
+        return i
+    bi = np.where(br)[0]; by_node = {}
+    for e in bi:
+        for n in (a[e], b[e]): by_node.setdefault(int(n), []).append(int(e))
+    for es in by_node.values():
+        for e in es[1:]: par[f(e)] = f(es[0])
+    C = 64.0; cells = {}
+    for e in np.where(~br)[0]:
+        A, B = nodes[a[e]], nodes[b[e]]
+        for gi in range(int(min(A[0], B[0]) // C), int(max(A[0], B[0]) // C) + 1):
+            for gj in range(int(min(A[1], B[1]) // C), int(max(A[1], B[1]) // C) + 1): cells.setdefault((gi, gj), []).append(int(e))
+    def cross(p, q, r, s_):
+        d = (q[0] - p[0]) * (s_[1] - r[1]) - (q[1] - p[1]) * (s_[0] - r[0])
+        if abs(d) < 1e-9: return False
+        t = ((r[0] - p[0]) * (s_[1] - r[1]) - (r[1] - p[1]) * (s_[0] - r[0])) / d; u = ((r[0] - p[0]) * (q[1] - p[1]) - (r[1] - p[1]) * (q[0] - p[0])) / d
+        return 0.02 < t < 0.98 and 0.02 < u < 0.98
+    keep = set(); over = np.zeros(nn, bool); n_wet = n_road = 0
+    for e in bi:
+        A, B = nodes[a[e]], nodes[b[e]]; L = math.hypot(*(B - A)); hit = False
+        if any(wet(*(A + (B - A) * t)) for t in np.linspace(0.1, 0.9, max(3, int(L / 4)))): hit = True; n_wet += 1
+        seen = set()
+        for gi in range(int(min(A[0], B[0]) // C), int(max(A[0], B[0]) // C) + 1):
+            for gj in range(int(min(A[1], B[1]) // C), int(max(A[1], B[1]) // C) + 1):
+                for o in cells.get((gi, gj), ()):
+                    if o in seen or a[o] in (a[e], b[e]) or b[o] in (a[e], b[e]): continue
+                    seen.add(o)
+                    if cross(A, B, nodes[a[o]], nodes[b[o]]): over[a[e]] = over[b[e]] = True; hit = True; n_road += 1
+        if hit: keep.add(f(int(e)))
+    out = np.zeros(ne, bool)
+    for e in bi:
+        if f(int(e)) in keep: out[e] = True
+    rep['bridges'] = dict(tagged=int(br.sum()), lifted=int(out.sum()), over_water=n_wet, over_a_road=n_road, left_on_the_ground=int(br.sum() - out.sum()))
+    return out, over
+
+
 def profiles(D, H, xs, zs, f2, rep, wet_any):
     nodes = np.array(D['nodes'], dtype=np.float64) / 2; E = np.array([e[:3] for e in D['edges']], dtype=np.int64)
     a, b, fl = E[:, 0], E[:, 1], E[:, 2]; cls = fl & 7; nn = len(nodes)
     L = np.hypot(*(nodes[b] - nodes[a]).T); L[L < 0.5] = 0.5
-    tunnel = (f2 & pm.EF2_TUNNEL) > 0; bridge = ((f2 & pm.EF2_BRIDGE) > 0) | ((fl & 16) > 0)
+    tunnel = (f2 & pm.EF2_TUNNEL) > 0; bridge0 = ((f2 & pm.EF2_BRIDGE) > 0) | ((fl & 16) > 0)
+    bridge, over_road = real_bridges(nodes, a, b, bridge0 & ~tunnel, wet_any, rep)
     layered = tunnel | bridge
     g0 = sample(H, xs, zs, nodes[:, 0], nodes[:, 1]).astype(np.float64)
     g0 = np.maximum(g0, 0.2)                                  # a road over water starts from the waterline, not the bed
@@ -247,14 +290,6 @@ def profiles(D, H, xs, zs, f2, rep, wet_any):
         tnode = np.zeros(nn, bool); tnode[a[tunnel]] = True; tnode[b[tunnel]] = True
         below = g0
         # where a bridge edge's midpoint is over another road, clear it by 5.5 m
-        mid = (nodes[a] + nodes[b]) / 2
-        road_mask = ~layered
-        from scipy.spatial import cKDTree
-        rmid = mid[road_mask]; tree = cKDTree(rmid) if len(rmid) else None
-        over_road = np.zeros(nn, bool)
-        if tree is not None:
-            for ei in np.where(bridge)[0]:
-                if tree.query(mid[ei], k=1, distance_upper_bound=12)[0] < 12: over_road[a[ei]] = over_road[b[ei]] = True
         clear = np.where(over_road, 5.5 + 1.0, 2.0)
         bi = bnode & interior; lo[bi] = np.maximum(dk[bi], below[bi] + clear[bi])
         ti = tnode & interior; hi[ti] = np.minimum(dk[ti], g0[ti] - 8.0)
@@ -389,9 +424,19 @@ def main():
         S = 20; xs, zs = grid_axes(bounds, S); H = np.zeros((len(zs), len(xs)), np.float32); H, wet = apply_water(H, xs, zs, wm)
         rep['terrain'] = 'no DEM: flat ground at 0.2 m (20 m grid), only cut where roads climb onto bridges'
     # 2: road profiles (twice: the decks need the lower roads already cut in)
-    h, layered = profiles(D, H, xs, zs, f2, rep, wet)
+    m_, res_, wx0_, wz0_ = wm
+    def wetxz(x, z):
+        i = int((x - wx0_) / res_); j = int((z - wz0_) / res_)
+        return 0 <= i < m_.shape[1] and 0 <= j < m_.shape[0] and bool(m_[j, i])
+    h, layered = profiles(D, H, xs, zs, f2, rep, wetxz)
     Hc = cut_roads(H, xs, zs, D, h, layered, width)
-    h, layered = profiles(D, Hc, xs, zs, f2, rep, wet)
+    h, layered = profiles(D, Hc, xs, zs, f2, rep, wetxz)
+    # a road the profile holds more than 1 m over the natural ground is a ramp with retaining walls, not a mound of fill
+    nodes_ = np.array(D['nodes'], dtype=np.float64) / 2; ea_ = np.array([e[0] for e in D['edges']]); eb_ = np.array([e[1] for e in D['edges']])
+    gn = sample(H, xs, zs, nodes_[:, 0], nodes_[:, 1])
+    ramp = ~layered & (h[ea_] - gn[ea_] > 1.0) & (h[eb_] - gn[eb_] > 1.0)
+    f2 = f2 | np.where(ramp, pm.EF2_RAMP, 0); layered = layered | ramp
+    rep['road_profiles']['ramp_edges'] = int(ramp.sum())
     Hc = cut_roads(H, xs, zs, D, h, layered, width)
     # buildings: base = mean of the ground at its corners, skirt down to the lowest one
     bases = []; skirts = []

@@ -15,12 +15,20 @@
   "link_edges": 0
  },
  "terrain": "no DEM: flat ground at 0.2 m (20 m grid), only cut where roads climb onto bridges",
+ "bridges": {
+  "tagged": 365,
+  "lifted": 301,
+  "over_water": 16,
+  "over_a_road": 268,
+  "left_on_the_ground": 64
+ },
  "road_profiles": {
   "nodes": 45016,
-  "bridge_edges": 365,
+  "bridge_edges": 301,
   "tunnel_edges": 0,
-  "edges_over_grade": 101,
-  "max_cut_fill_m": 9.0
+  "edges_over_grade": 113,
+  "max_cut_fill_m": 8.8,
+  "ramp_edges": 274
  },
  "houses": {
   "types": {
@@ -118,15 +126,15 @@
   "overrides_applied": 0
  },
  "sections_deflated": {
-  "terrain": 14972,
-  "node_heights": 1350,
-  "edges": 2846,
+  "terrain": 16122,
+  "node_heights": 1796,
+  "edges": 3104,
   "house_types": 130987,
-  "building_bases": 986,
+  "building_bases": 1113,
   "source": 110
  },
- "total_deflated": 2501007,
- "total_base64": 3334676,
+ "total_deflated": 2502097,
+ "total_base64": 3336132,
  "budget_ok": true,
- "seconds": 13.4
+ "seconds": 14.1
 }

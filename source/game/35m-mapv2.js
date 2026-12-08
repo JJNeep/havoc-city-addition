@@ -64,7 +64,7 @@ function v2Setup(W) {
   for (let i = 0; i < D.ne; i++) {
     const e = E[i]; e.hw = D.ew ? D.ew[i] / 2 : W.hw;
     if (D.ef2) { const f = D.ef2[i]; e.tun = !!(f & 1); e.obr = !!(f & 2); e.rbt = !!(f & 4); e.link = !!(f & 8); e.layer = ((f >> 4) & 7) - 4; }
-    e.lay = !!(e.tun || e.obr || e.br) && !!D.nh;
+    e.ramp = !!(D.ef2 && D.ef2[i] & 128); e.lay = !!(e.tun || e.obr || e.br || e.ramp) && !!D.nh;
   }
   if (D.nh) for (let i = 0; i < D.nn; i++) N[i].y = D.nh[i];
   const G = V2.lay = W.lay = new Grid(32, 'L');
@@ -133,9 +133,9 @@ function terrBends(ax, az, bx, bz, tol) {
   for (const f of [0.25, 0.5, 0.75]) if (Math.abs(terrainAt(ax + (bx - ax) * f, az + (bz - az) * f) - (ha + (hb - ha) * f)) > tol) return true;
   return false;
 }
-// a, b, c: [x, z, u, v]; y: the piece's lift (the ground pieces are the lowest, < 0.008: looser, and lifted a touch)
+// a, b, c: [x, z, u, v]; y: the piece's own lift above the ground
 function terrDrape(push, y, a, b, c, depth, tol) {
-  if (tol === undefined) { tol = y < 0.008 ? 0.14 : 0.06; if (y < 0.008) y += 0.03; }
+  if (tol === undefined) tol = 0.05;   // each piece keeps its own small lift, so the road, footpath and park layers stay in their order
   if (depth < 7) {
     const e = [[a, b, c], [b, c, a], [c, a, b]].sort((p, q) => Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1]) - Math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]));
     for (const [p, q, r] of e) if (terrBends(p[0], p[1], q[0], q[1], tol)) {
@@ -156,12 +156,24 @@ function v2LayerMeshes(W) {
     const e = s.e, A = N[e.a], B = N[e.b], nx = -s.uz, nz = s.ux, hw = e.hw, ya = A.y, yb = B.y, L = s.len;
     const P = (nd, o, dy) => [nd.x + nx * o, nd.y + (dy || 0) + 0.03, nd.z + nz * o];
     quad2(road, P(A, -hw), P(A, hw), P(B, hw), P(B, -hw), [[0, 0], [1, 0], [1, L / 8], [0, L / 8]]);
-    if (!s.tun) {
-      quad2(conc, P(A, -hw - 0.6, -1.4), P(A, hw + 0.6, -1.4), P(B, hw + 0.6, -1.4), P(B, -hw - 0.6, -1.4));   // the deck's underside
-      for (const o of [-hw - 0.5, hw + 0.5]) { quad2(rail, P(A, o), P(A, o, 1.05), P(B, o, 1.05), P(B, o)); quad2(conc, P(A, o + Math.sign(o) * 0.1, -1.4), P(A, o + Math.sign(o) * 0.1, 0.2), P(B, o + Math.sign(o) * 0.1, 0.2), P(B, o + Math.sign(o) * 0.1, -1.4)); }
+    if (!s.tun) {   // in 8 m pieces, by how far the deck is over what's under it: nothing on the ground, a walled ramp up to 4.5 m, a bridge above that
+      const np = Math.max(1, Math.round(L / 8)), Q = (t, o, dy) => [A.x + s.ux * t + nx * o, ya + (yb - ya) * t / L + 0.03 + (dy || 0), A.z + s.uz * t + nz * o];
+      const under = t => { const x = A.x + s.ux * t, z = A.z + s.uz * t; return maskWater(W.wmask, x, z) ? 0 : terrainAt(x, z); };
+      const ground = (t, o) => { const x = A.x + s.ux * t + nx * o, z = A.z + s.uz * t + nz * o; return (maskWater(W.wmask, x, z) ? WATER_BED : terrainAt(x, z)) - 0.3; };
+      for (let k = 0; k < np; k++) {
+        const t0 = L * k / np, t1 = L * (k + 1) / np, tm = (t0 + t1) / 2, c = ya + (yb - ya) * tm / L - under(tm); if (c < 0.6) continue;
+        const W0 = hw + 0.6, open = c > 4.5 && !e.ramp;
+        for (const o of [-W0, W0]) {
+          quad2(conc, Q(t0, o, 0), Q(t0, o, 0.85), Q(t1, o, 0.85), Q(t1, o, 0));   // the parapet
+          const p0 = Q(t0, o), p1 = Q(t1, o);
+          if (open) { quad2(conc, Q(t0, o, -1.2), Q(t0, o, 0), Q(t1, o, 0), Q(t1, o, -1.2)); quad2(rail, Q(t0, o * 0.99, 0.85), Q(t0, o * 0.99, 1.1), Q(t1, o * 0.99, 1.1), Q(t1, o * 0.99, 0.85)); }
+          else quad2(conc, [p0[0], ground(t0, o), p0[2]], p0, p1, [p1[0], ground(t1, o), p1[2]]);   // a retaining wall down to the ground
+        }
+        if (open) quad2(conc, Q(t0, -W0, -1.2), Q(t0, W0, -1.2), Q(t1, W0, -1.2), Q(t1, -W0, -1.2));
+      }
       // piers down to the ground every 28 m or so, wherever the deck is well up
       for (let t = 14; t < L - 4; t += 28) {
-        const x = A.x + s.ux * t, z = A.z + s.uz * t, y = ya + (yb - ya) * t / L - 1.4, g = Math.min(terrainAt(x, z), maskWater(W.wmask, x, z) ? WATER_BED : 99); if (y - g < 2.5) continue;
+        const x = A.x + s.ux * t, z = A.z + s.uz * t, y = ya + (yb - ya) * t / L - 1.2, g = Math.min(terrainAt(x, z), maskWater(W.wmask, x, z) ? WATER_BED : 99); if (y - g < 2.5) continue;
         for (const o of [-hw * 0.55, hw * 0.55]) { const cx = x + nx * o, cz = z + nz * o, r = 0.55;
           for (const [dx, dz, ex, ez] of [[-r, -r, r, -r], [r, -r, r, r], [r, r, -r, r], [-r, r, -r, -r]]) quad(conc, [cx + dx, g, cz + dz], [cx + ex, g, cz + ez], [cx + ex, y, cz + ez], [cx + dx, y, cz + dz]); }
       }
@@ -179,6 +191,12 @@ function v2LayerMeshes(W) {
         }
       }
     }
+  }
+  // where deck pieces meet at a bend, fill the wedge between them (nodes on decks only)
+  for (const nd of N) {
+    if (!nd.lay || nd.edges.length < 2 || nd.y == null) continue; const pts = [];
+    for (const id of nd.edges) { const e = W.edges[id], O = N[e.a === nd.id ? e.b : e.a], l = Math.hypot(O.x - nd.x, O.z - nd.z) || 1, ux = (O.x - nd.x) / l, uz = (O.z - nd.z) / l; pts.push([nd.x - uz * e.hw, nd.z + ux * e.hw], [nd.x + uz * e.hw, nd.z - ux * e.hw]); }
+    const H = hull2(pts); for (let i = 1; i + 1 < H.length; i++) quad2(road, [H[0][0], nd.y + 0.035, H[0][1]], [H[i][0], nd.y + 0.035, H[i][1]], [H[i + 1][0], nd.y + 0.035, H[i + 1][1]], [H[i + 1][0], nd.y + 0.035, H[i + 1][1]], [[H[0][0] / 16, H[0][1] / 16], [H[i][0] / 16, H[i][1] / 16], [H[i + 1][0] / 16, H[i + 1][1] / 16], [H[i + 1][0] / 16, H[i + 1][1] / 16]]);
   }
   // portals: a headwall where each tunnel meets open road, from the tunnel roof up through the ground
   for (const nd of N) {
@@ -241,12 +259,12 @@ function v2HouseShape(D, id, S) {
     if (ty === 3) { S.wall = 'brick'; S.col = pick(OSMB_COL.hBrick); S.roofCol = pick(OSMB_COL.roofTile); S.wallH = Math.min(S.wallH, 3.1); }
     if (ty === 4) { S.wall = 'render'; S.col = pick(OSMB_COL.render); S.roofCol = pick(['#3f4448', '#545a5e', '#5e6366']); }
     if (ty === 11) { S.wall = 'roof'; S.col = pick(OSMB_COL.ind); S.wallH = Math.min(S.wallH, 2.7); }
-    const small = Math.min(S.obb.L, S.obb.W);
-    if (S.roof === 2 || small > 16 || small < 1.6) { S.hip = false; S.gable = false; S.rise = 0; }
-    else { S.hip = true; S.gable = S.roof === 1 || S.roof === 3; S.rise = Math.min(S.roof === 3 ? 1.2 : ty === 1 ? 3.2 : 2.6, (small + 0.4) * (S.roof === 3 ? 0.22 : ty === 1 ? 0.55 : 0.47)); }
-    S.par = 0;
+    const small = Math.min(S.obb.L, S.obb.W);   // a roof over the footprint's box only fits a footprint that nearly fills it
+    if (S.roof === 2 || small > 14 || small < 1.6 || S.obb.fit < 0.82) { S.hip = false; S.gable = false; S.rise = 0; S.par = S.roof === 2 && ty !== 11 ? 0.5 : 0; }
+    else { S.hip = true; S.gable = ty === 4 || (S.roof === 1 && osmbRand(id, 5) < 0.5); S.rise = Math.min(S.roof === 3 ? 1.4 : ty === 1 ? 3.0 : 2.6, (small + 0.4) * (S.roof === 3 ? 0.25 : ty === 1 ? 0.52 : 0.47)); }
+    if (!S.par) S.par = 0;
   } else if (ty === 5) { S.wall = osmbRand(id, 10) < 0.6 ? 'brick' : 'render'; S.col = osmbPick(id, 9, OSMB_COL[OSMB_WALLCOL[S.wall]]); S.wallH = Math.max(S.wallH, st * 3); }
-  else if (ty === 10 && S.area < 900) { S.hip = true; S.gable = true; S.rise = Math.min(6, Math.min(S.obb.L, S.obb.W) * 0.6); S.par = 0; S.wall = 'brick'; S.col = osmbPick(id, 9, OSMB_COL.civic); S.roofCol = osmbPick(id, 11, ['#8d9293', '#9c4a32', '#5e6366']); }
+  else if (ty === 10 && S.area < 900 && S.obb.fit > 0.82 && Math.min(S.obb.L, S.obb.W) < 16) { S.hip = true; S.gable = true; S.rise = Math.min(6, Math.min(S.obb.L, S.obb.W) * 0.6); S.par = 0; S.wall = 'brick'; S.col = osmbPick(id, 9, OSMB_COL.civic); S.roofCol = osmbPick(id, 11, ['#8d9293', '#9c4a32', '#5e6366']); }
   S.top = S.wallH + S.rise + (S.par || 0);
 }
 // a verandah along the street side, and a garage or carport at one end of it

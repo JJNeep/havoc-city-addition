@@ -48,7 +48,9 @@ Files over 25 MB aren't committed; the workflow fetches them again each run. Don
 **Terrain rules:**
 - Water cells (from the existing mask) are set to −1.6 m and dry land is kept at 0.2 m or more, so the banks meet the water.
 - The ground is cut and filled to each road's profile: flat to the road edge plus 1.6 cells, then easing back over 25 m.
-- Bridge and deep-tunnel edges aren't cut into the ground.
+- A road tagged as a bridge (OSM `bridge=*` or the v1 bridge flag) only becomes a raised deck if its chain of edges crosses water or properly crosses another road. A bridge over a drain or open ground stays an ordinary road (`report.json > bridges`).
+- A road held more than 1 m above the natural ground becomes a ramp (flag bit 7). The game draws it with concrete retaining walls and a parapet instead of building a mound of fill under it, and above 4.5 m it switches to a bridge slab on piers.
+- Bridge decks, ramps and deep tunnels aren't cut into the ground.
 - East of x = 10,500 the real ground eases down to 0 to meet the synthetic Darling Scarp (`35h-hills.js`). That's a stopgap until you decide on the scarp.
 
 ## House types (`houses.py`)

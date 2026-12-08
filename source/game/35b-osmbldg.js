@@ -253,7 +253,7 @@ function osmbEmit(D, id, bufs) {
     const tr = osmbLin(S.col).clone().multiplyScalar(osmbRand(id, 12) < 0.5 ? 0.72 : 1.08);
     osmbWalls(bufs, n, S.wallH, S.wallH + S.par, 'roof', tr, 0, 0); osmbWallsIn(bufs.roof, n, S.wallH, S.wallH + S.par, tr.multiplyScalar(0.8));
   }
-  const wallCol = osmbLin(S.col).clone().multiplyScalar(S.wall === 'brick' ? 0.42 : 0.85);
+  const wallCol = S.wall === 'brick' ? osmbLin(S.col).clone().multiply(_rcol.setRGB(0.55, 0.24, 0.16)) : osmbLin(S.col).clone().multiplyScalar(0.85);   // a gable end in the colour the brick texture gives the walls
   _ocol.copy(osmbLin(S.roofCol));
   if (S.hip && S.gable) osmbGableRoof(bufs, S.obb, S.wallH, S.rise, _ocol, wallCol);
   else if (S.hip) osmbHipRoof(bufs, S.obb, S.wallH, S.rise, _ocol); else osmbFlatRoof(bufs, n, S.wallH, _ocol.multiplyScalar(0.45));

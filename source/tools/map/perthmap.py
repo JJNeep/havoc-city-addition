@@ -16,6 +16,7 @@ EXT_BLD_BASE = 5    # per building base height, dm, delta along building order
 EXT_SOURCE = 6      # per building: 0 OSM, 1 Microsoft footprint (one byte column)
 
 EF2_TUNNEL, EF2_BRIDGE, EF2_RNDABT, EF2_LINK = 1, 2, 4, 8   # bits 0-3; layer+4 in bits 4-6
+EF2_RAMP = 128   # bit 7: the road is built up on a ramp (walls down to the ground), not on fill
 
 HEADER_RE_START = 'const PERTH_OSM = '
 
