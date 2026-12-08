@@ -35,6 +35,90 @@ function roadPhases(Wd) {
   }
 }
 function phaseAt(nd, eid, e) { return (nd.ph && nd.ph[eid]) || e.axis; }
+// ---------- junctions made of several nodes ----------
+// Real map data draws a big crossing (divided roads, turning lanes) as a few lit nodes a short way apart. They're
+// one junction: one set of lights on its kerbs, one shared cycle, and no stopping on the short links inside it.
+function litClusters(Wd) {
+  const N = Wd.nodes, par = new Int32Array(N.length);
+  for (let i = 0; i < N.length; i++) par[i] = i;
+  const box = new Map(), find = i => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  const bx = i => box.get(i) || [N[i].x, N[i].z, N[i].x, N[i].z];
+  const join = (a, b) => {
+    a = find(a); b = find(b); if (a === b) return;
+    const p = bx(a), q = bx(b), u = [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[2], q[2]), Math.max(p[3], q[3])];
+    if (u[2] - u[0] > 64 || u[3] - u[1] > 64) return;   // that would swallow the next junction along
+    par[b] = a; box.set(a, u); box.delete(b);
+  };
+  for (const e of Wd.edges) if (e.len < 42 && N[e.a].lit && N[e.b].lit) join(e.a, e.b);
+  const C = 24, cells = new Map();
+  for (const nd of N) { if (!nd.lit) continue; const k = Math.floor(nd.x / C) + ',' + Math.floor(nd.z / C); let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(nd.id); }
+  for (const nd of N) {
+    if (!nd.lit) continue; const cx = Math.floor(nd.x / C), cz = Math.floor(nd.z / C);
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) for (const o of cells.get(i + ',' + j) || []) if (o > nd.id && Math.hypot(N[o].x - nd.x, N[o].z - nd.z) < 26) join(nd.id, o);
+  }
+  // unlit points inside a junction (where a kerb line bends) belong to it: the lights go on the roads beyond them
+  for (let pass = 0; pass < 2; pass++) for (const e of Wd.edges) {
+    if (e.len > 30) continue;
+    for (const [a, o] of [[e.a, e.b], [e.b, e.a]]) {
+      const A = N[a], O = N[o]; if (!A.lit || O.lit || O.hill) continue;
+      const r = find(a), q = box.get(r); if (!q || O.x < q[0] - 2 || O.x > q[2] + 2 || O.z < q[1] - 2 || O.z > q[3] + 2) continue;
+      O.lit = true; O.lightOff = A.lightOff; par[o] = r;
+    }
+  }
+  const groups = new Map();
+  for (const nd of N) { if (!nd.lit) continue; const r = find(nd.id); let g = groups.get(r); if (!g) groups.set(r, g = []); g.push(nd); }
+  let nc = 0;
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const cl = { id: nc++, n: g }, off = g[0].lightOff;
+    // the heaviest road in gets the first green, and every node in the junction agrees on it
+    let a0 = 0, best = -1;
+    for (const nd of g) for (const eid of nd.edges) {
+      const e = Wd.edges[eid], O = N[e.a === nd.id ? e.b : e.a];
+      if (O.cl === cl || g.includes(O)) { if (e.len < 64) e.inner = true; continue; }
+      const w = (e.tr || 0) * 100 + (e.cls || 0) * 40 + Math.min(e.len, 200); if (w > best) { best = w; a0 = Math.atan2(O.z - nd.z, O.x - nd.x); }
+    }
+    for (const nd of g) {
+      nd.cl = cl; nd.lightOff = off; nd.ph = nd.ph || {};
+      for (const eid of nd.edges) { const e = Wd.edges[eid], O = N[e.a === nd.id ? e.b : e.a]; let d = Math.abs(((Math.atan2(O.z - nd.z, O.x - nd.x) - a0) % Math.PI + Math.PI) % Math.PI); d = Math.min(d, Math.PI - d); nd.ph[eid] = d < Math.PI / 4 ? 'z' : 'x'; }
+    }
+  }
+  Wd.litClusterN = nc;
+}
+// where a traffic light goes on a real-shaped map: on the kerb to the right of each road in, just before the
+// crossing, and only where it isn't standing in another road. Into a junction of several nodes only from outside it.
+function osmSignalHeads(Wd, heads) {
+  const hw = Wd.hw, N = Wd.nodes, q = [], side = hw + 1.15, taken = new Map();
+  const clear = (x, z) => {
+    Wd._eg.query(x - hw - 2, z - hw - 2, x + hw + 2, z + hw + 2, q);
+    for (const e of q) { const A = N[e.a], B = N[e.b], dx = B.x - A.x, dz = B.z - A.z, L2 = dx * dx + dz * dz || 1e-9, t = clamp(((x - A.x) * dx + (z - A.z) * dz) / L2, 0, 1); if (Math.hypot(x - A.x - dx * t, z - A.z - dz * t) < hw + 0.55) return false; }
+    const cx = Math.floor(x / 4), cz = Math.floor(z / 4);
+    for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) for (const h of taken.get(i * 100003 + j) || []) if (Math.abs(h.x - x) < 3.2 && Math.abs(h.z - z) < 3.2) return false;
+    return true;
+  };
+  const keep = h => { const k = Math.floor(h.x / 4) * 100003 + Math.floor(h.z / 4); let a = taken.get(k); if (!a) taken.set(k, a = []); a.push(h); heads.push(h); };
+  for (const nd of N) {
+    if (!nd.lit) continue;
+    for (const eid of nd.edges) {
+      const e = Wd.edges[eid]; if (e.inner) continue;
+      if (e.one && e.b !== nd.id) continue;   // a one-way road leading out: nobody comes in this way
+      // back out along the road (round its bends) to just before the crossing, then onto the kerb: the right one, or
+      // on a divided road (Perth keeps left) the outside one
+      const pts = [nd]; let cur = nd, ed = e, len = 0;
+      for (let k = 0; k < 6; k++) { const O = N[ed.a === cur.id ? ed.b : ed.a]; pts.push(O); len += ed.len; if (len > 40 || O.edges.length !== 2 || O.lit) break; const nx = O.edges[0] === ed.id ? O.edges[1] : O.edges[0]; cur = O; ed = Wd.edges[nx]; }
+      const c = nd.cap || hw;
+      let done = false;
+      for (let t = c + 2.2; !done && t < Math.min(len - 1, c + 26); t += 2.5) {
+        let s = t, i = 0; while (i < pts.length - 2 && s > Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z)) { s -= Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z); i++; }
+        const P = pts[i], Q = pts[i + 1], l = Math.hypot(Q.x - P.x, Q.z - P.z) || 1, dx = (P.x - Q.x) / l, dz = (P.z - Q.z) / l, bx = P.x - dx * s, bz = P.z - dz * s;
+        for (const sd of [1, -1]) {
+          const x = bx - dz * side * sd, z = bz + dx * side * sd;
+          if (clear(x, z)) { keep({ node: nd, axis: phaseAt(nd, eid, e), x, z, ry: Math.atan2(dx, dz) }); done = true; break; }
+        }
+      }
+    }
+  }
+}
 // ---------- geometry ----------
 // a flat strip from a to b, hw either side, v running along it every 8 m (the road texture's lane marks)
 function quadO(ax, az, bx, bz, hw, y, uvConst) {

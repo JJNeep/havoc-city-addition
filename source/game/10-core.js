@@ -387,23 +387,23 @@ const DECALS = {
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   },
   clear() { for (let k = 0; k < this.max; k++) this.mesh.setMatrixAt(k, _zeroM); this.mesh.instanceMatrix.needsUpdate = true; this.grow.length = 0; },
-  place(idx, x, z, size, rot) {
-    _v1.set(x, heightAt(x, z) + 0.02 + (idx % 7) * 0.0015, z); _q.setFromAxisAngle(UP, rot); _s.set(size, 1, size);
+  place(idx, x, z, size, rot, y) {   // y: the surface it lies on (a roof), or the ground
+    _v1.set(x, (y != null ? y : heightAt(x, z)) + 0.02 + (idx % 7) * 0.0015, z); _q.setFromAxisAngle(UP, rot); _s.set(size, 1, size);
     _m.compose(_v1, _q, _s); this.mesh.setMatrixAt(idx, _m); this.mesh.instanceMatrix.needsUpdate = true; _s.set(1, 1, 1);
   },
-  splat(x, z, size, kind, growTo) {
+  splat(x, z, size, kind, growTo, y, rate) {
     const idx = this.i++ % this.max;
     const col = kind === 1 ? C(pick(['#121110', '#1a1714'])) : C(pick(['#5c0309', '#6e050c', '#4a0206', '#7a0a10']));
     this.mesh.setColorAt(idx, col); this.mesh.instanceColor.needsUpdate = true;
     const rot = Math.random() * TAU;
     this.grow = this.grow.filter(g => g.idx !== idx);
-    if (growTo) { this.grow.push({ idx, x, z, s: size, to: growTo, rot }); }
-    this.place(idx, x, z, size, rot);
+    if (growTo) { this.grow.push({ idx, x, z, s: size, to: growTo, rot, y, rate: rate || 0.28 }); }
+    this.place(idx, x, z, size, rot, y);
   },
   update(dt) {
     for (let k = this.grow.length - 1; k >= 0; k--) {
-      const g = this.grow[k]; g.s = Math.min(g.to, g.s + dt * 0.28);
-      this.place(g.idx, g.x, g.z, g.s, g.rot); if (g.s >= g.to) this.grow.splice(k, 1);
+      const g = this.grow[k]; g.s = Math.min(g.to, g.s + dt * g.rate);
+      this.place(g.idx, g.x, g.z, g.s, g.rot, g.y); if (g.s >= g.to) this.grow.splice(k, 1);
     }
   }
 };

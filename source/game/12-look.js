@@ -83,6 +83,7 @@ function hdTextures() {
   });
   // ---------- facades ----------
   TEX.office = makeFacade('office', 7); TEX.house = makeFacade('house', 11); TEX.brick = makeFacade('brick', 23); TEX.glass = makeFacade('glass', 31);
+  TEX.render = makeFacade('render', 41); TEX.clad = makeFacade('clad', 53); TEX.lime = makeFacade('lime', 67);   // more kinds of wall for the real-map buildings
   TEX.shopf = makeShopfronts(); TEX.bill = makeBillboards();
   TEX.crowd = canvasTex(128, 64, (g, w, h) => {   // a row of fans on stadium seats: navy and gold for the home side, the odd away shirt
     g.fillStyle = '#2a2f3a'; g.fillRect(0, 0, w, h); g.fillStyle = '#20242d'; g.fillRect(0, h - 10, w, 10);
@@ -109,7 +110,7 @@ function hdTextures() {
 // 8 x 8 tiles; each tile is one window bay of one storey. The bottom strip doubles as the roof colour.
 function makeFacade(kind, seed) {
   const rng = mulberry32(seed), T = 8, P = 128, N = T * P, R = rng;
-  const WIN = { office: [16, 22, 96, 82], brick: [34, 22, 60, 80], glass: [0, 0, 128, 94], house: [30, 30, 68, 58] }[kind];
+  const WIN = { office: [16, 22, 96, 82], brick: [34, 22, 60, 80], glass: [0, 0, 128, 94], house: [30, 30, 68, 58], render: [12, 24, 104, 60], clad: [38, 26, 52, 66], lime: [42, 16, 44, 90] }[kind];
   const lit = []; for (let i = 0; i < T * T; i++) lit.push(R() < (kind === 'house' ? 0.42 : kind === 'glass' ? 0.3 : 0.36) ? (R() < 0.75 ? 'w' : 'c') : null);
   const glassGrad = (g, x, y, ww, hh, k) => { const gr = g.createLinearGradient(x, y, x + ww * 0.3, y + hh); gr.addColorStop(0, `rgb(${150 + k * 30 | 0},${168 + k * 30 | 0},${184 + k * 26 | 0})`); gr.addColorStop(0.45, `rgb(${46 + k * 10 | 0},${60 + k * 12 | 0},${78 + k * 14 | 0})`); gr.addColorStop(1, `rgb(${70 + k * 10 | 0},${86 + k * 10 | 0},${104 + k * 10 | 0})`); return gr; };
   const map = canvasTex(N, N, g => {
@@ -126,6 +127,18 @@ function makeFacade(kind, seed) {
       blotches(g, N, N, 26, '255,255,255', 40, 160, 0.05, 0.16); blotches(g, N, N, 20, '10,30,45', 40, 140, 0.08, 0.2);
     } else if (kind === 'house') {
       g.fillStyle = '#eee6d8'; g.fillRect(0, 0, N, N); specks(g, N, N, 30000, 160, 255, 0.1, 1, 3); blotches(g, N, N, 30, '120,100,80', 20, 90, 0.03, 0.08);
+    } else if (kind === 'render') {   // smooth painted render, a slab line at each floor
+      g.fillStyle = '#f2efe9'; g.fillRect(0, 0, N, N); specks(g, N, N, 16000, 200, 255, 0.07, 1, 2); blotches(g, N, N, 24, '110,100,90', 30, 120, 0.02, 0.06);
+      for (let y = 0; y < N; y += P) { g.fillStyle = 'rgba(0,0,0,.10)'; g.fillRect(0, y + P - 9, N, 9); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(0, y + P - 9, N, 2); }
+    } else if (kind === 'clad') {   // weatherboards
+      g.fillStyle = '#f3efe6'; g.fillRect(0, 0, N, N);
+      for (let y = 0; y < N; y += 8) { g.fillStyle = 'rgba(0,0,0,.16)'; g.fillRect(0, y + 6, N, 2); g.fillStyle = 'rgba(255,255,255,.4)'; g.fillRect(0, y, N, 1); }
+      specks(g, N, N, 12000, 170, 255, 0.06, 1, 2); blotches(g, N, N, 20, '90,80,60', 30, 110, 0.02, 0.06);
+    } else if (kind === 'lime') {   // Fremantle limestone: rough blocks, pale mortar
+      g.fillStyle = '#e6dcc4'; g.fillRect(0, 0, N, N);
+      const LC = ['#e9dfc6', '#dfd2b2', '#e4d8bb', '#d8caa6', '#eee5cf', '#d3c49e'];
+      for (let y = 0, row = 0; y < N; y += 16, row++) for (let x = -((row % 2) * 18); x < N; x += 36) { g.fillStyle = LC[(R() * LC.length) | 0]; g.fillRect(x + 1.5, y + 1.5, 33, 13); }
+      specks(g, N, N, 50000, 120, 230, 0.12, 1, 2); blotches(g, N, N, 50, '120,100,60', 20, 90, 0.04, 0.1);
     } else {
       g.fillStyle = '#dcd7ce'; g.fillRect(0, 0, N, N); specks(g, N, N, 30000, 130, 255, 0.1, 1, 2); blotches(g, N, N, 40, '90,80,70', 20, 100, 0.03, 0.09);
     }
@@ -148,6 +161,32 @@ function makeFacade(kind, seed) {
         if (R() < 0.3) { g.fillStyle = `rgba(${200 + R() * 40 | 0},${180 + R() * 40 | 0},${150 + R() * 30 | 0},.9)`; g.fillRect(x + wx, y + wy + 3, ww, wh * (0.2 + R() * 0.4)); }
         g.fillStyle = '#ece6da'; g.fillRect(x + wx, y + wy + wh / 2 - 2, ww, 4); g.fillRect(x + wx + ww / 2 - 1.5, y + wy, 3, wh);
         if (R() < 0.12) { g.fillStyle = '#9da1a5'; g.fillRect(x + wx + 10, y + wy + wh - 22, ww - 20, 18); g.fillStyle = '#6d7175'; for (let s = 0; s < 4; s++) g.fillRect(x + wx + 12, y + wy + wh - 20 + s * 4, ww - 24, 1.5); }
+      } else if (kind === 'render') {   // wide aluminium windows; some floors have a glass balcony
+        g.fillStyle = '#3d4247'; g.fillRect(x + wx - 3, y + wy - 3, ww + 6, wh + 6);
+        g.fillStyle = glassGrad(g, x + wx, y + wy, ww, wh, k); g.fillRect(x + wx, y + wy, ww, wh);
+        if (R() < 0.35) { g.fillStyle = `rgba(${215 + R() * 30 | 0},${205 + R() * 25 | 0},${180 + R() * 30 | 0},.85)`; g.fillRect(x + wx + (R() < 0.5 ? 0 : ww * 0.55), y + wy, ww * 0.45, wh); }
+        g.fillStyle = '#3d4247'; g.fillRect(x + wx + ww * 0.33, y + wy, 3, wh); g.fillRect(x + wx + ww * 0.66, y + wy, 3, wh);
+        if ((ty + (tx >> 1)) % 3 === 0) {
+          g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(x + 4, y + wy + wh + 2, P - 8, 5);
+          g.fillStyle = 'rgba(170,205,220,.55)'; g.fillRect(x + 6, y + wy + wh * 0.52, P - 12, wh * 0.48);
+          g.fillStyle = '#d7dadc'; g.fillRect(x + 6, y + wy + wh * 0.52, P - 12, 3); g.fillRect(x + 6, y + wy + wh * 0.52, 3, wh * 0.48); g.fillRect(x + P - 9, y + wy + wh * 0.52, 3, wh * 0.48);
+        }
+      } else if (kind === 'clad') {   // white-framed sash windows, some with fly screens and a blind
+        g.fillStyle = 'rgba(0,0,0,.2)'; g.fillRect(x + wx - 6, y + wy - 6, ww + 12, wh + 12);
+        g.fillStyle = '#fbfaf6'; g.fillRect(x + wx - 6, y + wy - 6, ww + 12, wh + 12);
+        g.fillStyle = glassGrad(g, x + wx, y + wy, ww, wh, k * 0.7); g.fillRect(x + wx, y + wy, ww, wh);
+        if (R() < 0.45) { g.fillStyle = `rgba(${225 + R() * 25 | 0},${210 + R() * 25 | 0},${170 + R() * 40 | 0},.9)`; g.fillRect(x + wx, y + wy, ww, wh * (0.25 + R() * 0.35)); }
+        if (R() < 0.4) { g.fillStyle = 'rgba(30,30,30,.25)'; g.fillRect(x + wx, y + wy + wh / 2, ww, wh / 2); }
+        g.fillStyle = '#fbfaf6'; g.fillRect(x + wx, y + wy + wh / 2 - 3, ww, 6);
+        g.fillStyle = '#e8e2d4'; g.fillRect(x + wx - 10, y + wy + wh + 6, ww + 20, 5);
+      } else if (kind === 'lime') {   // tall windows in red brick surrounds, under a little arch of brick
+        g.fillStyle = '#a5533b'; g.fillRect(x + wx - 8, y + wy - 10, ww + 16, wh + 18);
+        g.fillStyle = '#8d4331'; for (let s = 0; s < wh + 18; s += 9) { g.fillRect(x + wx - 8, y + wy - 10 + s, 8, 1.5); g.fillRect(x + wx + ww, y + wy - 10 + s, 8, 1.5); }
+        g.fillStyle = '#f4efe4'; g.fillRect(x + wx - 2, y + wy - 2, ww + 4, wh + 4);
+        g.fillStyle = glassGrad(g, x + wx, y + wy, ww, wh, k * 0.55); g.fillRect(x + wx, y + wy, ww, wh);
+        if (R() < 0.35) { g.fillStyle = `rgba(${215 + R() * 30 | 0},${195 + R() * 30 | 0},${160 + R() * 30 | 0},.9)`; g.fillRect(x + wx, y + wy, ww, wh * (0.2 + R() * 0.3)); }
+        g.fillStyle = '#f4efe4'; g.fillRect(x + wx, y + wy + wh * 0.42, ww, 4); g.fillRect(x + wx + ww / 2 - 1.5, y + wy, 3, wh);
+        g.fillStyle = '#d6c9a8'; g.fillRect(x + wx - 10, y + wy + wh + 8, ww + 20, 6);
       } else if (kind === 'glass') {
         g.fillStyle = `rgba(20,32,42,${0.82})`; g.fillRect(x, y + wh, P, P - wh);
         g.fillStyle = 'rgba(255,255,255,.08)'; g.fillRect(x, y + wh, P, 2);

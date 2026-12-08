@@ -169,6 +169,7 @@ function pedMatrices(p, P, ends) {
   M.la.setMatrixAt(s * 2, limbM(P, ends.laL[0], ends.laL[1], 0.28 * sc)); M.la.setMatrixAt(s * 2 + 1, limbM(P, ends.laR[0], ends.laR[1], 0.28 * sc));
   M.ul.setMatrixAt(s * 2, limbM(P, ends.ulL[0], ends.ulL[1], 0.42 * sc)); M.ul.setMatrixAt(s * 2 + 1, limbM(P, ends.ulR[0], ends.ulR[1], 0.42 * sc));
   M.ll.setMatrixAt(s * 2, limbM(P, ends.llL[0], ends.llL[1], 0.45 * sc)); M.ll.setMatrixAt(s * 2 + 1, limbM(P, ends.llR[0], ends.llR[1], 0.45 * sc));
+  if (p.rag && p.rag.splat) splatSquash(p, M, s);
 }
 // ----- AI -----
 const _pb = [];
@@ -298,6 +299,7 @@ function ragTick(p, R) {
     P[k] += vx; P[k + 1] += vy - g; P[k + 2] += vz;
     move = Math.max(move, Math.abs(vx) + Math.abs(vy) + Math.abs(vz));
   }
+  const vyHit = Math.min(P[1] - Q[1], P[4] - Q[4], P[25] - Q[25]) / RSTEP; let landY = null;   // head, neck or hips coming down this fast: a splat (55s-splat.js)
   const cx = P[24], cz = P[26];
   W.boxGrid.query(cx - 2.5, cz - 2.5, cx + 2.5, cz + 2.5, _pb);
   for (let it = 0; it < 6; it++) {
@@ -309,12 +311,12 @@ function ragTick(p, R) {
     }
     if (it % 2 === 1) for (let i = 0; i < n; i++) {
       const k = i * 3, r = PT_RAD[i] * p.scale, gh = heightAt(P[k], P[k + 2]) + r;
-      if (P[k + 1] < gh) { P[k + 1] = gh; Q[k + 1] = P[k + 1]; Q[k] = P[k] - (P[k] - Q[k]) * 0.7; Q[k + 2] = P[k + 2] - (P[k + 2] - Q[k + 2]) * 0.7; }
+      if (P[k + 1] < gh) { if (i < 2 || i === 8) landY = gh - r; P[k + 1] = gh; Q[k + 1] = P[k + 1]; Q[k] = P[k] - (P[k] - Q[k]) * 0.7; Q[k + 2] = P[k + 2] - (P[k + 2] - Q[k + 2]) * 0.7; }
       for (const b of _pb) {
         const y = P[k + 1]; if (y > b.h + r || (b.y0 != null && y < b.y0 - r)) continue;
         const x = P[k], z = P[k + 2];
         if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && (y > b.h - 0.35 || Q[k + 1] >= b.h + r - 0.02)) {   // on top: a floor, a roof, a crate
-          P[k + 1] = b.h + r; Q[k + 1] = P[k + 1]; Q[k] = P[k] - (P[k] - Q[k]) * 0.7; Q[k + 2] = P[k + 2] - (P[k + 2] - Q[k + 2]) * 0.7; continue;
+          if (i < 2 || i === 8) landY = b.h; P[k + 1] = b.h + r; Q[k + 1] = P[k + 1]; Q[k] = P[k] - (P[k] - Q[k]) * 0.7; Q[k + 2] = P[k + 2] - (P[k + 2] - Q[k + 2]) * 0.7; continue;
         }
         if (b.y0 != null && x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && (y < b.y0 + 0.3 || Q[k + 1] <= b.y0 - r + 0.02)) { P[k + 1] = Math.min(y, b.y0 - r); if (Q[k + 1] < P[k + 1]) Q[k + 1] = P[k + 1]; continue; }   // under it: a ceiling
         if (y > b.h) continue;
@@ -326,6 +328,7 @@ function ragTick(p, R) {
       }
     }
   }
+  if (landY !== null && vyHit < -SPLAT_V && !R.splat) { splatLand(p, landY, -vyHit); if (!p.rag) return; }
   // cars pushing the body
   for (const v of VEH.list) {
     const dx0 = cx - v.x, dz0 = cz - v.z; if (dx0 * dx0 + dz0 * dz0 > 36) continue;

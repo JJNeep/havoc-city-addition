@@ -3,11 +3,11 @@
 #   index.html         the website (GitHub Pages): libraries from vendor/, installable, plays offline
 #   sw.js, manifest.webmanifest, version.json
 # usage: python3 source/release.py <version number>
-import sys, os, json, time, hashlib
+import sys, os, re, json, time, hashlib
 SRC = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(SRC)
 ver = int(sys.argv[1])
 body = open(f'{SRC}/out/havoc-city.html').read()
-assert '__havoc' not in body, 'debug build passed to release'
+assert not re.search(r'__havoc\b', body), 'debug build passed to release'   # (the mods' own __havocModsApiP is fine)
 page = ('<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n<title>Havoc City</title>\n</head>\n<body>\n'
         + body + '\n</body>\n</html>\n')

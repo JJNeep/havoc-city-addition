@@ -227,6 +227,7 @@ function heroUpdate(dt) {
   // stepped off something really tall: switch to sky-diving so the parachute is there for you
   if (!HERO.chute && !swim && HERO.vy < -9 && p.y - gh > 12) { HERO.chute = { t: 0, free: true }; feed(APP.touch ? 'Free fall! Tap CAR to open your parachute' : 'Free fall! Press Space or F to open your parachute', 'blue'); }
   if (p.y <= gh) {
+    if (!swim && -HERO.vy > SPLAT_V && !(HERO.chute && !HERO.chute.free)) { p.y = gh; const v = -HERO.vy; HERO.vy = 0; heroSplat(p.x, gh, p.z, v); return; }   // too far, too fast: 55s-splat.js
     const lim = HERO.chute && !HERO.chute.free ? 14 : 12;
     if (HERO.vy < -lim && !swim) heroDamage((-HERO.vy - lim) * 6, 'fall');
     p.y = gh; HERO.vy = 0;

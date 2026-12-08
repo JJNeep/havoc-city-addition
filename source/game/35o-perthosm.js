@@ -390,7 +390,7 @@ function osmGroundMeshes(W, L, add) {
     if (!W.litNode(nd)) continue;
     const B = mark(nd.x, nd.z), c0 = caps[nd.id] || hw;
     for (const id of nd.edges) {
-      const e = E[id], O = N[e.a === nd.id ? e.b : e.a], l = Math.hypot(O.x - nd.x, O.z - nd.z); if (l < c0 + 8) continue;
+      const e = E[id], O = N[e.a === nd.id ? e.b : e.a], l = Math.hypot(O.x - nd.x, O.z - nd.z); if (l < c0 + 8 || e.inner) continue;   // no zebra on the links inside a big junction
       const ux = (O.x - nd.x) / l, uz = (O.z - nd.z) / l;
       for (let k = 0; k < 6; k++) { const c = -hw + 1.3 + k * (2 * hw - 2.6) / 5; quad(B, 0.019, nd.x + ux * (c0 + 1.8) - uz * c, nd.z + uz * (c0 + 1.8) + ux * c, ux, uz, 1.2, 0.42); }
       quad(B, 0.019, nd.x + ux * (c0 + 3.9) + uz * LO, nd.z + uz * (c0 + 3.9) - ux * LO, -uz, ux, 2.8, 0.25);

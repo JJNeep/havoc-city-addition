@@ -354,6 +354,7 @@ function finalizeWorld(W) {
   W.slope = !!(W.liftOff || W.hills);   // cars feel the slope: they roll back down hills and take off over crests
   for (const nd of W.nodes) { nd.deg = nd.edges.length; nd.lit = W.litNode ? W.litNode(nd) : nd.deg >= 3; nd.lightOff = rng() * 18; nd.lastState = ''; }
   roadPhases(W);
+  if (W.osm) litClusters(W);
   W.routes = new Map();
   if (n <= 400) {   // small maps: every route up front
     const D = new Float32Array(n * n).fill(1e9), NX = new Int16Array(n * n).fill(-1);
@@ -435,6 +436,7 @@ function initWorldMats() {
   WMAT.house = new THREE.MeshStandardMaterial({ map: TEX.house.map, emissiveMap: TEX.house.emis, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, vertexColors: true, roughness: 0.85, metalness: 0.0 });
   WMAT.brick = new THREE.MeshStandardMaterial({ map: TEX.brick.map, emissiveMap: TEX.brick.emis, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, vertexColors: true, roughness: 0.82, metalness: 0.05 });
   WMAT.glass = new THREE.MeshStandardMaterial({ map: TEX.glass.map, emissiveMap: TEX.glass.emis, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, vertexColors: true, roughness: 0.22, metalness: 0.55, envMapIntensity: 1.3 });
+  for (const [k, r] of [['render', 0.75], ['clad', 0.86], ['lime', 0.9]]) WMAT[k] = new THREE.MeshStandardMaterial({ map: TEX[k].map, emissiveMap: TEX[k].emis, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, vertexColors: true, roughness: r, metalness: 0.03 });
   WMAT.shopf = new THREE.MeshStandardMaterial({ map: TEX.shopf.map, emissiveMap: TEX.shopf.emis, emissive: new THREE.Color(1, 1, 1), emissiveIntensity: 0, roughness: 0.6, metalness: 0.1 });
   WMAT.stand = new THREE.MeshStandardMaterial({ map: TEX.crowd, vertexColors: true, roughness: 0.92 });
   WMAT.far = new THREE.MeshLambertMaterial({ vertexColors: true, fog: false, flatShading: true });
@@ -827,7 +829,8 @@ function buildWorldMeshes(W) {
   W.propGrid = new Grid(16, 'p'); for (const p of W.props) W.propGrid.insert(p, p.x - 1, p.z - 1, p.x + 1, p.z + 1);
   // ---- traffic lights ----
   const heads = [];
-  for (const nd of W.nodes) {
+  if (W.osm && W._eg) osmSignalHeads(W, heads);
+  else for (const nd of W.nodes) {
     if (!nd.lit) continue;
     for (const eid of nd.edges) {
       const e = W.edges[eid], O = W.nodes[e.a === nd.id ? e.b : e.a];

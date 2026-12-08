@@ -919,7 +919,7 @@ function aiTraffic(v, dt) {
   if (ai.phase === 'straight') {
     if (ai.turn !== 0) des = Math.min(des, Math.sqrt(49 + 2 * 4.5 * Math.max(0, ai.remain)));
     const B = W.nodes[ai.b];
-    if (B.lit) {
+    if (B.lit && !W.edges[ai.edge].inner) {   // inside a big junction already: through it on the light you got
       const ls = lightState(B, ai.axis), stopRemain = ai.distNode - ((B.cap || W.hw) + 4.3 + v.front);
       if ((ls === 'R' || (ls === 'Y' && stopRemain > 6)) && stopRemain > -1.2) des = Math.min(des, Math.max(0, stopRemain * 0.85));
     }
