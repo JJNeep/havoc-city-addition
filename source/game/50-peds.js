@@ -223,7 +223,7 @@ function pedMove(p, desH, sp, dt, run) {
   p.running = !!run;
   p.phase += p.sp * dt * TAU / (run ? 2.4 : 1.4);
   const hit = pedPushOut(p);
-  p.y = lerp(p.y, heightAt(p.x, p.z), damp(15, dt));
+  HCTX = p.y; p.y = lerp(p.y, heightAt(p.x, p.z), damp(15, dt));
   return hit;
 }
 function pedAI(p, dt) {

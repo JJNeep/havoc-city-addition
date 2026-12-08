@@ -36,9 +36,10 @@ class Grid {
     return out;
   }
 }
-function heightAt(x, z) {
+function heightAt(x, z, y) {
   if (!W) return 0;
-  if (W.waters && waterAt(x, z)) return WATER_BED;
+  if (W.waters && waterAt(x, z)) return W.lay ? layAt(x, z, y === undefined ? HCTX : y, WATER_BED) : WATER_BED;
+  const tg = W.terr ? terrainAt(x, z) : 0;   // the real ground (35m-mapv2.js); everything below sits on it
   let h = 0; const bg = W.blockGrid;
   const a = bg.m.get(bg.k(Math.floor(x / bg.c), Math.floor(z / bg.c)));
   if (a) for (const b of a) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) { h = b.h; break; }
@@ -49,8 +50,9 @@ function heightAt(x, z) {
   }
   const sg = W.shapeGrid;   // smooth terrain pieces (Testing Zone)
   if (sg) { const sa = sg.m.get(sg.k(Math.floor(x / sg.c), Math.floor(z / sg.c))); if (sa) for (const s of sa) if (x >= s.bx0 && x <= s.bx1 && z >= s.bz0 && z <= s.bz1) { const y = s.h(x, z); if (y > h) h = y; } }
-  if (W.hills && x > HILL.X0) { const y = hillsAt(x, z); if (y > h) h = y; }   // the hills east of Perth (35h-hills.js)
-  return h;
+  if (tg) h += tg;
+  if (W.hills && x > HILL.X0) { const yh = hillsAt(x, z); if (yh > h) h = yh; }   // the hills east of Perth (35h-hills.js)
+  return W.lay ? layAt(x, z, y === undefined ? HCTX : y, h) : h;
 }
 function lightState(n, axis) {
   const t = (GT + n.lightOff) % 18;
@@ -169,9 +171,9 @@ function genWorld(id) {
 function addTree(W, type, x, z, s) {
   { const ps = PUG_SITES[W.id]; if (ps && Math.hypot(x - ps[0], z - ps[1]) < 6) return; }   // keep the secret pug in the open
   const t = { type, x, z, s: s || 1, r: W.rng() * TAU }; W.trees.push(t);
-  const r = type === 'oak' ? 0.4 : 0.32, gy = W.hills && x > HILL.X0 ? hillsAt(x, z) : 0;
+  const r = type === 'oak' ? 0.4 : 0.32, gy = W.hills && x > HILL.X0 ? hillsAt(x, z) : W.terr ? terrainAt(x, z) : 0;
   const bx = W.addBox(x - r, z - r, x + r, z + r, gy + (type === 'cactus' ? 3 : 6), 'tree'); bx.tree = t;   // 61t-breakables.js knocks it over
-  if (gy > 0.5) bx.y0 = gy - 1;   // up in the hills the trunk starts at the ground, not at sea level
+  if (gy > 0.5) bx.y0 = gy - 1; bx.terr = 1;   // up in the hills the trunk starts at the ground, not at sea level
 }
 function cityBlock(W, b, rng) {
   const ix0 = b.x0 + 3.4, ix1 = b.x1 - 3.4, iz0 = b.z0 + 3.4, iz1 = b.z1 - 3.4;

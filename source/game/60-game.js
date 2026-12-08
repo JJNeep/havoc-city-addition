@@ -236,7 +236,7 @@ function camOcclude(sx, sz, sy, tx, tz) {
 const CAM_MODES = [{ d: 7.4, h: 2.7, look: 3.5, name: 'Chase' }, { d: 12, h: 4.4, look: 4, name: 'Far chase' }, { d: 0, h: 0, look: 0, name: 'Hood' }];
 function resetCamera() { const P = PF(); if (!P) return; CAM.h = P.h; CAM.y = P.y + 3; }
 function updateCamera(dt) {
-  const F = PF(); if (!F) return;
+  const F = PF(); if (!F) return; HCTX = F.y;
   CAM.fpFoot = false; CAM.fpBike = false; CAM.roll = 0;
   if (CAM.free) { camera.position.set(...CAM.free[0]); camera.lookAt(...CAM.free[1]); sky.position.copy(camera.position); return; }
   if (AC.view) { acCamera(); return; }   // looking through the gunship's sight (59a-gunship.js)
@@ -693,7 +693,7 @@ function loadWorld(id) {
   W = genWorld(id);
   DECALS.clear();
   W.group = buildWorldMeshes(W); W.group.matrixAutoUpdate = false; scene.matrixAutoUpdate = false; scene.add(W.group);   // neither ever moves: then the thousands of static tiles inside skip their matrix sums each frame
-  buildShops(); initStructs(); termsFind(); osmbInit(); towersInit(); termsInit(); hillsInit(); namesInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
+  buildShops(); initStructs(); termsFind(); osmbInit(); towersInit(); termsInit(); hillsInit(); v2Init(); namesInit(); initPlanes(); initPug(); initConstruct(); initBreakables(); initTerminal(); initStadiumGame(); if (KIDS.list.length) hideKids(); KIDS.school = null; HERO.web = null; HERO.fly = false;
   for (const pk of W.parked) { const v = new Vehicle(pk.cfg ? Object.assign(randomTrafficCfg(), pk.cfg) : randomTrafficCfg(), 'parked'); v.place(pk.x, pk.z, pk.h, 0); if (pk.showroom) { v.showroom = true; v.locked = true; } if (pk.plate) plateQuiet(v, pk.plate); VEH.list.push(v); }
   spawnForSale(); clearThieves();
   APP.worldId = id;
@@ -828,6 +828,7 @@ function gameUpdate(rdt) {
   vehiclePropHits(); updateProps(dt); updateBoom(dt); updateStructs(dt); updateGunship(dt);
   if (OSMB.on) { const F = PF(); osmbStream(dt, camera.position.x, camera.position.z, 0, F ? F.x : camera.position.x, F ? F.z : camera.position.z); }
   if (HILL.on) hillsStream(camera.position.x, camera.position.z);
+  if (TERR.on) terrStream(camera.position.x, camera.position.z);
   updateShops(dt); updateStores(dt); updateExtras(dt); updateMilitary(dt); updateAirport(dt); updateKids(dt); updateGfx(dt); updatePeds(dt); syncChute(dt); updateDebris(dt); updateRubble(dt); updateBreakables(dt); updateVox(dt); updateWeapons(dt); updateLoot(dt); invUpdate(dt); updateQuests(dt); updateFood(dt); updateBeach(dt); updateTerms(dt);
   updateWanted(dt); manageTraffic(dt); updateHeli(dt); updateMissions(dt); updateTestZone(dt);
   for (const v of VEH.list) { vehicleWater(v, dt); v.syncModel(dt); vehicleEffects(v, dt); }
@@ -959,6 +960,7 @@ function renderSettings() {
     body.appendChild(row);
   }
   body.appendChild(soundCredits());
+  body.appendChild(mapCredits());
 }
 function onSettingChange(k) {
   if (k === 'volume') SFX.setVolume(settings.volume);

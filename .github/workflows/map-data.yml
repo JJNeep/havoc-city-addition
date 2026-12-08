@@ -1,0 +1,51 @@
+# Downloads the map inputs (the build sandbox can't reach these hosts), rebuilds PERTH_OSM v2 and the game, and commits
+# the result. Run it from the Actions tab: "Map data (Perth v2)" -> Run workflow.
+name: Map data (Perth v2)
+on:
+  workflow_dispatch:
+    inputs:
+      fetch:
+        description: 'Inputs to download: any of dem roads ms (empty = use what is already in source/data)'
+        default: 'dem roads ms'
+      grid:
+        description: 'Terrain grid: auto, 5, 10 or 20 (metres)'
+        default: 'auto'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install numpy scipy pillow
+      - name: Download and clip the inputs
+        if: ${{ inputs.fetch != '' }}
+        env:
+          FETCH: ${{ inputs.fetch }}
+        run: python3 source/tools/map/fetch_inputs.py $FETCH
+      - name: Build the map data
+        env:
+          GRID: ${{ inputs.grid }}
+        run: python3 source/tools/map/build.py --grid "$GRID"
+      - name: Build the game
+        run: |
+          cd source && ./build.sh
+          python3 release.py "$(python3 -c "import json; print(json.load(open('../version.json'))['version'])")"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: map-report
+          path: source/tools/map/report.json
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for f in source/data/*; do
+            if [ "$(stat -c%s "$f")" -lt 25000000 ]; then git add "$f"; else echo "Not committing $f: over 25 MB"; fi
+          done
+          git add source/tools/map/inputs.json source/tools/map/report.json source/game/35o-perth-osm-data.js Havoc-City.html index.html sw.js version.json manifest.webmanifest
+          git commit -m "Map data: rebuilt from fresh inputs" || echo "Nothing changed"
+          git push

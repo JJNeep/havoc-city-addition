@@ -1,0 +1,132 @@
+{
+ "v1": {
+  "deflated": 2331741,
+  "check": "decode->encode gives the identical payload"
+ },
+ "footprints": "skipped (no ms-footprints.geojsonl.gz)",
+ "tag_coverage": {
+  "edges": 56428,
+  "matched_to_osm_way": 0.0,
+  "with_lanes": 0.0,
+  "with_width": 0.0,
+  "tunnels": 0,
+  "osm_bridges": 0,
+  "roundabout_edges": 0,
+  "link_edges": 0
+ },
+ "terrain": "no DEM: flat ground at 0.2 m (20 m grid), only cut where roads climb onto bridges",
+ "road_profiles": {
+  "nodes": 45016,
+  "bridge_edges": 365,
+  "tunnel_edges": 0,
+  "edges_over_grade": 101,
+  "max_cut_fill_m": 9.0
+ },
+ "houses": {
+  "types": {
+   "brick_tile_hip": 41771,
+   "federation_cottage": 25262,
+   "walkup_flats": 5542,
+   "modern_two_storey": 5395,
+   "shops": 4855,
+   "villa_units": 4248,
+   "warehouse": 4173,
+   "garage_carport": 4046,
+   "civic": 780,
+   "office": 291,
+   "apartment_tower": 182,
+   "townhouse_row": 66,
+   "named_tower": 21
+  },
+  "by_suburb": {
+   "Mount Lawley": {
+    "federation_cottage": 994,
+    "brick_tile_hip": 681,
+    "walkup_flats": 224,
+    "villa_units": 124,
+    "garage_carport": 75,
+    "shops": 57,
+    "civic": 12,
+    "warehouse": 7,
+    "apartment_tower": 3,
+    "townhouse_row": 2,
+    "office": 2,
+    "modern_two_storey": 1
+   },
+   "Floreat": {
+    "brick_tile_hip": 967,
+    "villa_units": 439,
+    "modern_two_storey": 322,
+    "garage_carport": 231,
+    "walkup_flats": 43,
+    "shops": 38,
+    "warehouse": 10,
+    "civic": 3,
+    "office": 3,
+    "townhouse_row": 3
+   },
+   "Northbridge": {
+    "shops": 841,
+    "federation_cottage": 655,
+    "brick_tile_hip": 201,
+    "garage_carport": 176,
+    "walkup_flats": 124,
+    "modern_two_storey": 68,
+    "civic": 58,
+    "office": 49,
+    "apartment_tower": 37,
+    "warehouse": 30,
+    "named_tower": 16,
+    "villa_units": 12,
+    "townhouse_row": 2
+   },
+   "Scarborough": {
+    "brick_tile_hip": 79,
+    "walkup_flats": 36,
+    "shops": 16,
+    "modern_two_storey": 14,
+    "garage_carport": 7,
+    "villa_units": 5,
+    "warehouse": 1,
+    "apartment_tower": 1
+   },
+   "Subiaco": {
+    "federation_cottage": 1373,
+    "garage_carport": 536,
+    "brick_tile_hip": 447,
+    "shops": 351,
+    "walkup_flats": 88,
+    "villa_units": 61,
+    "modern_two_storey": 54,
+    "warehouse": 46,
+    "office": 34,
+    "civic": 26,
+    "apartment_tower": 4
+   },
+   "Morley": {
+    "brick_tile_hip": 648,
+    "walkup_flats": 80,
+    "modern_two_storey": 71,
+    "villa_units": 61,
+    "warehouse": 46,
+    "shops": 45,
+    "civic": 8,
+    "garage_carport": 8,
+    "office": 7
+   }
+  },
+  "overrides_applied": 0
+ },
+ "sections_deflated": {
+  "terrain": 14972,
+  "node_heights": 1350,
+  "edges": 2846,
+  "house_types": 130987,
+  "building_bases": 986,
+  "source": 110
+ },
+ "total_deflated": 2501007,
+ "total_base64": 3334676,
+ "budget_ok": true,
+ "seconds": 13.4
+}

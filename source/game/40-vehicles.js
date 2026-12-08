@@ -46,7 +46,7 @@ class Vehicle {
     const i = VEH.list.indexOf(this); if (i >= 0) VEH.list.splice(i, 1);
   }
   syncModel(dt) {
-    const upright = this.onGround && !this.tumble && !this.flipped && !this.loop;
+    HCTX = this.y; const upright = this.onGround && !this.tumble && !this.flipped && !this.loop;
     this.ry = upright && dt ? clamp(lerp(this.ry, this.y, damp(16, dt)), this.y - 0.1, this.y + 0.1) : this.y; // soft suspension over kerbs (never more than a hand's width, so a fast climb up a ramp doesn't sink the car into it)
     const o = this.obj; o.rotation.y = this.h;
     const fx = Math.sin(this.h), fz = Math.cos(this.h), hb = this.st.wb / 2;
@@ -119,7 +119,7 @@ class Vehicle {
 // standing on is kept in _vRoofB so a hard landing can go through a roof (roofSmash)
 const _vgb = []; let _vRoofB = null;
 function vehGround(v) {
-  const g = heightAt(v.x, v.z); _vRoofB = null;
+  HCTX = v.y; const g = heightAt(v.x, v.z); _vRoofB = null;
   if (v.y < g + 0.3) return g;   // on the street: nothing to look for
   let h = g; W.boxGrid.query(v.x - 0.2, v.z - 0.2, v.x + 0.2, v.z + 0.2, _vgb);
   for (const b of _vgb) if (!b.gone && b.h > h && b.h <= v.y + 0.6 && v.x > b.x0 && v.x < b.x1 && v.z > b.z0 && v.z < b.z1) { h = b.h; _vRoofB = b; }
@@ -139,6 +139,7 @@ function roofSmash(v, b, gh, imp) {
   return true;
 }
 function stepVehicle(v, dt) {
+  HCTX = v.y;
   if (v.remote) return;
   if (v.loop) { loopStep(v, dt); return; }
   if (v.zapT > 0) { v.zapT -= dt; v.input.throttle = 0; v.input.nitro = 0; v.input.jet = 0; }   // struck by lightning: the electrics are out

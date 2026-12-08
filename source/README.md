@@ -9,12 +9,15 @@ The game is plain JavaScript and three.js (r128), split into numbered files in `
 | `game/00-head.html` | Page markup and CSS (menu, HUD, garage, settings, map) |
 | `game/10-core.js` ... `game/70-missions.js` | The game, in load order (see `build.sh` for the exact order) |
 | `game/13-sounds.js` | The 51 sound effects as embedded MP3s, with loop points, loudness trims and credits |
+| `game/35m-mapv2.js` | Perth v2: terrain, road heights and widths, bridges and tunnels as layered surfaces, house types, the I key (building id) |
 | `game/98-debug.js` | Debug hooks (`window.__havoc`), only in the test build |
 | `game/99-boot.js` | Start-up |
 | `build.sh` | Builds `out/havoc-city.html` (the claude.ai page) and `out/dbg.html` (with debug hooks) |
 | `release.py` | Makes the published files at the top of the repo: `Havoc-City.html`, `index.html`, `sw.js`, `manifest.webmanifest`, `version.json` |
 | `tests/` | Playwright test scripts (`run*.js`), one per feature, plus mock multiplayer rooms |
 | `tools/` | Scripts used to find, cut and encode the sounds (`mksnd.py`) and draw the app icon (`mkicon.py`) |
+| `tools/map/` | The map builder: makes `game/35o-perth-osm-data.js` (PERTH_OSM v2) from the pinned inputs in `data/` (see its README) |
+| `data/` | The map builder's inputs (each under 25 MB) |
 | `macapp/` | The Mac app: an Electron window that loads the website, with the game built in as an offline fallback |
 
 ## Build

@@ -215,7 +215,7 @@ function heroUpdate(dt) {
   p.sp = lerp(p.sp, HERO.rbx ? target * Math.max(0.35, rbxMag) : target, damp(swim ? 4 : 9, dt));
   const mvH = HERO.rbx && HERO.mvYaw !== undefined ? HERO.mvYaw : p.h;
   p.x += Math.sin(mvH) * p.sp * dt; p.z += Math.cos(mvH) * p.sp * dt;
-  const gh = swim ? SWIM_Y + Math.sin(GT * 2.2) * 0.05 : Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, p.y));
+  HCTX = p.y; const gh = swim ? SWIM_Y + Math.sin(GT * 2.2) * 0.05 : Math.max(heightAt(p.x, p.z), roofAt(p.x, p.z, p.y));
   if (I.jump && !swim && p.y <= gh + 0.06 && HERO.vy <= 0) HERO.vy = 5.4;
   const C2 = HERO.chute;
   if (C2 && C2.free) HERO.vy = Math.max(HERO.vy - 16 * dt, fwd > 0 ? -44 : -36);

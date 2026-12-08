@@ -29,3 +29,4 @@ Object.assign(window.__havoc, { SPAWN, spawnSpots, spawnSnap, openSpawn, closeSp
 if (navigator.webdriver) SPAWN.auto = true;
 // v48 God mode
 Object.assign(window.__havoc, { GOD, godOn, godUpdate, openGod, godClose, godCar, godPlane, godGun, godTabs, godCarRain, godClearWanted, wreckVehicle, damageVehicle, vehicleImpact, crashPlane, damagePlane, heroDamage, saveSettings, settings, PLANE_DEFS, BODIES, APP, wreckVehicle, godOut, godPlaneSave });
+Object.assign(window.__havoc, { TERR, V2, terrainAt, layAt, v2BuildingAhead, OSMB, PERTH_OSM, setHCTX: y => { HCTX = y; } });

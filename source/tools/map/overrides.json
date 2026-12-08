@@ -1,0 +1,4 @@
+{
+ "_how": "building id -> house type and settings. Find an id in game with the I key (debug info) while looking at a building. Types: brick_tile_hip, federation_cottage, modern_two_storey, villa_units, townhouse_row, walkup_flats, apartment_tower, shops, warehouse, office, civic, garage_carport, named_tower. roof: hip|gable|flat|skillion; garage: false|left|right; storeys 1-4; verandah true|false",
+ "buildings": {}
+}

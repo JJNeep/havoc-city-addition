@@ -88,6 +88,8 @@ function perthOSMData() {
   // points of interest
   { const n = u(); D.poi = new Array(n); let X = 0, Z = 0;
     for (let i = 0; i < n; i++) { const k = P.poiKinds[u()]; X += zz(); Z += zz(); D.poi[i] = { k, x: X / 2, z: Z / 2, a: u(), n: P.poiNames[i] || '' }; } }
+  // v2: the builder's extra sections (terrain, road heights and widths, house types...), unpacked in 35m-mapv2.js
+  if (P.v >= 2) { D.ext = {}; for (let n = u(); n > 0; n--) { const tag = u(), len = u(); D.ext[tag] = buf.subarray(p, p + len); p += len; } v2Unpack(D, D.B.n); }
   // buildings by 256 m tile, for streaming, the map and the collision tiles
   { const B = D.B, T = OSM_BT, [X0, , Z0] = P.bounds, NX = Math.ceil((P.bounds[1] - X0) / T), NZ = Math.ceil((P.bounds[3] - Z0) / T), cells = new Int32Array(NX * NZ + 1), key = new Int32Array(B.n);
     for (let i = 0; i < B.n; i++) { const cx = (B.bx[i * 4] + B.bx[i * 4 + 2]) / 2, cz = (B.bx[i * 4 + 1] + B.bx[i * 4 + 3]) / 2, k = clamp(Math.floor((cz - Z0) / T), 0, NZ - 1) * NX + clamp(Math.floor((cx - X0) / T), 0, NX - 1); key[i] = k; cells[k + 1]++; }
@@ -139,6 +141,7 @@ function genPerthOSM(W, rng, addNode, addEdge) {
     if (e.cls >= 5) e.noPed = true;
   }
   hillsSetup(W, addNode, addEdge);   // the Darling Scarp beyond the east edge, and the roads up it (35h-hills.js)
+  v2Setup(W);   // terrain, road heights and widths, bridges and tunnels (35m-mapv2.js)
   for (const nd of W.nodes) nd.major = nd.edges.some(id => W.edges[id].major);
   W.litNode = nd => { if (nd.hill || nd.edges.length < 3) return false; let m = 0, big = false; for (const id of nd.edges) { const c = W.edges[id].cls; if (c >= 1 && c <= 4) m++; if (c >= 2 && c <= 4) big = true; if (c === 5) return false; } return m >= 2 && big; };
   // bridges: a deck wherever a road runs over the water
@@ -153,7 +156,7 @@ function genPerthOSM(W, rng, addNode, addEdge) {
       const s = k * e.len / n, x = A.x + ux * s, z = A.z + uz * s, w = wet(x, z) || wet(x - uz * hw, z + ux * hw) || wet(x + uz * hw, z - ux * hw);
       if (w && s0 < 0) s0 = s;
       if ((!w || k === n) && s0 >= 0) { const s1 = w ? e.len : s, a = Math.max(0, s0 - 8), b = Math.min(e.len, s1 + 8);
-        addDeck(W, A.x + ux * a, A.z + uz * a, A.x + ux * b, A.z + uz * b, hw + 0.8); W.bridges.push({ e, ax: A.x + ux * a, az: A.z + uz * a, bx: A.x + ux * b, bz: A.z + uz * b, w0: s0 - a, w1: s1 - a, ux, uz }); s0 = -1; }
+        addDeck(W, A.x + ux * a, A.z + uz * a, A.x + ux * b, A.z + uz * b, (e.hw || hw) + 0.8); W.bridges.push({ e, ax: A.x + ux * a, az: A.z + uz * a, bx: A.x + ux * b, bz: A.z + uz * b, w0: s0 - a, w1: s1 - a, ux, uz }); s0 = -1; }
     }
   }
   osmPlaces(W, rng);
@@ -319,8 +322,10 @@ function osmAcc(T) {
     // a flat triangle at height y, turned to face up
     tri(b, y, ax, az, au, av, bx, bz, bu, bv, cx, cz, cu, cv) {
       if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0) { let t = bx; bx = cx; cx = t; t = bz; bz = cz; cz = t; t = bu; bu = cu; cu = t; t = bv; bv = cv; cv = t; }
+      if (TERR.on) { terrDrape(this.tri3, y, [ax, az, au, av], [bx, bz, bu, bv], [cx, cz, cu, cv], 0); return; }
       b.p.push(ax, y, az, bx, y, bz, cx, y, cz); b.uv.push(au, av, bu, bv, cu, cv);
     },
+    tri3: null,   // a triangle with its own height at each corner (set by osmGroundMeshes)
     get,
     geos(layer) {
       const out = [];
@@ -328,6 +333,7 @@ function osmAcc(T) {
         if (b.layer !== layer || !b.p.length) continue;
         const g = new THREE.BufferGeometry(), n = b.p.length / 3, nor = new Float32Array(n * 3); for (let i = 0; i < n; i++) nor[i * 3 + 1] = 1;
         g.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uv, 2));
+        if (TERR.on) { g.computeVertexNormals(); g.attributes.position.terrDone = true; }
         out.push(g);
       }
       return out;
@@ -336,7 +342,13 @@ function osmAcc(T) {
 }
 const OSM_GROUND = { 1: ['grass', 0.004], 2: ['grass', 0.004], 3: ['sand', 0.006], 4: ['grass', 0.0045], 5: ['grass', 0.005], 6: ['lot', 0.007], 7: ['lot', 0.0065], 8: ['grass', 0.004], 9: ['dirt', 0.006], 10: ['dirt', 0.003] };
 function osmGroundMeshes(W, L, add) {
-  const hw = W.hw, A = osmAcc(W.big.tile), N = W.nodes, E = W.edges;
+  const hw0 = W.hw, A = osmAcc(W.big.tile), N = W.nodes, E = W.edges, ehw = e => e.hw || hw0;
+  let cur = null; A.tri3 = (ax, ay, az, au, av, bx, by, bz, bu, bv, cx, cy, cz, cu, cv) => {
+    if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0) { let t = bx; bx = cx; cx = t; t = by; by = cy; cy = t; t = bz; bz = cz; cz = t; t = bu; bu = cu; cu = t; t = bv; bv = cv; cv = t; }
+    cur.p.push(ax, ay, az, bx, by, bz, cx, cy, cz); cur.uv.push(au, av, bu, bv, cu, cv);
+  };
+  { const tri = A.tri; A.tri = function (b, ...r) { cur = b; return tri.call(A, b, ...r); }; }
+  const nhw = nd => { let m = 0; for (const id of nd.edges) m = Math.max(m, ehw(E[id])); return m || hw0; };
   // per edge, how far short of each end its strip stops, on its left (+) and right (-) edge
   const trim = new Float32Array(E.length * 4);   // [a+, a-, b+, b-]
   const caps = new Float32Array(N.length), patch = new Uint8Array(N.length);
@@ -346,6 +358,7 @@ function osmGroundMeshes(W, L, add) {
     const deg = nd.edges.length; if (!deg) continue;
     const D = nd.edges.map(id => { const e = E[id], [ux, uz] = nrm(e), s = e.a === nd.id ? 1 : -1; return { e, dx: ux * s, dz: uz * s, a: Math.atan2(uz * s, ux * s) }; });
     if (deg === 1) continue;
+    const hw = nhw(nd);
     if (deg === 2) {
       const [p, q] = D, det = -p.dx * q.dz + q.dx * p.dz;
       if (Math.abs(det) < 1e-4) continue;   // runs dead straight through
@@ -366,8 +379,8 @@ function osmGroundMeshes(W, L, add) {
   }
   // road strips
   for (const e of E) {
-    if (e.hill) continue;
-    const a = N[e.a], b = N[e.b], [ux, uz] = nrm(e), nx = -uz, nz = ux, o = e.id * 4;
+    if (e.hill || e.lay) continue;   // bridges and tunnels are drawn at their own heights (35m-mapv2.js)
+    const hw = ehw(e), a = N[e.a], b = N[e.b], [ux, uz] = nrm(e), nx = -uz, nz = ux, o = e.id * 4;
     let ap = trim[o], am = trim[o + 1], bp = trim[o + 2], bm = trim[o + 3];
     const room = e.len - 0.2;
     if (ap + bp > room) { const f = room / (ap + bp); ap *= f; bp *= f; } if (am + bm > room) { const f = room / (am + bm); am *= f; bm *= f; }
@@ -378,9 +391,9 @@ function osmGroundMeshes(W, L, add) {
   }
   // junction patches, and the zebra crossings and stop lines where there are lights
   for (const nd of N) {
-    if (!patch[nd.id] || nd.hill) continue;
+    if (!patch[nd.id] || nd.hill || nd.lay) continue;
     const cap = caps[nd.id], pts = [];
-    for (const id of nd.edges) { const e = E[id], O = N[e.a === nd.id ? e.b : e.a], l = Math.hypot(O.x - nd.x, O.z - nd.z) || 1, ux = (O.x - nd.x) / l, uz = (O.z - nd.z) / l, t = Math.min(cap, l), px = -uz * hw, pz = ux * hw; pts.push([nd.x + ux * t + px, nd.z + uz * t + pz], [nd.x + ux * t - px, nd.z + uz * t - pz], [nd.x + px, nd.z + pz], [nd.x - px, nd.z - pz]); }
+    for (const id of nd.edges) { const e = E[id], hw = ehw(e), O = N[e.a === nd.id ? e.b : e.a], l = Math.hypot(O.x - nd.x, O.z - nd.z) || 1, ux = (O.x - nd.x) / l, uz = (O.z - nd.z) / l, t = Math.min(cap, l), px = -uz * hw, pz = ux * hw; pts.push([nd.x + ux * t + px, nd.z + uz * t + pz], [nd.x + ux * t - px, nd.z + uz * t - pz], [nd.x + px, nd.z + pz], [nd.x - px, nd.z - pz]); }
     const H = hull2(pts); if (H.length < 3) continue;
     const B = A.get('asph', nd.x, nd.z);
     for (let i = 1; i + 1 < H.length; i++) A.tri(B, 0.015, H[0][0], H[0][1], H[0][0] / 16, H[0][1] / 16, H[i][0], H[i][1], H[i][0] / 16, H[i][1] / 16, H[i + 1][0], H[i + 1][1], H[i + 1][0] / 16, H[i + 1][1] / 16);
@@ -388,7 +401,7 @@ function osmGroundMeshes(W, L, add) {
   const mark = A.get.bind(null, 'mark'), quad = (B, y, cx, cz, ux, uz, hl, hwid) => { const nx = -uz, nz = ux; A.tri(B, y, cx - ux * hl - nx * hwid, cz - uz * hl - nz * hwid, 0, 0, cx + ux * hl - nx * hwid, cz + uz * hl - nz * hwid, 0, 0, cx + ux * hl + nx * hwid, cz + uz * hl + nz * hwid, 0, 0); A.tri(B, y, cx - ux * hl - nx * hwid, cz - uz * hl - nz * hwid, 0, 0, cx + ux * hl + nx * hwid, cz + uz * hl + nz * hwid, 0, 0, cx - ux * hl + nx * hwid, cz - uz * hl + nz * hwid, 0, 0); };
   for (const nd of N) {
     if (!W.litNode(nd)) continue;
-    const B = mark(nd.x, nd.z), c0 = caps[nd.id] || hw;
+    const hw = nhw(nd), B = mark(nd.x, nd.z), c0 = caps[nd.id] || hw;
     for (const id of nd.edges) {
       const e = E[id], O = N[e.a === nd.id ? e.b : e.a], l = Math.hypot(O.x - nd.x, O.z - nd.z); if (l < c0 + 8 || e.inner) continue;   // no zebra on the links inside a big junction
       const ux = (O.x - nd.x) / l, uz = (O.z - nd.z) / l;
@@ -398,8 +411,8 @@ function osmGroundMeshes(W, L, add) {
   }
   // footpaths beside the streets (not the freeways)
   for (const e of E) {
-    if (e.cls >= 4 || e.br || e.hill || e.len < 8) continue;
-    const a = N[e.a], b = N[e.b], [ux, uz] = nrm(e), nx = -uz, nz = ux, B = A.get('side', (a.x + b.x) / 2, (a.z + b.z) / 2), x0 = a.x - ux * 2, z0 = a.z - uz * 2, x1 = b.x + ux * 2, z1 = b.z + uz * 2;
+    if (e.cls >= 4 || e.br || e.lay || e.hill || e.len < 8) continue;
+    const hw = ehw(e), a = N[e.a], b = N[e.b], [ux, uz] = nrm(e), nx = -uz, nz = ux, B = A.get('side', (a.x + b.x) / 2, (a.z + b.z) / 2), x0 = a.x - ux * 2, z0 = a.z - uz * 2, x1 = b.x + ux * 2, z1 = b.z + uz * 2;
     for (const s of [1, -1]) {
       const i0 = hw * s, i1 = (hw + 2.4) * s, p = [[x0 + nx * i0, z0 + nz * i0], [x1 + nx * i0, z1 + nz * i0], [x1 + nx * i1, z1 + nz * i1], [x0 + nx * i1, z0 + nz * i1]];
       A.tri(B, 0.006, p[0][0], p[0][1], p[0][0] / 3, p[0][1] / 3, p[1][0], p[1][1], p[1][0] / 3, p[1][1] / 3, p[2][0], p[2][1], p[2][0] / 3, p[2][1] / 3);
@@ -437,13 +450,14 @@ function osmEdgeLoops(W, loops) {
     return true;
   };
   for (const e of W.edges) {
-    if (e.cls > 3 || e.br || e.hill || e.len < 26) continue;
-    const a = N[e.a], b = N[e.b], ux = (b.x - a.x) / e.len, uz = (b.z - a.z) / e.len, nx = -uz, nz = ux, s0 = hw + 3, s1 = e.len - hw - 3, R = hw * 2 + 3;
+    if (e.cls > 3 || e.br || e.lay || e.hill || e.len < 26) continue;
+    const ehw = e.hw || hw;   // its own width (35m-mapv2.js)
+    const a = N[e.a], b = N[e.b], ux = (b.x - a.x) / e.len, uz = (b.z - a.z) / e.len, nx = -uz, nz = ux, s0 = ehw + 3, s1 = e.len - ehw - 3, R = ehw * 2 + 3;
     W.edgeGrid.query(Math.min(a.x, b.x) - R, Math.min(a.z, b.z) - R, Math.max(a.x, b.x) + R, Math.max(a.z, b.z) + R, q);
     oth.length = 0; for (const o of q) { if (o === e) continue; const A = N[o.a], B = N[o.b], dx = B.x - A.x, dz = B.z - A.z; oth.push(A.x, A.z, dx, dz, dx * dx + dz * dz || 1); }
     const n = Math.max(1, Math.ceil((s1 - s0) / STEP));
     for (const sd of [1, -1]) {
-      const o = (hw + 1.1) * sd, o2 = (hw + 1.7) * sd, om = (hw + 1.4) * sd, P = (s, w) => [a.x + ux * s + nx * w, a.z + uz * s + nz * w];
+      const o = (ehw + 1.1) * sd, o2 = (ehw + 1.7) * sd, om = (ehw + 1.4) * sd, P = (s, w) => [a.x + ux * s + nx * w, a.z + uz * s + nz * w];
       let sA = -1, sB = -1;
       for (let i = 0; i <= n + 1; i++) {
         const s = s0 + (s1 - s0) * Math.min(i, n) / n, ok = i <= n && clear(a.x + ux * s + nx * om, a.z + uz * s + nz * om);

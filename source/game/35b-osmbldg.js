@@ -102,6 +102,8 @@ function osmbShape(D, id, n) {
   else { const r = R(2); S.wall = r < 0.5 ? 'brick' : r < 0.8 ? 'lime' : 'render'; S.col = osmbPick(id, 3, S.wall === 'brick' ? OSMB_COL.civic : OSMB_COL[OSMB_WALLCOL[S.wall]]); S.roofCol = osmbPick(id, 4, OSMB_COL.roofFlat); }
   // a parapet round the flat roofs of anything bigger than a house (with plant and air-conditioners on top)
   S.par = !S.hip && t !== 0 && t !== 6 && t !== 4 && S.wallH > 5.5 && S.area > 60 ? (S.wall === 'glass' ? 1.3 : 0.9) : 0;
+  v2HouseShape(D, id, S);   // the builder's house type (35m-mapv2.js)
+  [S.base, S.skirt] = v2Base(D, id);
   if (id >= 0 && (TWR_LOOK.has(id) || ATRM.look.has(id))) { towerLook(id, S); S.par = 0; }   // BHP, Central Park and the rest (35t-towers.js)
   S.top = S.wallH + S.rise + S.par;
   return S;
@@ -246,6 +248,7 @@ function osmbEmit(D, id, bufs) {
   const st = {}; for (const m of used) st[m] = bufs[m].v;
   if (S.shop) { osmbWalls(bufs, n, 0, 4.4, 'shopf', _rcol.setRGB(1, 1, 1), ou, 0); osmbWalls(bufs, n, 4.4, S.wallH, S.wall, _ocol, ou, ov); }
   else osmbWalls(bufs, n, 0, S.wallH, S.wall, _ocol, ou, ov);
+  if (S.skirt > 0.05) osmbWalls(bufs, n, -S.skirt, 0, S.shop ? 'shopf' : S.wall, _ocol, ou, ov);   // down to the ground on its low side
   if (S.par) {   // the parapet: a band of trim, a shade off the walls
     const tr = osmbLin(S.col).clone().multiplyScalar(osmbRand(id, 12) < 0.5 ? 0.72 : 1.08);
     osmbWalls(bufs, n, S.wallH, S.wallH + S.par, 'roof', tr, 0, 0); osmbWallsIn(bufs.roof, n, S.wallH, S.wallH + S.par, tr.multiplyScalar(0.8));
@@ -256,6 +259,8 @@ function osmbEmit(D, id, bufs) {
   else if (S.hip) osmbHipRoof(bufs, S.obb, S.wallH, S.rise, _ocol); else osmbFlatRoof(bufs, n, S.wallH, _ocol.multiplyScalar(0.45));
   if (S.par && S.area > 80) osmbRoofBits(bufs, n, id, S);
   if (S.shop) osmbAwnings(bufs, n, id);
+  v2HouseExtras(bufs, n, id, S);
+  v2Lift(bufs, st, S.base);
   for (const m of used) if (bufs[m].v > st[m]) seg.push([m, st[m], bufs[m].v - st[m]]);
   let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < n; i++) { if (_ox[i] < x0) x0 = _ox[i]; if (_ox[i] > x1) x1 = _ox[i]; if (_oz[i] < z0) z0 = _oz[i]; if (_oz[i] > z1) z1 = _oz[i]; }
   return { id, seg, x0, z0, x1, z1, top: S.top, col: S.col, wall: S.wall, wallH: S.wallH, hip: S.hip, rise: S.rise, shop: S.shop };
@@ -266,14 +271,14 @@ function osmbEmit(D, id, bufs) {
 function osmbStruct(D, id, box) {
   let s = OSMB.byBid.get(id); if (s) return s;
   const b = box && box.wall ? box : osmbBox(D, id); if (!b) return null;
-  s = newStruct(b.x0, b.z0, b.x1, b.z1, 0, b.top, b.col, 'bldg'); s.osm = id; s.refs = 0;
+  const base = b.base || 0; s = newStruct(b.x0, b.z0, b.x1, b.z1, base, base + b.top, b.col, 'bldg'); s.osm = id; s.refs = 0;
   const pitched = b.hip && b.wall !== 'roof'; if (pitched) s.voxTop = b.wallH;   // blocks up to the eaves; the roof stays a roof
   const [tu, tv] = OSMB_FAC[b.wall] || [8, 8], ov = ((osmbRand(id, 8) * 8) | 0) / 8;   // the blocks' windows line up with the walls' rows
-  s.bldgs.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, y: 0, h: pitched ? b.wallH : b.top, tex: b.wall, col: b.col, street: !!b.shop, _uvp: [tu, tv, 0, ov], osm: true });
+  s.bldgs.push({ x0: b.x0, z0: b.z0, x1: b.x1, z1: b.z1, y: base, h: pitched ? b.wallH : b.top, tex: b.wall, col: b.col, street: !!b.shop, _uvp: [tu, tv, 0, ov], osm: true });
   OSMB.byBid.set(id, s); STR.grid.insert(s, s.x0, s.z0, s.x1, s.z1);
   return s;
 }
-function osmbBox(D, id) { const n = osmbRing(D, id); if (n < 3) return null; const S = osmbShape(D, id, n); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < n; i++) { if (_ox[i] < x0) x0 = _ox[i]; if (_ox[i] > x1) x1 = _ox[i]; if (_oz[i] < z0) z0 = _oz[i]; if (_oz[i] > z1) z1 = _oz[i]; } return { x0, z0, x1, z1, top: S.top, col: S.col, wall: S.wall, wallH: S.wallH, hip: S.hip, rise: S.rise, shop: S.shop }; }
+function osmbBox(D, id) { const n = osmbRing(D, id); if (n < 3) return null; const S = osmbShape(D, id, n); let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let i = 0; i < n; i++) { if (_ox[i] < x0) x0 = _ox[i]; if (_ox[i] > x1) x1 = _ox[i]; if (_oz[i] < z0) z0 = _oz[i]; if (_oz[i] > z1) z1 = _oz[i]; } return { x0, z0, x1, z1, top: S.top, col: S.col, wall: S.wall, wallH: S.wallH, hip: S.hip, rise: S.rise, shop: S.shop, base: S.base }; }
 // the footprint, for the blocks
 function osmbFoot(s) { const n = osmbRing(W.osm, s.osm), P = new Float32Array(n * 2); for (let i = 0; i < n; i++) { P[i * 2] = _ox[i]; P[i * 2 + 1] = _oz[i]; } return P; }
 function osmbRelease(s) {
@@ -470,12 +475,12 @@ function osmbMakeCol(k) {
     const n = osmbRing(D, id); if (n < 3) return;
     const S = osmbShape(D, id, n), h = S.hip ? S.wallH + S.rise * 0.6 : S.top;
     let x0 = 1e9, z0 = 1e9, x1 = -1e9, z1 = -1e9; for (let q = 0; q < n; q++) { if (_ox[q] < x0) x0 = _ox[q]; if (_ox[q] > x1) x1 = _ox[q]; if (_oz[q] < z0) z0 = _oz[q]; if (_oz[q] > z1) z1 = _oz[q]; }
-    const s = osmbStruct(D, id, { x0, z0, x1, z1, top: S.top, col: S.col, wall: S.wall, wallH: S.wallH, hip: S.hip, rise: S.rise, shop: S.shop }); if (!s || s.state) return;
+    const s = osmbStruct(D, id, { x0, z0, x1, z1, top: S.top, col: S.col, wall: S.wall, wallH: S.wallH, hip: S.hip, rise: S.rise, shop: S.shop, base: S.base }); if (!s || s.state) return;
     s.refs++; C.structs.push(s);
     if (s.vox) return;   // in blocks already: the blocks are its colliders
     strips.length = 0; osmbRaster(n, h, strips);
     for (const o of strips) {
-      const b = { x0: o.mx0, z0: o.z0, x1: o.mx1, z1: o.z1, h, kind: 'b', struct: s, osm: true };
+      const b = { x0: o.mx0, z0: o.z0, x1: o.mx1, z1: o.z1, h: h + S.base, kind: 'b', struct: s, osm: true }; if (S.base || S.skirt) b.y0 = S.base - S.skirt;
       W.boxes.push(b); W.boxGrid.insert(b, b.x0, b.z0, b.x1, b.z1); s.boxes.push(b); C.boxes.push(b);
     }
   };
