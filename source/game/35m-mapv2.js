@@ -25,10 +25,46 @@ function v2Unpack(D, nB) {
     D.terr = { x0, z0, S, NX, NZ, H };
   }
   if (E[2]) { const r = rd(E[2]), nh = new Float32Array(D.nn); let p = 0; for (let i = 0; i < D.nn; i++) { p += r.z(); nh[i] = p / 10; } D.nh = nh; }
-  if (E[3]) { const b = E[3], n = D.ne; D.ew = new Float32Array(n); D.ef2 = b.subarray(n, 2 * n); for (let i = 0; i < n; i++) D.ew[i] = b[i] / 4; }
+  if (E[3]) { const b = E[3], n = D.ne; D.ew = new Float32Array(n); D.ef2 = b.subarray(n, 2 * n); for (let i = 0; i < n; i++) D.ew[i] = b[i] / 4; if (b.length >= 3 * n) D.el = b.subarray(2 * n, 3 * n); }
   if (E[4]) { const b = E[4]; D.ht0 = b.subarray(0, nB); D.ht1 = b.subarray(nB, 2 * nB); }
   if (E[5]) { const r = rd(E[5]), bb = new Float32Array(nB), bs = new Float32Array(nB); let p = 0; for (let i = 0; i < nB; i++) { p += r.z(); bb[i] = p / 10; } for (let i = 0; i < nB; i++) bs[i] = r.u() / 10; D.bb = bb; D.bs = bs; }
   if (E[6]) D.bsrc = E[6];
+}
+
+// ---------- lanes: each road's markings painted for its own lane layout ----------
+// t<n>: two-way, n lanes each way; o<n>: one-way, n lanes. The edge lines sit 3.5 % in from each side (as on the old texture).
+function laneKey(e) { const n = Math.max(1, e.lanes || 2); return e.one ? 'o' + Math.min(4, n) : 't' + Math.min(3, Math.max(1, Math.round(n / 2))); }
+function laneCentres(e) {
+  const k = e.lk || laneKey(e), n = +k.slice(1), use = (e.hw || W.hw) * 2 * 0.93, out = [];
+  if (k[0] === 'o') { const lw = use / n; for (let i = 0; i < n; i++) out.push(-use / 2 + lw * (i + 0.5)); }
+  else { const lw = use / 2 / n; for (let i = 0; i < n; i++) out.push(lw * (i + 0.5)); }
+  return out;
+}
+// where traffic drives, to the right of the centre line: the kerb lane on a two-way road, the right-hand lane on a one-way one
+function laneOffset(e) { const c = laneCentres(e); return c[c.length - 1]; }
+const LANE_TEX = new Map();
+function laneTex(key) {
+  let t = LANE_TEX.get(key); if (t) return t;
+  const src = TEX.road.image, w = src.width, h = src.height, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'); g.drawImage(src, 0, 0);
+  // paint the old markings out with plain asphalt from beside them
+  g.drawImage(src, 34, 0, 10, h, Math.floor(w * 0.035) - 3, 0, 10, h); g.drawImage(src, w - 46, 0, 10, h, Math.ceil(w * 0.965) - 7, 0, 10, h); g.drawImage(src, 96, 0, 12, h, w / 2 - 6, 0, 12, h);
+  const WHITE = 'rgba(222,219,208,.9)', YEL = 'rgba(226,176,42,.95)', px = u => u * w;
+  const solid = (u, col, lw = 4) => { g.fillStyle = col; g.fillRect(px(u) - lw / 2, 0, lw, h); };
+  const dash = (u, col, lw = 4) => { g.fillStyle = col; for (let y = 0; y < h; y += 128) g.fillRect(px(u) - lw / 2, y + 20, lw, 72); };
+  const e0 = 0.035, e1 = 0.965, n = +key.slice(1);
+  solid(e0 + 0.008, WHITE); solid(e1 - 0.008, WHITE);
+  if (key[0] === 'o') for (let i = 1; i < n; i++) dash(e0 + (e1 - e0) * i / n, WHITE);
+  else {
+    if (n === 1) dash(0.5, YEL, 5); else { solid(0.5 - 0.012, YEL); solid(0.5 + 0.012, YEL); }
+    for (let i = 1; i < n; i++) { const f = i / n * 0.5 * (e1 - e0); dash(0.5 - f, WHITE); dash(0.5 + f, WHITE); }
+  }
+  t = new THREE.CanvasTexture(cv); t.encoding = TEX.road.encoding; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = TEX.road.anisotropy;
+  LANE_TEX.set(key, t); return t;
+}
+function laneMat(W, key) {
+  const k = 'road:' + key; if (W.osmMats[k]) return W.osmMats[k];
+  const m = W.osmMats.road.clone(); m.map = laneTex(key); return W.osmMats[k] = m;
 }
 
 // ---------- the ground ----------
@@ -64,6 +100,7 @@ function v2Setup(W) {
   for (let i = 0; i < D.ne; i++) {
     const e = E[i]; e.hw = D.ew ? D.ew[i] / 2 : W.hw;
     if (D.ef2) { const f = D.ef2[i]; e.tun = !!(f & 1); e.obr = !!(f & 2); e.rbt = !!(f & 4); e.link = !!(f & 8); e.layer = ((f >> 4) & 7) - 4; }
+    e.lanes = D.el ? D.el[i] : e.one ? 1 : 2; e.lk = laneKey(e); e.lo = laneOffset(e);
     e.ramp = !!(D.ef2 && D.ef2[i] & 128); e.lay = !!(e.tun || e.obr || e.br || e.ramp) && !!D.nh;
   }
   if (D.nh) for (let i = 0; i < D.nn; i++) N[i].y = D.nh[i];
@@ -149,13 +186,13 @@ function terrDrape(push, y, a, b, c, depth, tol) {
 // ---------- bridges and tunnels: their own decks, at the heights the builder gave their nodes ----------
 function v2LayerMeshes(W) {
   if (!V2.segs.length) return;
-  const N = W.nodes, mk = () => ({ p: [], u: [] }), road = mk(), conc = mk(), rail = mk(), dark = mk(), lamp = mk();
+  const N = W.nodes, mk = () => ({ p: [], u: [] }), road = mk(), conc = mk(), rail = mk(), dark = mk(), lamp = mk(), roads = {};
   const quad = (B, a, b, c, d, uv) => { const P = [a, b, c, a, c, d]; for (const q of P) B.p.push(q[0], q[1], q[2]); if (uv) for (const q of [uv[0], uv[1], uv[2], uv[0], uv[2], uv[3]]) B.u.push(q[0], q[1]); else for (let k = 0; k < 6; k++) B.u.push(0, 0); };
   const quad2 = (B, a, b, c, d, uv) => { quad(B, a, b, c, d, uv); quad(B, d, c, b, a, uv ? [uv[3], uv[2], uv[1], uv[0]] : null); };
   for (const s of V2.segs) {
     const e = s.e, A = N[e.a], B = N[e.b], nx = -s.uz, nz = s.ux, hw = e.hw, ya = A.y, yb = B.y, L = s.len;
     const P = (nd, o, dy) => [nd.x + nx * o, nd.y + (dy || 0) + 0.03, nd.z + nz * o];
-    quad2(road, P(A, -hw), P(A, hw), P(B, hw), P(B, -hw), [[0, 0], [1, 0], [1, L / 8], [0, L / 8]]);
+    quad2(roads[e.lk] || (roads[e.lk] = mk()), P(A, -hw), P(A, hw), P(B, hw), P(B, -hw), [[0, 0], [1, 0], [1, L / 8], [0, L / 8]]);
     if (!s.tun) {   // in 8 m pieces, by how far the deck is over what's under it: nothing on the ground, a walled ramp up to 4.5 m, a bridge above that
       const np = Math.max(1, Math.round(L / 8)), Q = (t, o, dy) => [A.x + s.ux * t + nx * o, ya + (yb - ya) * t / L + 0.03 + (dy || 0), A.z + s.uz * t + nz * o];
       const under = t => { const x = A.x + s.ux * t, z = A.z + s.uz * t; return maskWater(W.wmask, x, z) ? 0 : terrainAt(x, z); };
@@ -206,8 +243,8 @@ function v2LayerMeshes(W) {
     quad2(conc, [nd.x - nx * w, y0, nd.z - nz * w], [nd.x + nx * w, y0, nd.z + nz * w], [nd.x + nx * w, y1, nd.z + nz * w], [nd.x - nx * w, y1, nd.z - nz * w]);
     V2.tunnels.push({ x: nd.x, z: nd.z, y: nd.y });
   }
-  const mat = (k) => k === 'road' ? ((W.osmMats && W.osmMats.road) || WMAT.road) : k === 'lamp' ? new THREE.MeshBasicMaterial({ color: 0xfff1c8 }) : new THREE.MeshStandardMaterial({ color: k === 'rail' ? 0xb9bcbf : k === 'dark' ? 0x5b5e62 : 0x9d9a92, roughness: 0.9, side: k === 'dark' ? THREE.DoubleSide : THREE.FrontSide });
-  for (const [k, Bf] of [['road', road], ['conc', conc], ['rail', rail], ['dark', dark], ['lamp', lamp]]) {
+  const mat = (k) => k.startsWith('road:') ? laneMat(W, k.slice(5)) : k === 'road' ? ((W.osmMats && W.osmMats.asph) || WMAT.asph) : k === 'lamp' ? new THREE.MeshBasicMaterial({ color: 0xfff1c8 }) : new THREE.MeshStandardMaterial({ color: k === 'rail' ? 0xb9bcbf : k === 'dark' ? 0x5b5e62 : 0x9d9a92, roughness: 0.9, side: k === 'dark' ? THREE.DoubleSide : THREE.FrontSide });
+  for (const [k, Bf] of [['road', road], ['conc', conc], ['rail', rail], ['dark', dark], ['lamp', lamp], ...Object.entries(roads).map(([k, b]) => ['road:' + k, b])]) {
     if (!Bf.p.length) continue;
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(Bf.p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(Bf.u, 2)); g.computeVertexNormals(); g.computeBoundingSphere();
     g.attributes.position.terrDone = true;

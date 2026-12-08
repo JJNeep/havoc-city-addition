@@ -385,7 +385,7 @@ function osmGroundMeshes(W, L, add) {
     let ap = trim[o], am = trim[o + 1], bp = trim[o + 2], bm = trim[o + 3];
     const room = e.len - 0.2;
     if (ap + bp > room) { const f = room / (ap + bp); ap *= f; bp *= f; } if (am + bm > room) { const f = room / (am + bm); am *= f; bm *= f; }
-    const y = 0.01 + (e.id % 3) * 0.002, B = A.get('road', (a.x + b.x) / 2, (a.z + b.z) / 2);
+    const y = 0.01 + (e.id % 3) * 0.002, B = A.get(e.lk ? 'road:' + e.lk : 'road', (a.x + b.x) / 2, (a.z + b.z) / 2);   // each road's own lane markings (35m-mapv2.js)
     const P = [a.x + ux * ap + nx * hw, a.z + uz * ap + nz * hw, 1, ap / 8], M = [a.x + ux * am - nx * hw, a.z + uz * am - nz * hw, 0, am / 8];
     const Q = [b.x - ux * bp + nx * hw, b.z - uz * bp + nz * hw, 1, (e.len - bp) / 8], R = [b.x - ux * bm - nx * hw, b.z - uz * bm - nz * hw, 0, (e.len - bm) / 8];
     A.tri(B, y, ...M, ...P, ...Q); A.tri(B, y, ...M, ...Q, ...R);
@@ -434,6 +434,7 @@ function osmGroundMeshes(W, L, add) {
   const off = (mat, f) => { const m = mat.clone(); m.polygonOffset = true; m.polygonOffsetFactor = f; m.polygonOffsetUnits = f * 2; return m; };
   W.osmMats = W.osmMats || { grass: off(WMAT.grass, 3), sand: off(WMAT.sand, 2.5), lot: off(WMAT.lot, 2), dirt: off(WMAT.dirt, 2.8), side: off(WMAT.side, 1.5), road: off(WMAT.road, 0.5), asph: off(WMAT.asph, 0), mark: off(WMAT.mark, -0.5) };
   for (const ly of ['grass', 'sand', 'lot', 'dirt', 'side', 'road', 'asph', 'mark']) add(A.geos(ly), W.osmMats[ly]);
+  for (const ly of new Set([...A.m.values()].map(b => b.layer).filter(l => l.startsWith('road:')))) add(A.geos(ly), laneMat(W, ly.slice(5)));
 }
 
 // ---------- footpath loops for the people: along each side of the streets ----------

@@ -820,18 +820,19 @@ function aiSetEdge(v, eid, from) {
   ai.edge = eid; ai.a = from; ai.b = to; ai.len = e.len; ai.axis = phaseAt(B, eid, e);
   ai.spd = W.big ? roadSpeed(e) : 1;
   ai.dx = (B.x - A.x) / e.len; ai.dz = (B.z - A.z) / e.len; ai.rx = -ai.dz; ai.rz = ai.dx;
-  ai.sx = A.x + ai.rx * LO; ai.sz = A.z + ai.rz * LO;
+  const lo = e.lo != null ? e.lo : LO;   // this road's lane (35m-mapv2.js), or the old 3 m
+  ai.sx = A.x + ai.rx * lo; ai.sz = A.z + ai.rz * lo;
   ai.next = aiChooseNext(v, to, eid);
   const k = W.hw + 1.5;
-  ai.Ex = B.x - ai.dx * k + ai.rx * LO; ai.Ez = B.z - ai.dz * k + ai.rz * LO;
+  ai.Ex = B.x - ai.dx * k + ai.rx * lo; ai.Ez = B.z - ai.dz * k + ai.rz * lo;
   if (ai.next < 0) { ai.d2x = -ai.dx; ai.d2z = -ai.dz; }
   else { const e2 = W.edges[ai.next], C2 = W.nodes[e2.a === to ? e2.b : e2.a]; ai.d2x = (C2.x - B.x) / e2.len; ai.d2z = (C2.z - B.z) / e2.len; }
-  const r2x = -ai.d2z, r2z = ai.d2x;
-  ai.Xx = B.x + ai.d2x * k + r2x * LO; ai.Xz = B.z + ai.d2z * k + r2z * LO;
+  const r2x = -ai.d2z, r2z = ai.d2x, lo2 = ai.next >= 0 && W.edges[ai.next].lo != null ? W.edges[ai.next].lo : lo;
+  ai.Xx = B.x + ai.d2x * k + r2x * lo2; ai.Xz = B.z + ai.d2z * k + r2z * lo2;
   const dot = ai.dx * ai.d2x + ai.dz * ai.d2z;
   if (dot > 0.9) { ai.Cx = (ai.Ex + ai.Xx) / 2; ai.Cz = (ai.Ez + ai.Xz) / 2; ai.turn = 0; }
   else if (dot < -0.9) { ai.Cx = B.x + ai.dx * (k + 5); ai.Cz = B.z + ai.dz * (k + 5); ai.turn = 2; }
-  else { ai.Cx = B.x + (ai.rx + r2x) * LO; ai.Cz = B.z + (ai.rz + r2z) * LO; ai.turn = 1; }
+  else { ai.Cx = B.x + ai.rx * lo + r2x * lo2; ai.Cz = B.z + ai.rz * lo + r2z * lo2; ai.turn = 1; }
   ai.turnLen = Math.hypot(ai.Cx - ai.Ex, ai.Cz - ai.Ez) + Math.hypot(ai.Xx - ai.Cx, ai.Xz - ai.Cz);
   ai.phase = 'straight'; ai.t = 0;
 }
@@ -1093,7 +1094,7 @@ function randomLanePoint(cx, cz, minR, maxR, avoidView) {
   for (let tries = 0; tries < 40; tries++) {
     const e = pool ? poolPick(pool) : pick(W.edges), from = e.one || Math.random() < 0.5 ? e.a : e.b, A = W.nodes[from], B = W.nodes[from === e.a ? e.b : e.a];
     const dx = (B.x - A.x) / e.len, dz = (B.z - A.z) / e.len, s = rand(W.hw + 6, e.len - W.hw - 12);
-    const x = A.x + dx * s - dz * LO, z = A.z + dz * s + dx * LO;
+    const lo = e.lo != null ? e.lo : LO, x = A.x + dx * s - dz * lo, z = A.z + dz * s + dx * lo;
     const d = Math.hypot(x - cx, z - cz); if (d < minR || d > maxR) continue;
     if (avoidView) { const cdx = x - camera.position.x, cdz = z - camera.position.z, cl = Math.hypot(cdx, cdz); if ((cdx * _v4.x + cdz * _v4.z) / cl > 0.3 && cl < 160) continue; }
     let ok = true; for (const o of VEH.list) if ((o.x - x) ** 2 + (o.z - z) ** 2 < 144) { ok = false; break; }

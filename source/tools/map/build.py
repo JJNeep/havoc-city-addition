@@ -24,7 +24,7 @@ GRADE = {0: 0.10, 1: 0.10, 2: 0.10, 3: 0.10, 4: 0.05, 5: 0.05}       # per road 
 LANE_W = 3.4
 CLASS_LANES = {0: 2, 1: 2, 2: 2, 3: 4, 4: 4, 5: 6}                    # fallback lanes, two-way roads
 CLASS_LANES_1 = {0: 1, 1: 1, 2: 2, 3: 2, 4: 2, 5: 3}                  # one-way (a dual carriageway's half, a ramp)
-SHOULDER = {0: 0.6, 1: 0.8, 2: 1.0, 3: 1.0, 4: 2.0, 5: 3.0}
+SHOULDER = {0: 0.6, 1: 0.8, 2: 1.0, 3: 1.0, 4: 1.2, 5: 1.6}
 MIN_W = 9.0                                                            # the traffic code keeps cars 3 m off the centre line
 EAST_FADE = (10500.0, 12006.0)                                          # real ground eases to 0 here to meet the synthetic scarp
 
@@ -180,7 +180,7 @@ def add_tunnels(D, proj, data, rep):
 
 
 def edge_ext(D, tagl, rep):
-    E = D['edges']; ne = len(E); width = np.zeros(ne); f2 = np.zeros(ne, np.int64)
+    E = D['edges']; ne = len(E); width = np.zeros(ne); f2 = np.zeros(ne, np.int64); lanes_out = np.zeros(ne, np.int64)
     n_lanes = n_width = n_match = 0
     for ei, (a, b, f, nm) in enumerate(E):
         cls, one = f & 7, bool(f & 8); t = tagl[ei] if tagl else None
@@ -206,11 +206,14 @@ def edge_ext(D, tagl, rep):
             if not lanes: lanes = (CLASS_LANES_1 if one else CLASS_LANES)[cls]
             if f2[ei] & pm.EF2_LINK: lanes = min(lanes, 2 if cls >= 4 else lanes)
             w = lanes * LANE_W + SHOULDER[cls] * 2
+        if not lanes: lanes = max(1, int(round((w - SHOULDER[cls] * 2) / LANE_W)))
+        lanes_out[ei] = max(1, min(8, lanes))
         width[ei] = max(MIN_W, min(40, w))
+    rep['lanes'] = {str(k): int(v) for k, v in zip(*np.unique(lanes_out, return_counts=True))}
     rep['tag_coverage'] = dict(edges=ne, matched_to_osm_way=round(100 * n_match / ne, 1), with_lanes=round(100 * n_lanes / ne, 1),
                                with_width=round(100 * n_width / ne, 1), tunnels=int((f2 & pm.EF2_TUNNEL > 0).sum()), osm_bridges=int((f2 & pm.EF2_BRIDGE > 0).sum()),
                                roundabout_edges=int((f2 & pm.EF2_RNDABT > 0).sum()), link_edges=int((f2 & pm.EF2_LINK > 0).sum()))
-    return width, f2
+    return width, f2, lanes_out
 
 
 # ------------------------------------------------------------------ road profiles
@@ -257,57 +260,93 @@ def real_bridges(nodes, a, b, br, wet, rep):
 
 
 def profiles(D, H, xs, zs, f2, rep, wet_any):
+    """Road node heights. First the ground roads: the ground under each node, smoothed and graded. Then each bridge
+    or tunnel on its own: its deck clears what's under it, and it ramps down (or up) along its OWN road to the next
+    junction. Nothing else moves, so a junction is never lifted. A bridge whose ramps don't fit stays on the ground."""
     nodes = np.array(D['nodes'], dtype=np.float64) / 2; E = np.array([e[:3] for e in D['edges']], dtype=np.int64)
-    a, b, fl = E[:, 0], E[:, 1], E[:, 2]; cls = fl & 7; nn = len(nodes)
+    a, b, fl = E[:, 0], E[:, 1], E[:, 2]; cls = fl & 7; nn = len(nodes); ne = len(a)
     L = np.hypot(*(nodes[b] - nodes[a]).T); L[L < 0.5] = 0.5
     tunnel = (f2 & pm.EF2_TUNNEL) > 0; bridge0 = ((f2 & pm.EF2_BRIDGE) > 0) | ((fl & 16) > 0)
     bridge, over_road = real_bridges(nodes, a, b, bridge0 & ~tunnel, wet_any, rep)
-    layered = tunnel | bridge
-    g0 = sample(H, xs, zs, nodes[:, 0], nodes[:, 1]).astype(np.float64)
-    g0 = np.maximum(g0, 0.2)                                  # a road over water starts from the waterline, not the bed
-    # smooth along the roads
+    g0 = np.maximum(sample(H, xs, zs, nodes[:, 0], nodes[:, 1]).astype(np.float64), 0.2)   # over water: from the waterline
     h = g0.copy()
     for _ in range(8):
-        s = np.zeros(nn); c = np.zeros(nn)
-        np.add.at(s, a, h[b]); np.add.at(s, b, h[a]); np.add.at(c, a, 1); np.add.at(c, b, 1)
-        h = np.where(c > 0, (h + s) / (c + 1), h)
-    lnode = np.zeros(nn, bool); lnode[a[layered]] = True; lnode[b[layered]] = True
-    gnode = np.zeros(nn, bool); gnode[a[~layered]] = True; gnode[b[~layered]] = True
-    interior = lnode & ~gnode                                  # nodes only on bridges / in tunnels
-    lo = np.full(nn, -1e9); hi = np.full(nn, 1e9)
-    # bridges: the deck runs between its ends, at least 5.5 m over a road below it (2 m over water or open ground)
-    if interior.any():
-        ends = lnode & gnode
-        # deck target from the nearest ends along the layered graph (a few relaxation passes)
-        dk = np.where(ends, h, np.nan)
-        for _ in range(60):
-            s = np.zeros(nn); c = np.zeros(nn)
-            ok_a = ~np.isnan(dk[a]) & layered; ok_b = ~np.isnan(dk[b]) & layered
-            np.add.at(s, b[ok_a], dk[a][ok_a]); np.add.at(c, b[ok_a], 1); np.add.at(s, a[ok_b], dk[b][ok_b]); np.add.at(c, a[ok_b], 1)
-            upd = interior & (c > 0); dk = np.where(upd, s / np.maximum(c, 1), dk)
-        dk = np.where(np.isnan(dk), h, dk)
-        bnode = np.zeros(nn, bool); bnode[a[bridge]] = True; bnode[b[bridge]] = True
-        tnode = np.zeros(nn, bool); tnode[a[tunnel]] = True; tnode[b[tunnel]] = True
-        below = g0
-        # where a bridge edge's midpoint is over another road, clear it by 5.5 m
-        clear = np.where(over_road, 5.5 + 1.0, 2.0)
-        bi = bnode & interior; lo[bi] = np.maximum(dk[bi], below[bi] + clear[bi])
-        ti = tnode & interior; hi[ti] = np.minimum(dk[ti], g0[ti] - 8.0)
-        h = np.where(bi, lo, h); h = np.where(ti, hi, h)
-    # grade limits (projection onto |dh| <= g * len per edge, a few dozen passes), keeping the bridge/tunnel bounds
+        s_ = np.zeros(nn); c = np.zeros(nn)
+        np.add.at(s_, a, h[b]); np.add.at(s_, b, h[a]); np.add.at(c, a, 1); np.add.at(c, b, 1)
+        h = np.where(c > 0, (h + s_) / (c + 1), h)
     g = np.vectorize(GRADE.get)(cls)
     for _ in range(80):
-        d = h[b] - h[a]; m = g * L; ex = np.sign(d) * np.maximum(np.abs(d) - m, 0)
+        d = h[b] - h[a]; ex = np.sign(d) * np.maximum(np.abs(d) - g * L, 0)
         if not np.any(ex): break
         adj = np.zeros(nn); cnt = np.zeros(nn)
         np.add.at(adj, a, ex / 2); np.add.at(adj, b, -ex / 2); np.add.at(cnt, a, ex != 0); np.add.at(cnt, b, ex != 0)
         h = h + adj / np.maximum(cnt, 1)
-        h = np.clip(h, lo, hi)
+    hg = h.copy()                                             # the ground roads' profile
+    inc = [[] for _ in range(nn)]
+    for e in range(ne): inc[a[e]].append(e); inc[b[e]].append(e)
+    other = lambda e, n: int(b[e]) if a[e] == n else int(a[e])
+    special = bridge | tunnel; done = np.zeros(ne, bool); keep = np.zeros(ne, bool); n_ok = n_no = 0
+    for e0 in np.where(special)[0]:
+        if done[e0]: continue
+        kind_t = bool(tunnel[e0]); chain = []; st = [int(e0)]; done[e0] = True
+        while st:
+            e = st.pop(); chain.append(e)
+            for n in (a[e], b[e]):
+                for o in inc[n]:
+                    if not done[o] and special[o] and bool(tunnel[o]) == kind_t: done[o] = True; st.append(o)
+        cset = set(chain); cn = set(int(x) for e in chain for x in (a[e], b[e]))
+        gr = min(g[e] for e in chain)
+        exits = {}
+        for n in cn:
+            outs = [o for o in inc[n] if o not in cset]
+            if not outs and len(inc[n]) > 1: continue
+            path = []; avail = 0.0
+            if len(outs) == 1 and len(inc[n]) == 2:            # walk out along its own road to the next junction
+                e, cur, dist = outs[0], n, 0.0
+                while True:
+                    nxt = other(e, cur); dist += L[e]
+                    if len(inc[nxt]) != 2 or special[[o for o in inc[nxt] if o != e][0]] or dist > 800: avail = dist; break
+                    path.append((nxt, dist)); e = [o for o in inc[nxt] if o != e][0]; cur = nxt
+            exits[n] = (avail, path)
+        if not exits: continue
+        # distances inside the chain from each exit
+        def dist_from(src):
+            dd = {src: 0.0}; q = [(0.0, src)]
+            import heapq
+            while q:
+                d_, n = heapq.heappop(q)
+                if d_ > dd.get(n, 1e18): continue
+                for e in inc[n]:
+                    if e in cset:
+                        m = other(e, n); nd_ = d_ + L[e]
+                        if nd_ < dd.get(m, 1e18): dd[m] = nd_; heapq.heappush(q, (nd_, m))
+            return dd
+        dists = {x: dist_from(x) for x in exits}
+        inner = [n for n in cn if n not in exits]
+        if kind_t:
+            req = {n: g0[n] - 8.0 for n in inner}                       # at least 8 m under the ground
+            lim = {n: min(hg[x] - gr * (exits[x][0] + dists[x].get(n, 1e9)) for x in exits) for n in cn}
+            ok = all(req[n] >= lim[n] for n in inner); bottom = min(req.values()) if req else 0
+            hd = {n: max(lim[n], bottom) for n in cn}
+        else:
+            wet = lambda n: wet_any(*nodes[n])
+            # every deck node clears what's under the deck (a one-edge bridge has only its two ends to hold it up)
+            req = {n: (0.2 if wet(n) else hg[n]) + (6.5 if over_road[n] else 2.0) for n in cn}
+            lim = {n: min(hg[x] + gr * (exits[x][0] + dists[x].get(n, 1e9)) for x in exits) for n in cn}
+            ok = all(req[n] <= lim[n] for n in cn); top = max(req.values())
+            hd = {n: min(lim[n], top) for n in cn}
+        if not ok: n_no += 1; continue
+        n_ok += 1
+        for e in chain: keep[e] = True
+        for n, v in hd.items(): h[n] = v
+        for x, (avail, path) in exits.items():
+            for n, dist in path:
+                h[n] = max(hg[n], hd[x] - gr * dist) if not kind_t else min(hg[n], hd[x] + gr * dist)
+    bridge &= keep; tunnel &= keep; layered = bridge | tunnel
     over = np.abs(h[b] - h[a]) - g * L
-    # a tunnel's shallow ends are open cuttings: the ground gets cut down to them like any road
-    shallow = tunnel & (g0[a] - h[a] < 6.5) & (g0[b] - h[b] < 6.5)
+    shallow = tunnel & (g0[a] - h[a] < 6.5) & (g0[b] - h[b] < 6.5)   # a tunnel's shallow ends are open cuttings
     layered = layered & ~shallow
-    rep['road_profiles'] = dict(nodes=int(nn), bridge_edges=int(bridge.sum()), tunnel_edges=int(tunnel.sum()),
+    rep['road_profiles'] = dict(nodes=int(nn), chains_built=n_ok, chains_left_on_ground_no_room_for_ramps=n_no, bridge_edges=int(bridge.sum()), tunnel_edges=int(tunnel.sum()),
                                 edges_over_grade=int((over > 0.05).sum()), max_cut_fill_m=round(float(np.max(np.abs(h - g0))), 1))
     return h.astype(np.float32), layered
 
@@ -400,7 +439,7 @@ def main():
     # 3: tags and widths
     tagl = road_tags(D, proj, args.roads, rep) if os.path.exists(args.roads) else None
     if tagl is None: rep['tag_coverage'] = 'no Overpass roads input: every width is the class fallback'
-    width, f2 = edge_ext(D, tagl, rep)
+    width, f2, lanes = edge_ext(D, tagl, rep)
     # 1: terrain
     wm = water_grid(D, bounds)
     have_dem = os.path.exists(args.dem)
@@ -453,7 +492,7 @@ def main():
     ext = {}
     ext[pm.EXT_TERRAIN] = pm.pack_grid(np.round(Hc * 10).astype(np.int64), xs[0], zs[0], round(S * 10))
     ext[pm.EXT_NODE_H] = pm.pack_deltas(np.round(h * 10))
-    ext[pm.EXT_EDGE] = bytes(np.round(width * 4).clip(0, 255).astype(np.uint8)) + bytes(f2.astype(np.uint8))
+    ext[pm.EXT_EDGE] = bytes(np.round(width * 4).clip(0, 255).astype(np.uint8)) + bytes(f2.astype(np.uint8)) + bytes(lanes.astype(np.uint8))
     ext[pm.EXT_BLD_TYPE] = bytes(types[:, 0].astype(np.uint8)) + bytes(types[:, 1].astype(np.uint8))
     w = pm.Wr()
     p = 0

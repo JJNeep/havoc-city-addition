@@ -49,6 +49,8 @@ Files over 25 MB aren't committed; the workflow fetches them again each run. Don
 - Water cells (from the existing mask) are set to −1.6 m and dry land is kept at 0.2 m or more, so the banks meet the water.
 - The ground is cut and filled to each road's profile: flat to the road edge plus 1.6 cells, then easing back over 25 m.
 - A road tagged as a bridge (OSM `bridge=*` or the v1 bridge flag) only becomes a raised deck if its chain of edges crosses water or properly crosses another road. A bridge over a drain or open ground stays an ordinary road (`report.json > bridges`).
+- Each bridge or tunnel chain is built on its own. Its deck clears what's under it (5.5 m over a road, 2 m over water) and ramps down along its own road to the next junction, at most 5 % on freeways and 10 % on other roads. If the ramps don't fit before that junction, the bridge stays on the ground. Nothing else is raised, so a junction is never lifted.
+- Lanes: the edge section has a third column, the total lane count (OSM `lanes`, or by class). The game paints each road's markings to match: two-way roads with 1–3 lanes each way get a centre line (dashed for one lane each way, double solid for more) and lane dividers; one-way roads with 1–4 lanes get dividers only. Traffic drives in the kerb lane of its road.
 - A road held more than 1 m above the natural ground becomes a ramp (flag bit 7). The game draws it with concrete retaining walls and a parapet instead of building a mound of fill under it, and above 4.5 m it switches to a bridge slab on piers.
 - Bridge decks, ramps and deep tunnels aren't cut into the ground.
 - East of x = 10,500 the real ground eases down to 0 to meet the synthetic Darling Scarp (`35h-hills.js`). That's a stopgap until you decide on the scarp.

@@ -10,7 +10,7 @@ import base64, json, zlib
 # ---- v2 extension section tags ----
 EXT_TERRAIN = 1     # terrain grid: x0, z0, S (dm), NX, NZ, then (NX+1)*(NZ+1) predicted residuals of h in dm
 EXT_NODE_H = 2      # road node heights, dm, delta along node order
-EXT_EDGE = 3        # per edge: width (quarter metres, 1 byte) column, then flags2 column (see EF2_*)
+EXT_EDGE = 3        # per edge: width (quarter metres, 1 byte) column, flags2 column (see EF2_*), total lanes column
 EXT_BLD_TYPE = 4    # per building: 2 bytes (byte0 column, then byte1 column), see houses.py
 EXT_BLD_BASE = 5    # per building base height, dm, delta along building order
 EXT_SOURCE = 6      # per building: 0 OSM, 1 Microsoft footprint (one byte column)
